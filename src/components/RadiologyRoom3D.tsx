@@ -174,11 +174,17 @@ function canStandAt(
 
   // South wing rooms (z >= 2.24)
   if (z >= 2.24) {
-    // 1. Expanded Control Booth (x: -5.05 .. -0.64, z: 2.24 .. 4.02)
+    // 1. Expanded Control Booth (x: -6.88 .. -0.64, z: 2.24 .. 7.38)
     if (x <= -0.64) {
-      if (x < -5.05 || z > 4.02) return false;
-      // Desk core
-      if (x >= -5.1 && x <= -1.62 && z < 3.12) return false;
+      if (x < -6.88 || z > 7.38) return false;
+      // Main workstation desk bay
+      if (x >= -5.65 && x <= -1.66 && z < 3.14) return false;
+      // West L-wing desk return
+      if (x >= -6.22 && x <= -5.22 && z >= 2.4 && z <= 5.05) return false;
+      // PACS server rack (SW corner)
+      if (x <= -5.78 && z >= 6.45) return false;
+      // Rear clinical storage credenza
+      if (x >= -4.2 && x <= -1.45 && z >= 6.72) return false;
       return true;
     }
 
@@ -559,92 +565,87 @@ function createPcScreenTexture(): THREE.CanvasTexture {
   canvas.height = 320;
   const ctx = canvas.getContext('2d')!;
   ctx.scale(0.5, 0.5);
-  ctx.fillStyle = '#060E1A';
+  ctx.fillStyle = '#080e16';
   ctx.fillRect(0, 0, 1024, 640);
 
-  // Top PACS Toolbar
-  ctx.fillStyle = '#0E1F36';
-  ctx.fillRect(0, 0, 1024, 64);
-  ctx.fillStyle = '#22D3EE';
-  ctx.fillRect(0, 62, 1024, 3);
-  ctx.fillStyle = '#E0F2FE';
-  ctx.font = 'bold 26px sans-serif';
-  ctx.fillText('CLINIC PACS · 5MP DIAGNOSTIC WORKSTATION', 26, 42);
-  ctx.fillStyle = '#10B981';
-  ctx.fillRect(830, 16, 170, 32);
-  ctx.fillStyle = '#052E16';
-  ctx.font = 'bold 18px monospace';
-  ctx.fillText('DICOM ONLINE', 848, 38);
+  // Top PACS Header Strip
+  ctx.fillStyle = '#111d2c';
+  ctx.fillRect(0, 0, 1024, 46);
+  ctx.fillStyle = '#38bdf8';
+  ctx.fillRect(0, 45, 1024, 2);
+  ctx.fillStyle = '#cbd5e1';
+  ctx.font = 'bold 16px monospace';
+  ctx.fillText('PACS DIAGNOSTIC VIEWER · 5MP MONOCHROME', 24, 29);
+  ctx.fillStyle = '#94a3b8';
+  ctx.font = 'bold 15px monospace';
+  ctx.fillText('W: 1600  L: -500  PA CHEST', 750, 29);
 
-  // Left Thumbnail Column
-  ctx.fillStyle = '#0A1628';
-  ctx.fillRect(20, 82, 150, 536);
-  ctx.strokeStyle = '#1E3A5F';
-  ctx.lineWidth = 2;
-  ctx.strokeRect(20, 82, 150, 536);
-  [0, 1, 2].forEach((i) => {
-    const ty = 98 + i * 168;
-    ctx.fillStyle = i === 0 ? '#112A46' : '#0D1E34';
-    ctx.fillRect(34, ty, 122, 146);
-    ctx.strokeStyle = i === 0 ? '#38BDF8' : '#334155';
-    ctx.strokeRect(34, ty, 122, 146);
-    ctx.strokeStyle = 'rgba(226,232,240,0.75)';
-    ctx.beginPath();
-    ctx.ellipse(95, ty + 68, 36 - i * 4, 48 - i * 5, 0, 0, Math.PI * 2);
-    ctx.stroke();
-  });
+  // Left Checkbox / Thumbnail Strip
+  for (let i = 0; i < 7; i++) {
+    const ty = 86 + i * 54;
+    ctx.strokeStyle = i === 1 ? '#38bdf8' : '#334155';
+    ctx.lineWidth = i === 1 ? 3 : 2;
+    ctx.strokeRect(28, ty, 32, 32);
+    if (i === 1) {
+      ctx.fillStyle = 'rgba(56, 189, 248, 0.25)';
+      ctx.fillRect(28, ty, 32, 32);
+    }
+  }
+  ctx.fillStyle = '#64748b';
+  ctx.font = 'bold 14px monospace';
+  ctx.fillText('SERIES: PA-ERECT', 84, 96);
+  ctx.fillText('PROTOCOL: CXR-STD', 84, 118);
 
-  // Center Active High-Contrast Radiograph Viewport
-  ctx.fillStyle = '#030811';
-  ctx.fillRect(190, 82, 470, 536);
-  ctx.strokeStyle = '#0EA5E9';
-  ctx.lineWidth = 3;
-  ctx.strokeRect(190, 82, 470, 536);
-
-  const chestGrad = ctx.createRadialGradient(425, 330, 30, 425, 330, 210);
-  chestGrad.addColorStop(0, 'rgba(226, 232, 240, 0.32)');
-  chestGrad.addColorStop(0.65, 'rgba(56, 189, 248, 0.14)');
-  chestGrad.addColorStop(1, 'rgba(3, 8, 17, 0.0)');
+  // Center Radiograph Chest Silhouette (Spine, Ribcage, Cardiac Shadow)
+  const chestGrad = ctx.createRadialGradient(512, 340, 30, 512, 340, 220);
+  chestGrad.addColorStop(0, 'rgba(226, 232, 240, 0.26)');
+  chestGrad.addColorStop(0.6, 'rgba(148, 163, 184, 0.08)');
+  chestGrad.addColorStop(1, 'rgba(8, 14, 22, 0.0)');
   ctx.fillStyle = chestGrad;
-  ctx.fillRect(210, 100, 430, 490);
+  ctx.fillRect(240, 110, 540, 460);
 
-  ctx.strokeStyle = 'rgba(241, 245, 249, 0.88)';
-  ctx.lineWidth = 4;
+  // Vertebral column
+  ctx.strokeStyle = 'rgba(241, 245, 249, 0.92)';
+  ctx.lineWidth = 10;
   ctx.beginPath();
-  ctx.moveTo(425, 130);
-  ctx.lineTo(425, 550);
+  ctx.moveTo(512, 160);
+  ctx.lineTo(512, 515);
   ctx.stroke();
-  for (let r = 0; r < 7; r++) {
+
+  // Cardiac shadow
+  ctx.fillStyle = 'rgba(226, 232, 240, 0.85)';
+  ctx.beginPath();
+  ctx.ellipse(542, 395, 42, 62, -0.22, 0, Math.PI * 2);
+  ctx.fill();
+
+  // Bilateral curved ribs
+  ctx.strokeStyle = 'rgba(241, 245, 249, 0.88)';
+  ctx.lineWidth = 8;
+  for (let r = 0; r < 6; r++) {
+    const ry = 205 + r * 44;
+    const rx = 128 - Math.abs(r - 2.5) * 14;
     ctx.beginPath();
-    ctx.ellipse(425, 195 + r * 44, 135 - r * 7, 22, 0, 0, Math.PI * 2);
+    ctx.ellipse(512, ry, rx, 24, 0, 0, Math.PI * 2);
     ctx.stroke();
   }
-  ctx.fillStyle = '#38BDF8';
-  ctx.font = 'bold 18px monospace';
-  ctx.fillText('W:1600  L:-500  PA ERECT', 210, 112);
-  ctx.fillStyle = '#94A3B8';
-  ctx.fillText('SID 180cm · 120 kVp · 4.0 mAs', 210, 598);
 
-  // Right Action Modules
-  const cards = [
-    {title: 'IMAGE VIEW & MASK', sub: 'Window/Level · Zoom · Collimation', bg: '#0F2A44', border: '#22D3EE', fg: '#67E8F9'},
-    {title: 'PATIENT ARCHIVE', sub: 'Case Queue & Clinical Log', bg: '#0D2E2A', border: '#10B981', fg: '#6EE7B7'},
-    {title: 'CLINIC EQUIPMENT SHOP', sub: 'DR Upgrade · Film Inventory', bg: '#2C210E', border: '#F59E0B', fg: '#FDE68A'},
-  ];
-  cards.forEach((c, idx) => {
-    const cy = 84 + idx * 180;
-    ctx.fillStyle = c.bg;
-    ctx.fillRect(682, cy, 320, 158);
-    ctx.strokeStyle = c.border;
-    ctx.lineWidth = 3;
-    ctx.strokeRect(682, cy, 320, 158);
-    ctx.fillStyle = c.fg;
-    ctx.font = 'bold 24px sans-serif';
-    ctx.fillText(c.title, 704, cy + 62);
-    ctx.fillStyle = '#CBD5E1';
-    ctx.font = '18px sans-serif';
-    ctx.fillText(c.sub, 704, cy + 104);
-  });
+  // Right-side measurement ruler & L marker
+  ctx.fillStyle = '#cbd5e1';
+  ctx.font = 'bold 24px monospace';
+  ctx.fillText('L', 915, 130);
+  ctx.strokeStyle = '#94a3b8';
+  ctx.lineWidth = 2;
+  ctx.beginPath();
+  ctx.moveTo(960, 155);
+  ctx.lineTo(960, 505);
+  ctx.stroke();
+  for (let t = 0; t <= 10; t++) {
+    const ty = 155 + t * 35;
+    ctx.beginPath();
+    ctx.moveTo(t % 5 === 0 ? 942 : 950, ty);
+    ctx.lineTo(960, ty);
+    ctx.stroke();
+  }
 
   const tex = new THREE.CanvasTexture(canvas);
   tex.colorSpace = THREE.SRGBColorSpace;
@@ -653,31 +654,59 @@ function createPcScreenTexture(): THREE.CanvasTexture {
 
 function createPcSecondaryScreenTexture(): THREE.CanvasTexture {
   const canvas = document.createElement('canvas');
-  canvas.width = 384;
-  canvas.height = 512;
+  canvas.width = 512;
+  canvas.height = 340;
   const ctx = canvas.getContext('2d')!;
-  ctx.fillStyle = '#07111F';
-  ctx.fillRect(0, 0, 384, 512);
-  ctx.fillStyle = '#0F2540';
-  ctx.fillRect(0, 0, 384, 52);
-  ctx.fillStyle = '#67E8F9';
-  ctx.font = 'bold 20px monospace';
-  ctx.fillText('RIS WORKLIST · QUEUE', 20, 34);
+  ctx.fillStyle = '#09131e';
+  ctx.fillRect(0, 0, 512, 340);
 
-  for (let i = 0; i < 6; i++) {
-    const y = 70 + i * 70;
-    ctx.fillStyle = i === 0 ? '#11304D' : '#0D1C30';
-    ctx.fillRect(18, y, 348, 56);
-    ctx.strokeStyle = i === 0 ? '#22D3EE' : '#1E3A5F';
-    ctx.lineWidth = 2;
-    ctx.strokeRect(18, y, 348, 56);
-    ctx.fillStyle = i === 0 ? '#67E8F9' : '#E2E8F0';
-    ctx.font = 'bold 17px monospace';
-    ctx.fillText(i === 0 ? '● ACTIVE EXAM ROOM' : `WAIT #${i} · SCHEDULED`, 32, y + 26);
-    ctx.fillStyle = '#94A3B8';
-    ctx.font = '14px monospace';
-    ctx.fillText(i === 0 ? 'STATUS: IN PROGRESS' : 'WAITING LOUNGE', 32, y + 46);
-  }
+  // Header bar
+  ctx.fillStyle = '#143352';
+  ctx.fillRect(0, 0, 512, 40);
+  ctx.fillStyle = '#e0f2fe';
+  ctx.font = 'bold 16px monospace';
+  ctx.fillText('RADIOLOGY WORKSTATION · RIS WORKLIST', 18, 26);
+
+  // Table headers
+  ctx.fillStyle = '#64748b';
+  ctx.font = 'bold 12px monospace';
+  ctx.fillText('ID     PATIENT          EXAM PROTOCOL      kVp   mAs   STATUS', 18, 66);
+  ctx.fillStyle = '#1e3a5f';
+  ctx.fillRect(16, 74, 480, 2);
+
+  const rows = [
+    {id: '041', name: 'Patient #1', exam: 'CHEST PA ERECT', kvp: '120', mas: '3.2', status: 'DONE', active: false},
+    {id: '042', name: 'Patient #2', exam: 'CHEST PA / LAT', kvp: '115', mas: '4.0', status: 'IN PROGRESS', active: true},
+    {id: '043', name: 'Patient #3', exam: 'C-SPINE AP/LAT', kvp: '75', mas: '12.0', status: 'WAITING', active: false},
+    {id: '044', name: 'Patient #4', exam: 'L-SPINE AP', kvp: '80', mas: '25.0', status: 'WAITING', active: false},
+    {id: '045', name: 'Patient #5', exam: 'PELVIS AP', kvp: '80', mas: '22.0', status: 'SCHEDULED', active: false},
+    {id: '046', name: 'Patient #6', exam: 'KNEE JOINT AP', kvp: '65', mas: '6.3', status: 'SCHEDULED', active: false},
+  ];
+  rows.forEach((r, i) => {
+    const y = 84 + i * 36;
+    if (r.active) {
+      ctx.fillStyle = '#0c4a6e';
+      ctx.fillRect(16, y, 480, 30);
+      ctx.strokeStyle = '#22d3ee';
+      ctx.lineWidth = 2;
+      ctx.strokeRect(16, y, 480, 30);
+    } else {
+      ctx.fillStyle = i % 2 === 0 ? '#0d1b2a' : '#0a1624';
+      ctx.fillRect(16, y, 480, 30);
+    }
+    ctx.fillStyle = r.active ? '#f0f9ff' : '#cbd5e1';
+    ctx.font = 'bold 12px monospace';
+    ctx.fillText(
+      `${r.id}    ${r.name.padEnd(13)}  ${r.exam.padEnd(16)}  ${r.kvp.padEnd(4)}  ${r.mas.padEnd(5)} ${r.status}`,
+      22,
+      y + 19
+    );
+  });
+
+  ctx.fillStyle = '#475569';
+  ctx.font = 'bold 11px monospace';
+  ctx.fillText('DICOM SERVER: ONLINE · PACS ARCHIVE: 99.8% FREE · CR-X LINKED', 18, 324);
+
   const tex = new THREE.CanvasTexture(canvas);
   tex.colorSpace = THREE.SRGBColorSpace;
   return tex;
@@ -686,69 +715,48 @@ function createPcSecondaryScreenTexture(): THREE.CanvasTexture {
 function createConsoleTexture(): THREE.CanvasTexture {
   const canvas = document.createElement('canvas');
   canvas.width = 512;
-  canvas.height = 280;
+  canvas.height = 256;
   const ctx = canvas.getContext('2d')!;
-  ctx.scale(512 / 768, 280 / 420);
-  ctx.fillStyle = '#071220';
-  ctx.fillRect(0, 0, 768, 420);
-  ctx.strokeStyle = '#38BDF8';
-  ctx.lineWidth = 6;
-  ctx.strokeRect(8, 8, 752, 404);
+  ctx.fillStyle = '#0c1826';
+  ctx.fillRect(0, 0, 512, 256);
+  ctx.strokeStyle = '#38bdf8';
+  ctx.lineWidth = 5;
+  ctx.strokeRect(5, 5, 502, 246);
 
-  // Header bar
-  ctx.fillStyle = '#0F2640';
-  ctx.fillRect(18, 18, 732, 54);
-  ctx.fillStyle = '#E0F2FE';
-  ctx.font = 'bold 24px monospace';
-  ctx.fillText('DIGITAL HF X-RAY GENERATOR · kVp / mAs CONSOLE', 34, 53);
+  // Header strip matching reference console screen
+  ctx.fillStyle = '#152b45';
+  ctx.fillRect(12, 12, 488, 36);
+  ctx.fillStyle = '#e0f2fe';
+  ctx.font = 'bold 15px monospace';
+  ctx.fillText('X-RAY GENERATOR CONTROL · APR MODE', 24, 35);
+  ctx.fillStyle = '#34d399';
+  ctx.font = 'bold 15px monospace';
+  ctx.fillText('READY', 438, 35);
 
-  // Digital Parameter Boxes (kVp | mAs | mA / ms)
-  const boxes = [
-    {label: 'TUBE VOLTAGE', val: '120', unit: 'kVp', col: '#22D3EE', x: 26},
-    {label: 'TUBE CURRENT', val: '4.0', unit: 'mAs', col: '#34D399', x: 268},
-    {label: 'ANODE / AEC', val: '200', unit: 'mA · LRG', col: '#FBBF24', x: 510},
+  // Two large crisp parameter cards (TUBE VOLTAGE kVp | EXPOSURE PRODUCT mAs)
+  const cards = [
+    {label: 'TUBE VOLTAGE', val: '72', unit: 'kVp', unitCol: '#38bdf8', x: 20},
+    {label: 'EXPOSURE PRODUCT', val: '16', unit: 'mAs', unitCol: '#fbbf24', x: 266},
   ];
-  boxes.forEach((b) => {
-    ctx.fillStyle = '#0B1D33';
-    ctx.fillRect(b.x, 92, 228, 165);
-    ctx.strokeStyle = b.col;
+  cards.forEach((c) => {
+    ctx.fillStyle = '#0a1420';
+    ctx.fillRect(c.x, 62, 226, 174);
+    ctx.strokeStyle = '#22d3ee';
     ctx.lineWidth = 3;
-    ctx.strokeRect(b.x, 92, 228, 165);
-    ctx.fillStyle = '#94A3B8';
-    ctx.font = 'bold 18px monospace';
-    ctx.fillText(b.label, b.x + 18, 124);
-    ctx.fillStyle = b.col;
-    ctx.font = 'bold 62px monospace';
-    ctx.fillText(b.val, b.x + 20, 198);
-    ctx.font = 'bold 22px monospace';
-    ctx.fillText(b.unit, b.x + 20, 236);
+    ctx.strokeRect(c.x, 62, 226, 174);
+
+    ctx.fillStyle = '#94a3b8';
+    ctx.font = 'bold 14px monospace';
+    ctx.fillText(c.label, c.x + 18, 92);
+
+    ctx.fillStyle = '#f8fafc';
+    ctx.font = 'bold 82px monospace';
+    ctx.fillText(c.val, c.x + 22, 192);
+
+    ctx.fillStyle = c.unitCol;
+    ctx.font = 'bold 26px monospace';
+    ctx.fillText(c.unit, c.x + 148, 192);
   });
-
-  // Bottom Status Strip
-  ctx.fillStyle = '#0B3B2E';
-  ctx.fillRect(26, 282, 228, 66);
-  ctx.fillStyle = '#34D399';
-  ctx.font = 'bold 26px sans-serif';
-  ctx.fillText('● ROTOR READY', 46, 324);
-
-  ctx.fillStyle = '#451A03';
-  ctx.fillRect(268, 282, 228, 66);
-  ctx.strokeStyle = '#F59E0B';
-  ctx.lineWidth = 3;
-  ctx.strokeRect(268, 282, 228, 66);
-  ctx.fillStyle = '#FDE68A';
-  ctx.font = 'bold 26px sans-serif';
-  ctx.fillText('☢ EXPOSE HV', 292, 324);
-
-  ctx.fillStyle = '#112238';
-  ctx.fillRect(510, 282, 228, 66);
-  ctx.fillStyle = '#CBD5E1';
-  ctx.font = 'bold 18px monospace';
-  ctx.fillText('HEAT: 18% · OK', 530, 322);
-
-  ctx.fillStyle = '#64748B';
-  ctx.font = 'bold 17px monospace';
-  ctx.fillText('INTERLOCK: LEAD DOOR SHIELDED · LARGE FOCUS SPOT 1.2mm', 30, 386);
 
   const tex = new THREE.CanvasTexture(canvas);
   tex.colorSpace = THREE.SRGBColorSpace;
@@ -807,40 +815,55 @@ function createRoomHeaderPlaqueTexture(
 
 function createCrReaderTexture(): THREE.CanvasTexture {
   const canvas = document.createElement('canvas');
-  canvas.width = 512;
-  canvas.height = 320;
+  canvas.width = 256;
+  canvas.height = 80;
   const ctx = canvas.getContext('2d')!;
-  ctx.fillStyle = '#050F1D';
-  ctx.fillRect(0, 0, 512, 320);
-  ctx.strokeStyle = '#38BDF8';
-  ctx.lineWidth = 6;
-  ctx.strokeRect(8, 8, 496, 304);
+  ctx.fillStyle = '#08111c';
+  ctx.fillRect(0, 0, 256, 80);
+  ctx.strokeStyle = '#38bdf8';
+  ctx.lineWidth = 5;
+  ctx.strokeRect(3, 3, 250, 74);
 
-  ctx.fillStyle = '#0E2440';
-  ctx.fillRect(20, 20, 472, 62);
-  ctx.fillStyle = '#67E8F9';
-  ctx.font = 'bold 28px monospace';
+  ctx.fillStyle = '#fbbf24';
+  ctx.font = 'bold 17px monospace';
+  ctx.fillText('DIGITIZING CASSETTE...', 16, 31);
+
+  ctx.fillStyle = '#1e293b';
+  ctx.fillRect(16, 46, 224, 16);
+  ctx.fillStyle = '#38bdf8';
+  ctx.fillRect(16, 46, 152, 16);
+
+  const tex = new THREE.CanvasTexture(canvas);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  return tex;
+}
+
+function createCrPlateTexture(): THREE.CanvasTexture {
+  const canvas = document.createElement('canvas');
+  canvas.width = 256;
+  canvas.height = 256;
+  const ctx = canvas.getContext('2d')!;
+  ctx.fillStyle = '#f1f5f9';
+  ctx.fillRect(0, 0, 256, 256);
+
+  // Top sky-blue label band
+  ctx.fillStyle = '#7dd3fc';
+  ctx.fillRect(24, 16, 208, 30);
+  ctx.fillStyle = '#0369a1';
+  ctx.font = 'bold 14px monospace';
   ctx.textAlign = 'center';
-  ctx.fillText('FCR LASER DIGITIZER · CR-X', 256, 60);
+  ctx.fillText('CR IMAGING PLATE', 128, 36);
 
-  // Waveform / laser scan bar graphic
-  ctx.fillStyle = '#0A192D';
-  ctx.fillRect(28, 100, 456, 110);
-  ctx.strokeStyle = '#0284C7';
-  ctx.lineWidth = 2;
-  ctx.strokeRect(28, 100, 456, 110);
-  ctx.fillStyle = '#38BDF8';
-  ctx.font = 'bold 24px sans-serif';
-  ctx.fillText('INSERT EXPOSED IP CASSETTE', 256, 146);
-  ctx.fillStyle = '#94A3B8';
-  ctx.font = 'bold 18px monospace';
-  ctx.fillText('HE-NE LASER SCAN · 10 PIXELS/MM', 256, 186);
+  ctx.fillStyle = '#475569';
+  ctx.font = 'bold 20px monospace';
+  ctx.fillText('35 × 43 cm', 128, 76);
 
-  ctx.fillStyle = '#F59E0B';
-  ctx.fillRect(68, 232, 376, 52);
-  ctx.fillStyle = '#0F172A';
-  ctx.font = 'bold 22px monospace';
-  ctx.fillText('▼ CASSETTE FEED SLOT ▼', 256, 266);
+  // Barcode stripes
+  ctx.fillStyle = '#334155';
+  for (let i = 0; i < 24; i++) {
+    const bw = i % 3 === 0 ? 4 : 2;
+    ctx.fillRect(46 + i * 7, 102, bw, 36);
+  }
 
   const tex = new THREE.CanvasTexture(canvas);
   tex.colorSpace = THREE.SRGBColorSpace;
@@ -1152,6 +1175,367 @@ function createRadiationHazardTexture(): THREE.CanvasTexture {
   return tex;
 }
 
+function createWoodGrainTexture(): THREE.CanvasTexture {
+  const canvas = document.createElement('canvas');
+  canvas.width = 256;
+  canvas.height = 256;
+  const ctx = canvas.getContext('2d')!;
+  const bg = ctx.createLinearGradient(0, 0, 256, 0);
+  bg.addColorStop(0, '#9d6d47');
+  bg.addColorStop(0.5, '#ad7b53');
+  bg.addColorStop(1, '#966640');
+  ctx.fillStyle = bg;
+  ctx.fillRect(0, 0, 256, 256);
+
+  for (let i = 0; i < 64; i++) {
+    const y = (i / 64) * 256;
+    ctx.strokeStyle =
+      i % 3 === 0 ? 'rgba(66, 36, 18, 0.16)' : 'rgba(224, 182, 138, 0.1)';
+    ctx.lineWidth = 1 + (i % 3);
+    ctx.beginPath();
+    ctx.moveTo(0, y);
+    ctx.bezierCurveTo(
+      85,
+      y + Math.sin(i * 0.7) * 5,
+      170,
+      y - Math.cos(i * 0.5) * 5,
+      256,
+      y
+    );
+    ctx.stroke();
+  }
+  const tex = new THREE.CanvasTexture(canvas);
+  tex.wrapS = THREE.RepeatWrapping;
+  tex.wrapT = THREE.RepeatWrapping;
+  tex.repeat.set(2, 2);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  return tex;
+}
+
+function createBrushedMetalTexture(): THREE.CanvasTexture {
+  const canvas = document.createElement('canvas');
+  canvas.width = 256;
+  canvas.height = 256;
+  const ctx = canvas.getContext('2d')!;
+  ctx.fillStyle = '#dde5ee';
+  ctx.fillRect(0, 0, 256, 256);
+  for (let i = 0; i < 180; i++) {
+    const y = (i * 19) % 256;
+    ctx.fillStyle =
+      i % 2 === 0 ? 'rgba(255,255,255,0.08)' : 'rgba(30,41,59,0.06)';
+    ctx.fillRect(0, y, 256, 1);
+  }
+  const tex = new THREE.CanvasTexture(canvas);
+  tex.wrapS = THREE.RepeatWrapping;
+  tex.wrapT = THREE.RepeatWrapping;
+  tex.colorSpace = THREE.SRGBColorSpace;
+  return tex;
+}
+
+function pushRoundedRectPath(
+  shape: THREE.Shape,
+  hw: number,
+  hh: number,
+  r: number
+) {
+  shape.moveTo(-hw + r, -hh);
+  shape.lineTo(hw - r, -hh);
+  shape.quadraticCurveTo(hw, -hh, hw, -hh + r);
+  shape.lineTo(hw, hh - r);
+  shape.quadraticCurveTo(hw, hh, hw - r, hh);
+  shape.lineTo(-hw + r, hh);
+  shape.quadraticCurveTo(-hw, hh, -hw, hh - r);
+  shape.lineTo(-hw, -hh + r);
+  shape.quadraticCurveTo(-hw, -hh, -hw + r, -hh);
+}
+
+/**
+ * Rounded & chamfered box centered at origin with XY silhouette rounded.
+ * Ideal drop-in for vertical equipment housings, monitors, doors, cabinets, and cushions.
+ */
+function createRoundedBoxGeo(
+  w: number,
+  h: number,
+  d: number,
+  radius = 0.03,
+  bevel = 0.008,
+  curveSegments = 4
+): THREE.BufferGeometry {
+  const b = Math.max(0.001, Math.min(bevel, d * 0.28, w * 0.18, h * 0.18));
+  const innerW = Math.max(0.004, w - b * 2);
+  const innerH = Math.max(0.004, h - b * 2);
+  const r = Math.max(0.001, Math.min(radius, innerW * 0.44, innerH * 0.44));
+  const shape = new THREE.Shape();
+  pushRoundedRectPath(shape, innerW / 2, innerH / 2, r);
+  const geo = new THREE.ExtrudeGeometry(shape, {
+    depth: Math.max(0.002, d - b * 2),
+    bevelEnabled: true,
+    bevelThickness: b,
+    bevelSize: b,
+    bevelSegments: 2,
+    curveSegments,
+  });
+  geo.center();
+  return geo;
+}
+
+/**
+ * Horizontal rounded & beveled slab centered at origin with XZ footprint rounded.
+ * Ideal for curved desk counters, examination tabletops, seats, shelves, and pedestals.
+ */
+function createRoundedSlabGeo(
+  w: number,
+  h: number,
+  d: number,
+  radius = 0.05,
+  bevel = 0.01,
+  curveSegments = 5
+): THREE.BufferGeometry {
+  const b = Math.max(0.001, Math.min(bevel, h * 0.28, w * 0.18, d * 0.18));
+  const innerW = Math.max(0.004, w - b * 2);
+  const innerD = Math.max(0.004, d - b * 2);
+  const r = Math.max(0.001, Math.min(radius, innerW * 0.44, innerD * 0.44));
+  const shape = new THREE.Shape();
+  pushRoundedRectPath(shape, innerW / 2, innerD / 2, r);
+  const geo = new THREE.ExtrudeGeometry(shape, {
+    depth: Math.max(0.002, h - b * 2),
+    bevelEnabled: true,
+    bevelThickness: b,
+    bevelSize: b,
+    bevelSegments: 2,
+    curveSegments,
+  });
+  geo.rotateX(-Math.PI / 2);
+  geo.center();
+  return geo;
+}
+
+function createErgonomicPillowGeo(
+  w = 0.34,
+  h = 0.088,
+  d = 0.44
+): THREE.BufferGeometry {
+  const hw = w * 0.46;
+  const shape = new THREE.Shape();
+  shape.moveTo(-hw, -h * 0.42);
+  shape.lineTo(hw, -h * 0.42);
+  shape.quadraticCurveTo(hw + 0.014, h * 0.18, hw * 0.72, h * 0.46);
+  shape.quadraticCurveTo(0, h * 0.08, -hw * 0.72, h * 0.46);
+  shape.quadraticCurveTo(-hw - 0.014, h * 0.18, -hw, -h * 0.42);
+  const geo = new THREE.ExtrudeGeometry(shape, {
+    depth: d - 0.03,
+    bevelEnabled: true,
+    bevelThickness: 0.015,
+    bevelSize: 0.014,
+    bevelSegments: 3,
+    curveSegments: 6,
+  });
+  geo.center();
+  return geo;
+}
+
+function createWaterJugGeo(): THREE.BufferGeometry {
+  const pts = [
+    new THREE.Vector2(0.001, 0),
+    new THREE.Vector2(0.138, 0),
+    new THREE.Vector2(0.145, 0.03),
+    new THREE.Vector2(0.145, 0.14),
+    new THREE.Vector2(0.138, 0.16),
+    new THREE.Vector2(0.145, 0.18),
+    new THREE.Vector2(0.145, 0.3),
+    new THREE.Vector2(0.128, 0.36),
+    new THREE.Vector2(0.056, 0.42),
+    new THREE.Vector2(0.052, 0.46),
+    new THREE.Vector2(0.06, 0.47),
+    new THREE.Vector2(0.001, 0.475),
+  ];
+  return new THREE.LatheGeometry(pts, 20);
+}
+
+function createCeramicPotGeo(): THREE.BufferGeometry {
+  const pts = [
+    new THREE.Vector2(0.001, 0),
+    new THREE.Vector2(0.145, 0),
+    new THREE.Vector2(0.175, 0.08),
+    new THREE.Vector2(0.215, 0.24),
+    new THREE.Vector2(0.228, 0.38),
+    new THREE.Vector2(0.218, 0.43),
+    new THREE.Vector2(0.192, 0.43),
+    new THREE.Vector2(0.185, 0.38),
+  ];
+  return new THREE.LatheGeometry(pts, 20);
+}
+
+function createBotanicalLeafGeo(): THREE.BufferGeometry {
+  const shape = new THREE.Shape();
+  shape.moveTo(0, 0);
+  shape.bezierCurveTo(0.055, 0.06, 0.085, 0.16, 0.045, 0.26);
+  shape.bezierCurveTo(0.022, 0.31, 0.006, 0.34, 0, 0.355);
+  shape.bezierCurveTo(-0.006, 0.34, -0.022, 0.31, -0.045, 0.26);
+  shape.bezierCurveTo(-0.085, 0.16, -0.055, 0.06, 0, 0);
+  const geo = new THREE.ExtrudeGeometry(shape, {
+    depth: 0.004,
+    bevelEnabled: true,
+    bevelThickness: 0.0015,
+    bevelSize: 0.0015,
+    bevelSegments: 1,
+    curveSegments: 6,
+  });
+  return geo;
+}
+
+function buildBotanicalPlanter(
+  track: <T extends {dispose: () => void}>(item: T) => T,
+  matPot: THREE.Material,
+  matTrim: THREE.Material,
+  matSoil: THREE.Material,
+  matLeaf: THREE.Material,
+  potGeo: THREE.BufferGeometry,
+  leafGeo: THREE.BufferGeometry,
+  scale = 1
+): THREE.Group {
+  const group = new THREE.Group();
+  const pot = new THREE.Mesh(potGeo, matPot);
+  pot.castShadow = true;
+  group.add(pot);
+
+  const collar = new THREE.Mesh(
+    track(new THREE.TorusGeometry(0.218, 0.016, 8, 22)),
+    matTrim
+  );
+  collar.rotation.x = Math.PI / 2;
+  collar.position.y = 0.415;
+  group.add(collar);
+
+  const soil = new THREE.Mesh(
+    track(new THREE.CylinderGeometry(0.19, 0.185, 0.025, 16)),
+    matSoil
+  );
+  soil.position.y = 0.385;
+  group.add(soil);
+
+  for (let i = 0; i < 6; i++) {
+    const ang = (i / 6) * Math.PI * 2 + (i % 2) * 0.22;
+    const hVar = 0.66 + (i % 3) * 0.11;
+    const reach = 0.17 + (i % 2) * 0.07;
+    const stemCurve = new THREE.CatmullRomCurve3([
+      new THREE.Vector3(Math.cos(ang) * 0.03, 0.38, Math.sin(ang) * 0.03),
+      new THREE.Vector3(Math.cos(ang) * (reach * 0.55), 0.38 + hVar * 0.52, Math.sin(ang) * (reach * 0.55)),
+      new THREE.Vector3(Math.cos(ang) * reach, 0.38 + hVar * 0.72, Math.sin(ang) * reach),
+    ]);
+    const stem = new THREE.Mesh(
+      track(new THREE.TubeGeometry(stemCurve, 8, 0.009, 6, false)),
+      matLeaf
+    );
+    group.add(stem);
+
+    const leafPivot = new THREE.Group();
+    leafPivot.position.set(
+      Math.cos(ang) * reach,
+      0.38 + hVar * 0.7,
+      Math.sin(ang) * reach
+    );
+    leafPivot.rotation.y = -ang + Math.PI / 2;
+    leafPivot.rotation.x = 0.62 + (i % 2) * 0.18;
+    const leaf = new THREE.Mesh(leafGeo, matLeaf);
+    leaf.scale.setScalar(0.88 + (i % 3) * 0.12);
+    leaf.castShadow = true;
+    leafPivot.add(leaf);
+    group.add(leafPivot);
+  }
+  group.scale.setScalar(scale);
+  return group;
+}
+
+function buildDoorLeverHandle(
+  track: <T extends {dispose: () => void}>(item: T) => T,
+  matMetal: THREE.Material
+): THREE.Group {
+  const g = new THREE.Group();
+  [-0.048, 0.048].forEach((zOff) => {
+    const rose = new THREE.Mesh(
+      track(new THREE.CylinderGeometry(0.028, 0.03, 0.014, 14)),
+      matMetal
+    );
+    rose.rotation.x = Math.PI / 2;
+    rose.position.z = zOff;
+    g.add(rose);
+
+    const stem = new THREE.Mesh(
+      track(new THREE.CylinderGeometry(0.011, 0.011, 0.042, 10)),
+      matMetal
+    );
+    stem.rotation.x = Math.PI / 2;
+    stem.position.z = zOff + (zOff > 0 ? 0.022 : -0.022);
+    g.add(stem);
+
+    const lever = new THREE.Mesh(
+      track(new THREE.CapsuleGeometry(0.01, 0.105, 6, 10)),
+      matMetal
+    );
+    lever.rotation.z = Math.PI / 2;
+    lever.position.set(-0.045, 0, zOff + (zOff > 0 ? 0.042 : -0.042));
+    g.add(lever);
+  });
+  return g;
+}
+
+function createCrChassisGeo(w = 0.44, h = 0.56, d = 0.45): THREE.BufferGeometry {
+  const b = 0.012;
+  const hd = d / 2 - b;
+  const shape = new THREE.Shape();
+  shape.moveTo(-hd, 0);
+  shape.lineTo(hd, 0);
+  shape.lineTo(hd, h * 0.56);
+  shape.bezierCurveTo(hd, h * 0.85, hd * 0.48, h, -hd * 0.14, h);
+  shape.lineTo(-hd, h);
+  shape.closePath();
+
+  const innerW = w - b * 2;
+  const geo = new THREE.ExtrudeGeometry(shape, {
+    depth: innerW,
+    bevelEnabled: true,
+    bevelThickness: b,
+    bevelSize: b,
+    bevelSegments: 3,
+    curveSegments: 14,
+  });
+  geo.translate(0, 0, -innerW / 2);
+  geo.rotateY(-Math.PI / 2);
+  return geo;
+}
+
+function createConsoleChassisGeo(
+  w = 0.64,
+  hFront = 0.125,
+  hPeak = 0.19,
+  d = 0.4
+): THREE.BufferGeometry {
+  const b = 0.012;
+  const hd = d / 2 - b;
+  const shape = new THREE.Shape();
+  shape.moveTo(-hd, 0);
+  shape.lineTo(hd, 0);
+  shape.lineTo(hd, hFront);
+  shape.lineTo(hd * 0.08, hPeak);
+  shape.lineTo(-hd * 0.3, hPeak);
+  shape.lineTo(-hd, hFront * 0.88);
+  shape.closePath();
+
+  const innerW = w - b * 2;
+  const geo = new THREE.ExtrudeGeometry(shape, {
+    depth: innerW,
+    bevelEnabled: true,
+    bevelThickness: b,
+    bevelSize: b,
+    bevelSegments: 3,
+    curveSegments: 8,
+  });
+  geo.translate(0, 0, -innerW / 2);
+  geo.rotateY(-Math.PI / 2);
+  return geo;
+}
+
 function buildCassetteMesh(
   track: <T extends {dispose: () => void}>(item: T) => T,
   matBody: THREE.Material,
@@ -1160,27 +1544,27 @@ function buildCassetteMesh(
 ): THREE.Group {
   const group = new THREE.Group();
   const plate = new THREE.Mesh(
-    track(new THREE.BoxGeometry(0.38, 0.024, 0.44)),
+    track(createRoundedSlabGeo(0.39, 0.024, 0.45, 0.028, 0.005)),
     matBody
   );
   plate.castShadow = true;
   group.add(plate);
 
   const rim = new THREE.Mesh(
-    track(new THREE.BoxGeometry(0.4, 0.018, 0.46)),
+    track(createRoundedSlabGeo(0.41, 0.017, 0.47, 0.032, 0.004)),
     matEdge
   );
   group.add(rim);
 
   // Protective corner shock bumpers
   [
-    [-0.19, -0.22],
-    [0.19, -0.22],
-    [-0.19, 0.22],
-    [0.19, 0.22],
+    [-0.185, -0.215],
+    [0.185, -0.215],
+    [-0.185, 0.215],
+    [0.185, 0.215],
   ].forEach(([cx, cz]) => {
     const corner = new THREE.Mesh(
-      track(new THREE.BoxGeometry(0.048, 0.026, 0.048)),
+      track(createRoundedSlabGeo(0.05, 0.026, 0.05, 0.014, 0.004)),
       matBody
     );
     corner.position.set(cx, 0, cz);
@@ -1189,14 +1573,15 @@ function buildCassetteMesh(
 
   // Front handle grip latch
   const latch = new THREE.Mesh(
-    track(new THREE.BoxGeometry(0.14, 0.016, 0.026)),
+    track(new THREE.CapsuleGeometry(0.009, 0.12, 6, 10)),
     matEdge
   );
+  latch.rotation.z = Math.PI / 2;
   latch.position.set(0, 0.004, 0.232);
   group.add(latch);
 
   const strip = new THREE.Mesh(
-    track(new THREE.BoxGeometry(0.34, 0.028, 0.045)),
+    track(createRoundedSlabGeo(0.32, 0.027, 0.042, 0.012, 0.004)),
     matAccent
   );
   strip.position.set(0, 0.002, 0.17);
@@ -1589,7 +1974,7 @@ export const RadiologyRoom3D: React.FC<RadiologyRoom3DProps> = ({
       renderer = new THREE.WebGLRenderer({
         antialias: !isLowPower,
         powerPreference: isLowPower ? 'low-power' : 'high-performance',
-        precision: isLowPower ? 'mediump' : 'highp',
+        precision: isVeryLowEnd ? 'mediump' : 'highp',
         stencil: false,
       });
     } catch {
@@ -1807,6 +2192,8 @@ export const RadiologyRoom3D: React.FC<RadiologyRoom3DProps> = ({
     mriLockedBadgeTex.anisotropy = texAniso;
     const crReaderTex = track(createCrReaderTexture());
     crReaderTex.anisotropy = texAniso;
+    const crPlateTex = track(createCrPlateTexture());
+    crPlateTex.anisotropy = texAniso;
     const mriUnlockedBadgeTex = track(
       createDoorStatusBadgeTexture(
         'غرفة الرنين (MRI)',
@@ -1904,32 +2291,49 @@ export const RadiologyRoom3D: React.FC<RadiologyRoom3DProps> = ({
         roughness: 0.28,
       })
     );
+    const woodGrainTex = track(createWoodGrainTexture());
+    woodGrainTex.anisotropy = texAniso;
+    const brushedMetalTex = track(createBrushedMetalTexture());
+    brushedMetalTex.anisotropy = texAniso;
+
+    const sharedPotGeo = track(createCeramicPotGeo());
+    const sharedLeafGeo = track(createBotanicalLeafGeo());
+
     const matWarmWood = track(
       new THREE.MeshStandardMaterial({
-        color: 0xa2744e,
-        roughness: 0.56,
-        metalness: 0.04,
+        map: woodGrainTex,
+        color: 0xd9b38c,
+        roughness: 0.48,
+        metalness: 0.05,
       })
     );
     const matTrim = track(
       new THREE.MeshStandardMaterial({
-        color: 0x35495c,
-        roughness: 0.36,
-        metalness: hasEnvMap ? 0.38 : 0.24,
+        map: brushedMetalTex,
+        color: 0x3b5166,
+        roughness: 0.34,
+        metalness: hasEnvMap ? 0.42 : 0.24,
       })
     );
     const matClinicalWhite = track(
       new THREE.MeshStandardMaterial({
-        color: 0xedf3f8,
-        roughness: 0.34,
+        color: 0xe4ecf3,
+        roughness: 0.36,
         metalness: hasEnvMap ? 0.1 : 0.05,
+      })
+    );
+    const matDeviceHousing = track(
+      new THREE.MeshStandardMaterial({
+        color: 0xdbe5ef,
+        roughness: 0.42,
+        metalness: hasEnvMap ? 0.08 : 0.04,
       })
     );
     const matRadiolucentDeck = track(
       new THREE.MeshStandardMaterial({
         color: 0x1b2b3d,
-        roughness: 0.26,
-        metalness: 0.16,
+        roughness: 0.24,
+        metalness: 0.18,
         transparent: true,
         opacity: 0.78,
       })
@@ -1937,16 +2341,17 @@ export const RadiologyRoom3D: React.FC<RadiologyRoom3DProps> = ({
     const matFoliage = track(
       new THREE.MeshStandardMaterial({
         color: 0x15803d,
-        roughness: 0.64,
+        roughness: 0.58,
         metalness: 0.02,
         side: THREE.DoubleSide,
       })
     );
     const matChrome = track(
       new THREE.MeshStandardMaterial({
-        color: 0xd7e1ec,
-        roughness: 0.22,
-        metalness: hasEnvMap ? 0.78 : 0.36,
+        map: brushedMetalTex,
+        color: 0xdde7f2,
+        roughness: 0.2,
+        metalness: hasEnvMap ? 0.8 : 0.38,
       })
     );
     const matDarkPad = track(
@@ -2169,10 +2574,10 @@ export const RadiologyRoom3D: React.FC<RadiologyRoom3DProps> = ({
     scene.add(rightWall);
 
     const leftWall = new THREE.Mesh(
-      track(new THREE.BoxGeometry(0.18, 4.3, 14.2)),
+      track(new THREE.BoxGeometry(0.18, 4.3, 10.98)),
       matWall
     );
-    leftWall.position.set(-5.4, 2.15, -2.2);
+    leftWall.position.set(-5.4, 2.15, -3.41);
     scene.add(leftWall);
 
     const rightWainscot = new THREE.Mesh(
@@ -2197,24 +2602,24 @@ export const RadiologyRoom3D: React.FC<RadiologyRoom3DProps> = ({
     scene.add(rightBaseboard);
 
     const leftWainscot = new THREE.Mesh(
-      track(new THREE.BoxGeometry(0.05, 1.05, 13.9)),
+      track(new THREE.BoxGeometry(0.05, 1.05, 10.72)),
       matWallLower
     );
-    leftWainscot.position.set(-5.29, 0.525, -2.2);
+    leftWainscot.position.set(-5.29, 0.525, -3.41);
     scene.add(leftWainscot);
 
     const leftDado = new THREE.Mesh(
-      track(new THREE.BoxGeometry(0.06, 0.055, 13.9)),
+      track(new THREE.BoxGeometry(0.06, 0.055, 10.72)),
       matChrome
     );
-    leftDado.position.set(-5.28, 1.07, -2.2);
+    leftDado.position.set(-5.28, 1.07, -3.41);
     scene.add(leftDado);
 
     const leftBaseboard = new THREE.Mesh(
-      track(new THREE.BoxGeometry(0.07, 0.12, 13.92)),
+      track(new THREE.BoxGeometry(0.07, 0.12, 10.74)),
       matBaseboard
     );
-    leftBaseboard.position.set(-5.28, 0.06, -2.2);
+    leftBaseboard.position.set(-5.28, 0.06, -3.41);
     scene.add(leftBaseboard);
 
     // North-East Equipment Back Wall (x: +1.25 .. +7.40 at z = -4.80)
@@ -2357,7 +2762,10 @@ export const RadiologyRoom3D: React.FC<RadiologyRoom3DProps> = ({
       [1.4, 1.0],
       [3.8, 1.0],
       [5.8, 1.0],
-      [-3.4, 3.1],
+      [-5.4, 3.6],
+      [-2.5, 3.6],
+      [-5.4, 6.0],
+      [-2.5, 6.0],
       [-2.1, -6.7],
       [1.48, 3.9],
       [1.48, 6.1],
@@ -2365,14 +2773,14 @@ export const RadiologyRoom3D: React.FC<RadiologyRoom3DProps> = ({
       [5.42, 6.1],
     ].forEach(([lx, lz]) => {
       const cofferOuter = new THREE.Mesh(
-        track(new THREE.BoxGeometry(1.44, 0.04, 0.9)),
+        track(createRoundedSlabGeo(1.44, 0.04, 0.9, 0.08, 0.008)),
         matTrim
       );
       cofferOuter.position.set(lx, 4.19, lz);
       scene.add(cofferOuter);
 
       const cofferFrame = new THREE.Mesh(
-        track(new THREE.BoxGeometry(1.36, 0.05, 0.82)),
+        track(createRoundedSlabGeo(1.36, 0.05, 0.82, 0.06, 0.008)),
         matChrome
       );
       cofferFrame.position.set(lx, 4.17, lz);
@@ -2480,12 +2888,12 @@ export const RadiologyRoom3D: React.FC<RadiologyRoom3DProps> = ({
     // Wall Lightbox on Enlarged North Wall (x = 2.75, z = -4.67)
     const lightboxGroup = new THREE.Group();
     const lightboxOuter = new THREE.Mesh(
-      track(new THREE.BoxGeometry(2.42, 1.28, 0.06)),
+      track(createRoundedBoxGeo(2.44, 1.3, 0.065, 0.045, 0.012)),
       matTrim
     );
     lightboxGroup.add(lightboxOuter);
     const lightboxFrame = new THREE.Mesh(
-      track(new THREE.BoxGeometry(2.32, 1.18, 0.08)),
+      track(createRoundedBoxGeo(2.34, 1.2, 0.08, 0.035, 0.008)),
       matChrome
     );
     lightboxGroup.add(lightboxFrame);
@@ -2510,77 +2918,79 @@ export const RadiologyRoom3D: React.FC<RadiologyRoom3DProps> = ({
     cabinetGroup.position.set(5.05, 0, -4.5);
 
     const cabinetToeKick = new THREE.Mesh(
-      track(new THREE.BoxGeometry(1.5, 0.1, 0.36)),
+      track(createRoundedSlabGeo(1.5, 0.1, 0.36, 0.025, 0.006)),
       matBaseboard
     );
     cabinetToeKick.position.set(0, 0.05, -0.02);
     cabinetGroup.add(cabinetToeKick);
 
     const baseCabinet = new THREE.Mesh(
-      track(new THREE.BoxGeometry(1.55, 0.76, 0.42)),
+      track(createRoundedBoxGeo(1.56, 0.76, 0.42, 0.024, 0.01)),
       matClinicalWhite
     );
     baseCabinet.position.y = 0.48;
     baseCabinet.castShadow = true;
     cabinetGroup.add(baseCabinet);
 
-    // Cabinet door seam dividers & brushed aluminum bar pulls
-    [-0.51, 0, 0.51].forEach((sx) => {
-      const seam = new THREE.Mesh(
-        track(new THREE.BoxGeometry(0.012, 0.68, 0.01)),
-        matTrim
+    // Beveled cabinet door fronts & sculpted cylindrical bar pulls
+    [-0.51, 0, 0.51].forEach((dx) => {
+      const doorLeaf = new THREE.Mesh(
+        track(createRoundedBoxGeo(0.46, 0.66, 0.024, 0.014, 0.005)),
+        matClinicalWhite
       );
-      seam.position.set(sx, 0.48, 0.212);
-      cabinetGroup.add(seam);
+      doorLeaf.position.set(dx, 0.48, 0.212);
+      cabinetGroup.add(doorLeaf);
     });
-    [-0.25, 0.25].forEach((hx) => {
+    [-0.36, 0.14, 0.64].forEach((hx) => {
       const handle = new THREE.Mesh(
-        track(new THREE.BoxGeometry(0.14, 0.02, 0.025)),
+        track(new THREE.CapsuleGeometry(0.009, 0.14, 6, 8)),
         matChrome
       );
-      handle.position.set(hx, 0.74, 0.22);
+      handle.position.set(hx, 0.66, 0.232);
       cabinetGroup.add(handle);
     });
 
     const cabinetTop = new THREE.Mesh(
-      track(new THREE.BoxGeometry(1.62, 0.045, 0.48)),
+      track(createRoundedSlabGeo(1.64, 0.048, 0.49, 0.032, 0.01)),
       matDarkPad
     );
     cabinetTop.position.y = 0.88;
     cabinetGroup.add(cabinetTop);
 
     const upperCabinet = new THREE.Mesh(
-      track(new THREE.BoxGeometry(1.48, 0.62, 0.32)),
+      track(createRoundedBoxGeo(1.48, 0.62, 0.32, 0.022, 0.01)),
       matClinicalWhite
     );
     upperCabinet.position.set(0, 2.04, -0.04);
     cabinetGroup.add(upperCabinet);
 
-    const upperSeam = new THREE.Mesh(
-      track(new THREE.BoxGeometry(0.014, 0.58, 0.012)),
-      matTrim
-    );
-    upperSeam.position.set(0, 2.04, 0.125);
-    cabinetGroup.add(upperSeam);
+    [-0.36, 0.36].forEach((ux) => {
+      const uDoor = new THREE.Mesh(
+        track(createRoundedBoxGeo(0.68, 0.56, 0.022, 0.014, 0.005)),
+        matClinicalWhite
+      );
+      uDoor.position.set(ux, 2.04, 0.12);
+      cabinetGroup.add(uDoor);
+    });
 
     const upperCabinetLed = new THREE.Mesh(
-      track(new THREE.BoxGeometry(1.4, 0.025, 0.04)),
+      track(createRoundedSlabGeo(1.4, 0.025, 0.04, 0.01, 0.004)),
       matLedStrip
     );
     upperCabinetLed.position.set(0, 1.71, 0.06);
     cabinetGroup.add(upperCabinetLed);
 
-    // Compact Clinical Waste Bin beside cabinet
+    // Tapered Cylindrical Clinical Biohazard Waste Bin beside cabinet
     const binBody = new THREE.Mesh(
-      track(new THREE.BoxGeometry(0.32, 0.54, 0.28)),
+      track(new THREE.CylinderGeometry(0.17, 0.14, 0.54, 18)),
       matTrim
     );
     binBody.position.set(-1.02, 0.27, 0.02);
     binBody.castShadow = true;
     cabinetGroup.add(binBody);
     const binLid = new THREE.Mesh(
-      track(new THREE.BoxGeometry(0.34, 0.05, 0.3)),
-      track(new THREE.MeshStandardMaterial({color: 0xd97706, roughness: 0.4}))
+      track(new THREE.CylinderGeometry(0.18, 0.185, 0.055, 18)),
+      track(new THREE.MeshStandardMaterial({color: 0xd97706, roughness: 0.36}))
     );
     binLid.position.set(-1.02, 0.565, 0.02);
     cabinetGroup.add(binLid);
@@ -2674,18 +3084,29 @@ export const RadiologyRoom3D: React.FC<RadiologyRoom3DProps> = ({
     crashCartGroup.position.set(5.95, 0, -3.65);
     crashCartGroup.rotation.y = -0.35;
     const cartFrame = new THREE.Mesh(
-      track(new THREE.BoxGeometry(0.68, 0.84, 0.48)),
+      track(createRoundedBoxGeo(0.68, 0.84, 0.48, 0.035, 0.012)),
       matClinicalWhite
     );
     cartFrame.position.y = 0.5;
     cartFrame.castShadow = true;
     crashCartGroup.add(cartFrame);
     const cartTopTray = new THREE.Mesh(
-      track(new THREE.BoxGeometry(0.72, 0.04, 0.52)),
+      track(createRoundedSlabGeo(0.73, 0.045, 0.53, 0.035, 0.01)),
       matTrim
     );
     cartTopTray.position.y = 0.93;
     crashCartGroup.add(cartTopTray);
+    const cartHandleCurve = new THREE.CatmullRomCurve3([
+      new THREE.Vector3(-0.34, 0.93, 0.14),
+      new THREE.Vector3(-0.42, 0.98, 0.14),
+      new THREE.Vector3(-0.42, 0.98, -0.14),
+      new THREE.Vector3(-0.34, 0.93, -0.14),
+    ]);
+    const cartHandle = new THREE.Mesh(
+      track(new THREE.TubeGeometry(cartHandleCurve, 12, 0.013, 8, false)),
+      matChrome
+    );
+    crashCartGroup.add(cartHandle);
     [
       [-0.28, -0.18],
       [0.28, -0.18],
@@ -2693,7 +3114,7 @@ export const RadiologyRoom3D: React.FC<RadiologyRoom3DProps> = ({
       [0.28, 0.18],
     ].forEach(([cx, cz]) => {
       const wheel = new THREE.Mesh(
-        track(new THREE.CylinderGeometry(0.045, 0.045, 0.03, 12)),
+        track(new THREE.CylinderGeometry(0.045, 0.045, 0.032, 16)),
         matDarkPad
       );
       wheel.rotation.z = Math.PI / 2;
@@ -2709,44 +3130,44 @@ export const RadiologyRoom3D: React.FC<RadiologyRoom3DProps> = ({
     drawerMats.forEach((dMat, idx) => {
       const dy = 0.78 - idx * 0.17;
       const drawer = new THREE.Mesh(
-        track(new THREE.BoxGeometry(0.58, 0.13, 0.03)),
+        track(createRoundedBoxGeo(0.58, 0.13, 0.032, 0.018, 0.006)),
         dMat
       );
       drawer.position.set(0, dy, 0.245);
       crashCartGroup.add(drawer);
       const pull = new THREE.Mesh(
-        track(new THREE.BoxGeometry(0.22, 0.02, 0.025)),
+        track(new THREE.CapsuleGeometry(0.009, 0.19, 6, 8)),
         matChrome
       );
+      pull.rotation.z = Math.PI / 2;
       pull.position.set(0, dy, 0.268);
       crashCartGroup.add(pull);
     });
-    // Medical Glove Box + Yellow Sharps Container on Crash Cart Top
     const gloveBox = new THREE.Mesh(
-      track(new THREE.BoxGeometry(0.22, 0.09, 0.13)),
+      track(createRoundedBoxGeo(0.22, 0.09, 0.13, 0.016, 0.006)),
       matVibrantBlue
     );
     gloveBox.position.set(-0.18, 0.995, 0);
     crashCartGroup.add(gloveBox);
     const sharpsBin = new THREE.Mesh(
-      track(new THREE.BoxGeometry(0.16, 0.22, 0.16)),
+      track(new THREE.CylinderGeometry(0.088, 0.072, 0.22, 16)),
       matVibrantAmber
     );
     sharpsBin.position.set(0.18, 1.06, -0.04);
     crashCartGroup.add(sharpsBin);
     const sharpsLid = new THREE.Mesh(
-      track(new THREE.BoxGeometry(0.17, 0.03, 0.17)),
+      track(new THREE.CylinderGeometry(0.095, 0.095, 0.032, 16)),
       matVibrantCoral
     );
     sharpsLid.position.set(0.18, 1.18, -0.04);
     crashCartGroup.add(sharpsLid);
     scene.add(crashCartGroup);
 
-    // Mobile Stainless IV Drip Stand with Dual Colored Fluid Bags (x = -2.42, z = -1.78)
+    // Mobile Stainless IV Drip Stand with Dual Sculpted Fluid Bags & Tubes (x = -2.42, z = -1.78)
     const ivStandGroup = new THREE.Group();
     ivStandGroup.position.set(-2.42, 0, -1.78);
     const ivBase = new THREE.Mesh(
-      track(new THREE.CylinderGeometry(0.22, 0.26, 0.035, 10)),
+      track(new THREE.CylinderGeometry(0.22, 0.26, 0.038, 16)),
       matTrim
     );
     ivBase.position.y = 0.03;
@@ -2765,17 +3186,29 @@ export const RadiologyRoom3D: React.FC<RadiologyRoom3DProps> = ({
     ivHookBar.position.y = 1.92;
     ivStandGroup.add(ivHookBar);
     const salineBag = new THREE.Mesh(
-      track(new THREE.BoxGeometry(0.09, 0.18, 0.045)),
+      track(new THREE.CapsuleGeometry(0.04, 0.11, 8, 12)),
       matVibrantBlue
     );
+    salineBag.scale.set(1, 1, 0.55);
     salineBag.position.set(-0.13, 1.76, 0);
     ivStandGroup.add(salineBag);
     const contrastBag = new THREE.Mesh(
-      track(new THREE.BoxGeometry(0.085, 0.16, 0.042)),
+      track(new THREE.CapsuleGeometry(0.038, 0.1, 8, 12)),
       matVibrantAmber
     );
+    contrastBag.scale.set(1, 1, 0.55);
     contrastBag.position.set(0.13, 1.78, 0);
     ivStandGroup.add(contrastBag);
+    const ivTubeCurve = new THREE.CatmullRomCurve3([
+      new THREE.Vector3(-0.13, 1.66, 0),
+      new THREE.Vector3(-0.08, 1.38, 0.05),
+      new THREE.Vector3(-0.02, 1.05, 0.03),
+    ]);
+    const ivTube = new THREE.Mesh(
+      track(new THREE.TubeGeometry(ivTubeCurve, 10, 0.005, 6, false)),
+      matClinicalWhite
+    );
+    ivStandGroup.add(ivTube);
     scene.add(ivStandGroup);
 
     // Colorful Oblique Radiolucent Positioning Wedges resting on Cabinet Counter
@@ -2798,7 +3231,7 @@ export const RadiologyRoom3D: React.FC<RadiologyRoom3DProps> = ({
     const stepStoolGroup = new THREE.Group();
     stepStoolGroup.position.set(-0.92, 0, 0.84);
     const stepPlatform = new THREE.Mesh(
-      track(new THREE.BoxGeometry(0.42, 0.04, 0.3)),
+      track(createRoundedSlabGeo(0.44, 0.044, 0.32, 0.04, 0.008)),
       matVibrantEmerald
     );
     stepPlatform.position.y = 0.2;
@@ -2810,7 +3243,7 @@ export const RadiologyRoom3D: React.FC<RadiologyRoom3DProps> = ({
       [0.17, 0.11],
     ].forEach(([lx, lz]) => {
       const sLeg = new THREE.Mesh(
-        track(new THREE.CylinderGeometry(0.015, 0.018, 0.2, 8)),
+        track(new THREE.CylinderGeometry(0.015, 0.018, 0.2, 10)),
         matChrome
       );
       sLeg.position.set(lx, 0.1, lz);
@@ -2818,37 +3251,18 @@ export const RadiologyRoom3D: React.FC<RadiologyRoom3DProps> = ({
     });
     scene.add(stepStoolGroup);
 
-    // Potted Clinic Foliage Planter (x = 6.72, z = -4.25)
-    const planterGroup = new THREE.Group();
+    // Sculpted Ceramic Botanical Planter (x = 6.72, z = -4.25)
+    const planterGroup = buildBotanicalPlanter(
+      track,
+      matClinicalWhite,
+      matWarmWood,
+      matBaseboard,
+      matFoliage,
+      sharedPotGeo,
+      sharedLeafGeo,
+      1.0
+    );
     planterGroup.position.set(6.72, 0, -4.25);
-    const potBody = new THREE.Mesh(
-      track(new THREE.CylinderGeometry(0.22, 0.16, 0.42, 18)),
-      matClinicalWhite
-    );
-    potBody.position.y = 0.21;
-    potBody.castShadow = true;
-    planterGroup.add(potBody);
-    const potRim = new THREE.Mesh(
-      track(new THREE.CylinderGeometry(0.235, 0.225, 0.045, 18)),
-      matWarmWood
-    );
-    potRim.position.y = 0.41;
-    planterGroup.add(potRim);
-    const potSoil = new THREE.Mesh(
-      track(new THREE.CylinderGeometry(0.2, 0.2, 0.02, 16)),
-      matBaseboard
-    );
-    potSoil.position.y = 0.4;
-    planterGroup.add(potSoil);
-    [0, 1.25, 2.5, 3.8, 5.1].forEach((ang, idx) => {
-      const leaf = new THREE.Mesh(
-        track(new THREE.ConeGeometry(0.09, 0.48, 6)),
-        matFoliage
-      );
-      leaf.position.set(Math.cos(ang) * 0.09, 0.58 + (idx % 2) * 0.08, Math.sin(ang) * 0.09);
-      leaf.rotation.set(0.35 * Math.sin(ang), ang, -0.35 * Math.cos(ang));
-      planterGroup.add(leaf);
-    });
     scene.add(planterGroup);
 
     // =========================================================================
@@ -2958,7 +3372,7 @@ export const RadiologyRoom3D: React.FC<RadiologyRoom3DProps> = ({
       matSuiteWindowGlass
     );
     waitGlassLeaf.position.set(0.66, 1.22, 0);
-    waitGlassLeaf.layers.set(1);
+    waitGlassLeaf.layers.enable(1);
     waitGlassLeaf.userData.action = {
       type: 'WAITING_DOOR',
     } satisfies SceneTargetAction;
@@ -3052,7 +3466,7 @@ export const RadiologyRoom3D: React.FC<RadiologyRoom3DProps> = ({
 
     // Cushioned Hospital Waiting Bench Row (facing South toward Door so players see seated patients clearly)
     const waitBenchBase = new THREE.Mesh(
-      track(new THREE.BoxGeometry(3.85, 0.06, 0.48)),
+      track(createRoundedSlabGeo(3.88, 0.06, 0.5, 0.03, 0.008)),
       matChrome
     );
     waitBenchBase.position.set(-2.1, 0.36, -7.25);
@@ -3060,7 +3474,7 @@ export const RadiologyRoom3D: React.FC<RadiologyRoom3DProps> = ({
 
     [-3.75, -2.1, -0.45].forEach((lx) => {
       const leg = new THREE.Mesh(
-        track(new THREE.BoxGeometry(0.08, 0.36, 0.42)),
+        track(createRoundedBoxGeo(0.08, 0.36, 0.44, 0.02, 0.008)),
         matTrim
       );
       leg.position.set(lx, 0.18, -7.25);
@@ -3070,36 +3484,36 @@ export const RadiologyRoom3D: React.FC<RadiologyRoom3DProps> = ({
     const matBenchCushion = track(
       new THREE.MeshStandardMaterial({
         color: 0x0f766e,
-        roughness: 0.58,
-        metalness: 0.08,
+        roughness: 0.52,
+        metalness: 0.06,
       })
     );
     [-3.35, -2.1, -0.85].forEach((sx) => {
       const seat = new THREE.Mesh(
-        track(new THREE.BoxGeometry(0.74, 0.09, 0.52)),
+        track(createRoundedSlabGeo(0.76, 0.1, 0.54, 0.07, 0.018)),
         matBenchCushion
       );
       seat.position.set(sx, 0.43, -7.22);
       waitingRoomGroup.add(seat);
 
       const back = new THREE.Mesh(
-        track(new THREE.BoxGeometry(0.74, 0.52, 0.09)),
+        track(createRoundedBoxGeo(0.76, 0.54, 0.1, 0.07, 0.018)),
         matBenchCushion
       );
       back.position.set(sx, 0.72, -7.45);
       waitingRoomGroup.add(back);
     });
 
-    // Reception Check-In Desk on Left Side of Waiting Room
+    // Sculpted Reception Check-In Desk on Left Side of Waiting Room
     const receptionBody = new THREE.Mesh(
-      track(new THREE.BoxGeometry(0.68, 1.02, 1.95)),
+      track(createRoundedSlabGeo(0.7, 1.02, 1.98, 0.09, 0.012)),
       matClinicalWhite
     );
     receptionBody.position.set(-4.65, 0.51, -6.95);
     waitingRoomGroup.add(receptionBody);
 
     const receptionTop = new THREE.Mesh(
-      track(new THREE.BoxGeometry(0.76, 0.05, 2.02)),
+      track(createRoundedSlabGeo(0.78, 0.055, 2.08, 0.1, 0.014)),
       matWarmWood
     );
     receptionTop.position.set(-4.65, 1.04, -6.95);
@@ -3107,13 +3521,13 @@ export const RadiologyRoom3D: React.FC<RadiologyRoom3DProps> = ({
 
     // Reception Check-In Kiosk Screen + Colorful Organizer & Brochures
     const recMonStand = new THREE.Mesh(
-      track(new THREE.BoxGeometry(0.08, 0.26, 0.08)),
+      track(new THREE.CylinderGeometry(0.028, 0.036, 0.26, 12)),
       matChrome
     );
     recMonStand.position.set(-4.62, 1.18, -6.52);
     waitingRoomGroup.add(recMonStand);
     const recMonitor = new THREE.Mesh(
-      track(new THREE.BoxGeometry(0.04, 0.34, 0.52)),
+      track(createRoundedBoxGeo(0.042, 0.34, 0.52, 0.02, 0.008)),
       matDarkPad
     );
     recMonitor.position.set(-4.6, 1.38, -6.52);
@@ -3133,46 +3547,46 @@ export const RadiologyRoom3D: React.FC<RadiologyRoom3DProps> = ({
     recScreen.position.set(-4.576, 1.38, -6.52);
     waitingRoomGroup.add(recScreen);
     const recPenCup = new THREE.Mesh(
-      track(new THREE.CylinderGeometry(0.042, 0.036, 0.11, 12)),
+      track(new THREE.CylinderGeometry(0.042, 0.036, 0.11, 14)),
       matVibrantAmber
     );
     recPenCup.position.set(-4.55, 1.12, -7.2);
     waitingRoomGroup.add(recPenCup);
 
-    // Chilled Water Dispenser Cooler with Aqua 5-Gallon Jug (x = -4.78, z = -5.42)
+    // Chilled Water Dispenser Cooler with Sculpted Lathe 5-Gallon Jug (x = -4.78, z = -5.42)
     const coolerGroup = new THREE.Group();
     coolerGroup.position.set(-4.78, 0, -5.42);
     const coolerBody = new THREE.Mesh(
-      track(new THREE.BoxGeometry(0.36, 0.96, 0.36)),
+      track(createRoundedSlabGeo(0.38, 0.96, 0.38, 0.06, 0.012)),
       matClinicalWhite
     );
     coolerBody.position.y = 0.48;
     coolerGroup.add(coolerBody);
     const coolerTray = new THREE.Mesh(
-      track(new THREE.BoxGeometry(0.28, 0.05, 0.12)),
+      track(createRoundedSlabGeo(0.28, 0.05, 0.13, 0.02, 0.006)),
       matDarkPad
     );
     coolerTray.position.set(0.14, 0.68, 0);
     coolerGroup.add(coolerTray);
     const coolerJug = new THREE.Mesh(
-      track(new THREE.CylinderGeometry(0.14, 0.14, 0.44, 16)),
+      track(createWaterJugGeo()),
       track(
         new THREE.MeshStandardMaterial({
           color: 0x38bdf8,
           transparent: true,
           opacity: 0.72,
-          roughness: 0.18,
+          roughness: 0.14,
         })
       )
     );
-    coolerJug.position.y = 1.18;
+    coolerJug.position.y = 0.95;
     coolerGroup.add(coolerJug);
     waitingRoomGroup.add(coolerGroup);
 
-    // Colorful Accent Cushions on Waiting Bench + Side Magazine Table
+    // Sculpted Accent Cushions on Waiting Bench + Side Magazine Table
     [-3.35, -0.85].forEach((px, idx) => {
       const cushion = new THREE.Mesh(
-        track(new THREE.BoxGeometry(0.28, 0.24, 0.1)),
+        track(createRoundedBoxGeo(0.29, 0.25, 0.11, 0.055, 0.02)),
         idx === 0 ? matVibrantAmber : matVibrantBlue
       );
       cushion.position.set(px, 0.6, -7.33);
@@ -3180,42 +3594,39 @@ export const RadiologyRoom3D: React.FC<RadiologyRoom3DProps> = ({
       waitingRoomGroup.add(cushion);
     });
     const waitTable = new THREE.Mesh(
-      track(new THREE.CylinderGeometry(0.26, 0.22, 0.46, 16)),
+      track(new THREE.CylinderGeometry(0.27, 0.21, 0.46, 20)),
       matWarmWood
     );
     waitTable.position.set(0.55, 0.23, -7.15);
     waitingRoomGroup.add(waitTable);
     const magBlue = new THREE.Mesh(
-      track(new THREE.BoxGeometry(0.2, 0.025, 0.26)),
+      track(createRoundedSlabGeo(0.2, 0.024, 0.26, 0.012, 0.004)),
       matVibrantBlue
     );
     magBlue.position.set(0.52, 0.475, -7.14);
     magBlue.rotation.y = 0.24;
     waitingRoomGroup.add(magBlue);
     const magCoral = new THREE.Mesh(
-      track(new THREE.BoxGeometry(0.18, 0.02, 0.24)),
+      track(createRoundedSlabGeo(0.18, 0.02, 0.24, 0.012, 0.004)),
       matVibrantCoral
     );
     magCoral.position.set(0.57, 0.498, -7.17);
     magCoral.rotation.y = -0.35;
     waitingRoomGroup.add(magCoral);
 
-    // Waiting Room Plant
-    const waitPot = new THREE.Mesh(
-      track(new THREE.CylinderGeometry(0.22, 0.16, 0.44, 16)),
-      matClinicalWhite
+    // Waiting Room Botanical Plant
+    const waitPlant = buildBotanicalPlanter(
+      track,
+      matClinicalWhite,
+      matWarmWood,
+      matBaseboard,
+      matFoliage,
+      sharedPotGeo,
+      sharedLeafGeo,
+      1.05
     );
-    waitPot.position.set(0.62, 0.22, -7.95);
-    waitingRoomGroup.add(waitPot);
-    [0, 1.5, 3.1, 4.7].forEach((ang) => {
-      const leaf = new THREE.Mesh(
-        track(new THREE.ConeGeometry(0.11, 0.56, 6)),
-        matFoliage
-      );
-      leaf.position.set(0.62 + Math.cos(ang) * 0.1, 0.64, -7.95 + Math.sin(ang) * 0.1);
-      leaf.rotation.set(0.35 * Math.sin(ang), ang, -0.35 * Math.cos(ang));
-      waitingRoomGroup.add(leaf);
-    });
+    waitPlant.position.set(0.62, 0, -7.95);
+    waitingRoomGroup.add(waitPlant);
 
     scene.add(waitingRoomGroup);
 
@@ -3331,19 +3742,19 @@ export const RadiologyRoom3D: React.FC<RadiologyRoom3DProps> = ({
     leadDoorPivot.position.set(-1.48, 0, 2.05);
 
     const doorSlab = new THREE.Mesh(
-      track(new THREE.BoxGeometry(0.88, 2.14, 0.08)),
+      track(createRoundedBoxGeo(0.88, 2.14, 0.08, 0.02, 0.008)),
       matTrim
     );
     doorSlab.position.set(0.44, 1.07, 0);
     doorSlab.castShadow = true;
-    doorSlab.layers.set(1);
+    doorSlab.layers.enable(1);
     doorSlab.userData.action = {type: 'DOOR'} satisfies SceneTargetAction;
     doorSlab.userData.label = 'انقر لفتح/إغلاق الباب الرصاصي';
     leadDoorPivot.add(doorSlab);
     interactiveMeshes.push(doorSlab);
 
     const doorKickPlate = new THREE.Mesh(
-      track(new THREE.BoxGeometry(0.84, 0.24, 0.088)),
+      track(createRoundedBoxGeo(0.82, 0.24, 0.088, 0.012, 0.005)),
       matChrome
     );
     doorKickPlate.position.set(0.44, 0.13, 0);
@@ -3364,36 +3775,171 @@ export const RadiologyRoom3D: React.FC<RadiologyRoom3DProps> = ({
     doorSignBack.position.set(0.44, 1.56, -0.045);
     leadDoorPivot.add(doorSignBack);
 
-    const doorHandle = new THREE.Mesh(
-      track(new THREE.BoxGeometry(0.14, 0.035, 0.14)),
-      matChrome
-    );
+    const doorHandle = buildDoorLeverHandle(track, matChrome);
     doorHandle.position.set(0.76, 1.02, 0);
     leadDoorPivot.add(doorHandle);
 
     boothGroup.add(leadDoorPivot);
 
-    // Control Booth right enclosure wall & rear wall
-    const boothSideWall = new THREE.Mesh(
-      track(new THREE.BoxGeometry(0.14, 4.2, 2.35)),
-      matWallLower
-    );
-    boothSideWall.position.set(-0.52, 2.1, 3.22);
-    boothGroup.add(boothSideWall);
-
-    const boothBackWall = new THREE.Mesh(
-      track(new THREE.BoxGeometry(4.95, 4.2, 0.16)),
+    // Expanded Control Booth Architecture (x: -7.20 .. -0.52, z: 2.05 .. 7.70)
+    const boothNorthExtWall = new THREE.Mesh(
+      track(new THREE.BoxGeometry(1.96, 4.2, 0.18)),
       matWall
     );
-    boothBackWall.position.set(-2.96, 2.1, 4.35);
+    boothNorthExtWall.position.set(-6.3, 2.1, 2.05);
+    boothGroup.add(boothNorthExtWall);
+
+    const boothNorthExtWainscot = new THREE.Mesh(
+      track(new THREE.BoxGeometry(1.88, 1.05, 0.05)),
+      matWallLower
+    );
+    boothNorthExtWainscot.position.set(-6.26, 0.525, 2.15);
+    boothGroup.add(boothNorthExtWainscot);
+
+    const boothNorthExtDado = new THREE.Mesh(
+      track(new THREE.BoxGeometry(1.88, 0.055, 0.06)),
+      matChrome
+    );
+    boothNorthExtDado.position.set(-6.26, 1.07, 2.15);
+    boothGroup.add(boothNorthExtDado);
+
+    const boothLeftWall = new THREE.Mesh(
+      track(new THREE.BoxGeometry(0.18, 4.2, 5.82)),
+      matWall
+    );
+    boothLeftWall.position.set(-7.2, 2.1, 4.88);
+    boothLeftWall.receiveShadow = true;
+    boothGroup.add(boothLeftWall);
+
+    const boothLeftWainscot = new THREE.Mesh(
+      track(new THREE.BoxGeometry(0.05, 1.05, 5.64)),
+      matWallLower
+    );
+    boothLeftWainscot.position.set(-7.09, 0.525, 4.88);
+    boothGroup.add(boothLeftWainscot);
+
+    const boothLeftDado = new THREE.Mesh(
+      track(new THREE.BoxGeometry(0.06, 0.055, 5.64)),
+      matChrome
+    );
+    boothLeftDado.position.set(-7.08, 1.07, 4.88);
+    boothGroup.add(boothLeftDado);
+
+    const boothLeftBaseboard = new THREE.Mesh(
+      track(new THREE.BoxGeometry(0.07, 0.12, 5.66)),
+      matBaseboard
+    );
+    boothLeftBaseboard.position.set(-7.08, 0.06, 4.88);
+    boothGroup.add(boothLeftBaseboard);
+
+    const boothLeftLed = new THREE.Mesh(
+      track(new THREE.BoxGeometry(0.04, 0.055, 5.2)),
+      matLedStrip
+    );
+    boothLeftLed.position.set(-7.08, 3.45, 4.88);
+    boothGroup.add(boothLeftLed);
+
+    // West Booth Diagnostic Wall Lightbox & Acoustic Wood Slats
+    const boothWestLightbox = new THREE.Group();
+    boothWestLightbox.position.set(-7.07, 2.02, 4.75);
+    boothWestLightbox.rotation.y = Math.PI / 2;
+    const bwOuter = new THREE.Mesh(
+      track(createRoundedBoxGeo(1.76, 0.98, 0.055, 0.04, 0.01)),
+      matTrim
+    );
+    boothWestLightbox.add(bwOuter);
+    const bwScreen = new THREE.Mesh(
+      track(new THREE.PlaneGeometry(1.62, 0.84)),
+      track(
+        new THREE.MeshStandardMaterial({
+          map: wallChartTex,
+          emissiveMap: wallChartTex,
+          emissive: new THREE.Color(0xffffff),
+          emissiveIntensity: 0.48,
+          roughness: 0.32,
+        })
+      )
+    );
+    bwScreen.position.z = 0.032;
+    boothWestLightbox.add(bwScreen);
+    boothGroup.add(boothWestLightbox);
+
+    [3.15, 3.31, 3.47, 6.05, 6.21, 6.37].forEach((sz) => {
+      const bSlat = new THREE.Mesh(
+        track(new THREE.BoxGeometry(0.04, 2.55, 0.05)),
+        matWarmWood
+      );
+      bSlat.position.set(-7.09, 2.35, sz);
+      boothGroup.add(bSlat);
+    });
+
+    // Continuous East Booth Divider Wall separating Control Room from CT Suite (x = -0.52, z: 2.05 .. 7.75)
+    const boothSideWall = new THREE.Mesh(
+      track(new THREE.BoxGeometry(0.16, 4.2, 5.7)),
+      matWallLower
+    );
+    boothSideWall.position.set(-0.52, 2.1, 4.9);
+    boothGroup.add(boothSideWall);
+
+    const boothSideUpper = new THREE.Mesh(
+      track(new THREE.BoxGeometry(0.04, 3.1, 5.58)),
+      matWall
+    );
+    boothSideUpper.position.set(-0.61, 2.65, 4.9);
+    boothGroup.add(boothSideUpper);
+
+    const boothSideDado = new THREE.Mesh(
+      track(new THREE.BoxGeometry(0.05, 0.055, 5.58)),
+      matChrome
+    );
+    boothSideDado.position.set(-0.61, 1.07, 4.9);
+    boothGroup.add(boothSideDado);
+
+    // Expanded Rear Wall aligned flush at z = 7.70 (x: -7.29 .. -0.45)
+    const boothBackWall = new THREE.Mesh(
+      track(new THREE.BoxGeometry(6.84, 4.2, 0.18)),
+      matWall
+    );
+    boothBackWall.position.set(-3.87, 2.1, 7.7);
+    boothBackWall.receiveShadow = true;
     boothGroup.add(boothBackWall);
 
     const boothBackWainscot = new THREE.Mesh(
-      track(new THREE.BoxGeometry(4.92, 1.05, 0.04)),
+      track(new THREE.BoxGeometry(6.66, 1.05, 0.05)),
       matWallLower
     );
-    boothBackWainscot.position.set(-2.96, 0.525, 4.25);
+    boothBackWainscot.position.set(-3.87, 0.525, 7.59);
     boothGroup.add(boothBackWainscot);
+
+    const boothBackDado = new THREE.Mesh(
+      track(new THREE.BoxGeometry(6.66, 0.055, 0.06)),
+      matChrome
+    );
+    boothBackDado.position.set(-3.87, 1.07, 7.58);
+    boothGroup.add(boothBackDado);
+
+    const boothBackBaseboard = new THREE.Mesh(
+      track(new THREE.BoxGeometry(6.68, 0.12, 0.07)),
+      matBaseboard
+    );
+    boothBackBaseboard.position.set(-3.87, 0.06, 7.58);
+    boothGroup.add(boothBackBaseboard);
+
+    const boothBackLed = new THREE.Mesh(
+      track(new THREE.BoxGeometry(5.9, 0.055, 0.04)),
+      matLedStrip
+    );
+    boothBackLed.position.set(-3.87, 3.45, 7.58);
+    boothGroup.add(boothBackLed);
+
+    [-5.1, -4.94, -4.78, -1.35, -1.19, -1.03].forEach((sx) => {
+      const rSlat = new THREE.Mesh(
+        track(new THREE.BoxGeometry(0.05, 2.55, 0.04)),
+        matWarmWood
+      );
+      rSlat.position.set(sx, 2.36, 7.59);
+      boothGroup.add(rSlat);
+    });
 
     scene.add(boothGroup);
 
@@ -3495,13 +4041,6 @@ export const RadiologyRoom3D: React.FC<RadiologyRoom3DProps> = ({
     buildFullPillar(7.31, 0.18); // East MRI pier (7.22 .. 7.40)
 
     // Monumental 4.2m High & 5.65m Deep Enclosure Walls for CT & MRI Suites
-    const ctWestExtensionWall = new THREE.Mesh(
-      track(new THREE.BoxGeometry(0.16, 4.2, 3.4)),
-      matWallLower
-    );
-    ctWestExtensionWall.position.set(-0.52, 2.1, 6.05);
-    diagnosticSuitesGroup.add(ctWestExtensionWall);
-
     const suitesRearWall = new THREE.Mesh(
       track(new THREE.BoxGeometry(8.1, 4.2, 0.18)),
       matWall
@@ -3609,32 +4148,29 @@ export const RadiologyRoom3D: React.FC<RadiologyRoom3DProps> = ({
       doorPivot.position.set(opts.hingeX, 0, 2.05);
 
       const slab = new THREE.Mesh(
-        track(new THREE.BoxGeometry(1.18, 2.45, 0.085)),
+        track(createRoundedBoxGeo(1.18, 2.45, 0.085, 0.024, 0.008)),
         matClinicalWhite
       );
       slab.position.set(0.59, 1.225, 0);
       slab.castShadow = true;
-      slab.layers.set(1);
+      slab.layers.enable(1);
       slab.userData.action = {type: opts.actionType} satisfies SceneTargetAction;
       doorPivot.add(slab);
       interactiveMeshes.push(slab);
 
       const windowPane = new THREE.Mesh(
-        track(new THREE.BoxGeometry(0.32, 0.92, 0.096)),
+        track(createRoundedBoxGeo(0.32, 0.92, 0.096, 0.04, 0.005)),
         matSuiteWindowGlass
       );
       windowPane.position.set(0.88, 1.62, 0);
       doorPivot.add(windowPane);
 
-      const handle = new THREE.Mesh(
-        track(new THREE.BoxGeometry(0.16, 0.04, 0.14)),
-        matChrome
-      );
+      const handle = buildDoorLeverHandle(track, matChrome);
       handle.position.set(1.02, 1.08, 0);
       doorPivot.add(handle);
 
       const stripe = new THREE.Mesh(
-        track(new THREE.BoxGeometry(0.075, 2.3, 0.092)),
+        track(createRoundedBoxGeo(0.075, 2.3, 0.092, 0.02, 0.005)),
         track(
           new THREE.MeshStandardMaterial({
             color: opts.accentColor,
@@ -3709,29 +4245,29 @@ export const RadiologyRoom3D: React.FC<RadiologyRoom3DProps> = ({
     ctSuiteModel.position.set(1.48, 0, 5.25);
 
     const ctGantryBase = new THREE.Mesh(
-      track(new THREE.BoxGeometry(2.6, 0.28, 1.08)),
+      track(createRoundedSlabGeo(2.62, 0.28, 1.1, 0.14, 0.02)),
       matTrim
     );
     ctGantryBase.position.set(0, 0.14, 0.42);
     ctSuiteModel.add(ctGantryBase);
 
-    // Colossal Gantry Housing Shell + Wide Contoured Bore
+    // Colossal Sculpted Gantry Housing Shell + Wide Contoured Bore
     const ctGantryShoulder = new THREE.Mesh(
-      track(new THREE.BoxGeometry(2.65, 2.42, 0.76)),
+      track(createRoundedBoxGeo(2.65, 2.42, 0.76, 0.42, 0.045, 8)),
       matClinicalWhite
     );
     ctGantryShoulder.position.set(0, 1.48, 0.46);
     ctSuiteModel.add(ctGantryShoulder);
 
     const ctGantryBody = new THREE.Mesh(
-      track(new THREE.TorusGeometry(0.92, 0.42, 14, 28)),
+      track(new THREE.TorusGeometry(0.92, 0.42, 16, 32)),
       matClinicalWhite
     );
     ctGantryBody.position.set(0, 1.5, 0.28);
     ctSuiteModel.add(ctGantryBody);
 
     const ctMetallicRim = new THREE.Mesh(
-      track(new THREE.TorusGeometry(0.76, 0.045, 10, 28)),
+      track(new THREE.TorusGeometry(0.76, 0.045, 12, 32)),
       matChrome
     );
     ctMetallicRim.position.set(0, 1.5, 0.01);
@@ -3740,7 +4276,7 @@ export const RadiologyRoom3D: React.FC<RadiologyRoom3DProps> = ({
     // Bilateral Gantry Control Keypads
     [-0.96, 0.96].forEach((gx) => {
       const keypad = new THREE.Mesh(
-        track(new THREE.BoxGeometry(0.18, 0.34, 0.05)),
+        track(createRoundedBoxGeo(0.18, 0.34, 0.055, 0.03, 0.008)),
         matDarkPad
       );
       keypad.position.set(gx, 1.48, 0.06);
@@ -3748,7 +4284,7 @@ export const RadiologyRoom3D: React.FC<RadiologyRoom3DProps> = ({
     });
 
     const ctBoreInner = new THREE.Mesh(
-      track(new THREE.CylinderGeometry(0.56, 0.56, 0.92, 20, 1, true)),
+      track(new THREE.CylinderGeometry(0.56, 0.56, 0.92, 24, 1, true)),
       matDarkPad
     );
     ctBoreInner.rotation.x = Math.PI / 2;
@@ -3756,28 +4292,28 @@ export const RadiologyRoom3D: React.FC<RadiologyRoom3DProps> = ({
     ctSuiteModel.add(ctBoreInner);
 
     const ctBoreGlow = new THREE.Mesh(
-      track(new THREE.TorusGeometry(0.64, 0.045, 10, 24)),
+      track(new THREE.TorusGeometry(0.64, 0.045, 12, 28)),
       matLedStrip
     );
     ctBoreGlow.position.set(0, 1.5, 0.02);
     ctSuiteModel.add(ctBoreGlow);
 
     const ctBedPedestal = new THREE.Mesh(
-      track(new THREE.BoxGeometry(0.68, 0.84, 1.15)),
+      track(createRoundedSlabGeo(0.7, 0.84, 1.18, 0.14, 0.02)),
       matClinicalWhite
     );
     ctBedPedestal.position.set(0, 0.42, -1.05);
     ctSuiteModel.add(ctBedPedestal);
 
     const ctCouch = new THREE.Mesh(
-      track(new THREE.BoxGeometry(0.78, 0.11, 2.75)),
+      track(createRoundedSlabGeo(0.8, 0.11, 2.78, 0.16, 0.018)),
       matDarkPad
     );
     ctCouch.position.set(0, 0.9, -0.75);
     ctSuiteModel.add(ctCouch);
 
     const ctCouchTrim = new THREE.Mesh(
-      track(new THREE.BoxGeometry(0.84, 0.045, 2.72)),
+      track(createRoundedSlabGeo(0.86, 0.048, 2.74, 0.18, 0.01)),
       matChrome
     );
     ctCouchTrim.position.set(0, 0.84, -0.75);
@@ -3798,7 +4334,7 @@ export const RadiologyRoom3D: React.FC<RadiologyRoom3DProps> = ({
     injectorStand.position.set(-1.02, 0.64, -0.68);
     ctSuiteModel.add(injectorStand);
     const injectorHead = new THREE.Mesh(
-      track(new THREE.BoxGeometry(0.28, 0.14, 0.22)),
+      track(createRoundedBoxGeo(0.28, 0.14, 0.22, 0.024, 0.007)),
       matClinicalWhite
     );
     injectorHead.position.set(-0.96, 1.28, -0.68);
@@ -3824,7 +4360,7 @@ export const RadiologyRoom3D: React.FC<RadiologyRoom3DProps> = ({
     mriSuiteModel.position.set(5.42, 0, 5.35);
 
     const mriBase = new THREE.Mesh(
-      track(new THREE.BoxGeometry(2.58, 0.28, 2.15)),
+      track(createRoundedSlabGeo(2.58, 0.28, 2.15, 0.14, 0.015)),
       matTrim
     );
     mriBase.position.set(0, 0.14, 0.32);
@@ -3889,21 +4425,21 @@ export const RadiologyRoom3D: React.FC<RadiologyRoom3DProps> = ({
     mriSuiteModel.add(mriTealRing);
 
     const mriCouchPedestal = new THREE.Mesh(
-      track(new THREE.BoxGeometry(0.68, 0.84, 1.1)),
+      track(createRoundedBoxGeo(0.68, 0.84, 1.1, 0.08, 0.014)),
       matClinicalWhite
     );
     mriCouchPedestal.position.set(0, 0.42, -1.35);
     mriSuiteModel.add(mriCouchPedestal);
 
     const mriCouchTop = new THREE.Mesh(
-      track(new THREE.BoxGeometry(0.78, 0.11, 2.75)),
+      track(createRoundedSlabGeo(0.78, 0.11, 2.75, 0.06, 0.014)),
       matDarkPad
     );
     mriCouchTop.position.set(0, 0.9, -0.92);
     mriSuiteModel.add(mriCouchTop);
 
     const mriCouchTrim = new THREE.Mesh(
-      track(new THREE.BoxGeometry(0.84, 0.045, 2.72)),
+      track(createRoundedSlabGeo(0.84, 0.045, 2.72, 0.07, 0.008)),
       matChrome
     );
     mriCouchTrim.position.set(0, 0.84, -0.92);
@@ -3918,7 +4454,7 @@ export const RadiologyRoom3D: React.FC<RadiologyRoom3DProps> = ({
     mriEmeraldArc.rotation.z = -0.3;
     mriSuiteModel.add(mriEmeraldArc);
     const rfCoilStand = new THREE.Mesh(
-      track(new THREE.BoxGeometry(0.38, 0.82, 0.36)),
+      track(createRoundedBoxGeo(0.38, 0.82, 0.36, 0.04, 0.01)),
       matTrim
     );
     rfCoilStand.position.set(1.06, 0.41, -0.92);
@@ -3935,154 +4471,284 @@ export const RadiologyRoom3D: React.FC<RadiologyRoom3DProps> = ({
     scene.add(diagnosticSuitesGroup);
 
     // =========================================================================
-    // 3. PROFESSIONAL CONTROL BOOTH WORKSTATION:
-    //    CR LASER DIGITIZER + DUAL-MONITOR PACS PC + HF kVp/mAs CONSOLE
+    // 3. PROFESSIONAL CONTROL BOOTH WORKSTATION (EXPANDED L-SHAPED SUITE):
+    //    CR LASER DIGITIZER + DUAL-MONITOR PACS PC + HF kVp/mAs CONSOLE + RACKS
     // =========================================================================
     const deskTop = new THREE.Mesh(
-      track(new THREE.BoxGeometry(3.48, 0.065, 0.8)),
+      track(createRoundedSlabGeo(3.87, 0.065, 0.8, 0.06, 0.012)),
       matWarmWood
     );
-    deskTop.position.set(-3.44, 0.865, 2.66);
+    deskTop.position.set(-3.715, 0.865, 2.68);
     deskTop.castShadow = true;
     scene.add(deskTop);
 
     const deskTrimEdge = new THREE.Mesh(
-      track(new THREE.BoxGeometry(3.5, 0.025, 0.82)),
+      track(createRoundedSlabGeo(3.91, 0.025, 0.83, 0.065, 0.006)),
       matTrim
     );
-    deskTrimEdge.position.set(-3.44, 0.835, 2.66);
+    deskTrimEdge.position.set(-3.715, 0.835, 2.68);
     scene.add(deskTrimEdge);
 
-    // Desk Modesty Panel & Pedestals
-    const deskModesty = new THREE.Mesh(
-      track(new THREE.BoxGeometry(3.12, 0.56, 0.05)),
+    // West L-Wing Return Desk (x: -6.08 .. -5.28, z: 2.44 .. 4.92)
+    const deskLWingTop = new THREE.Mesh(
+      track(createRoundedSlabGeo(0.8, 0.065, 2.48, 0.06, 0.012)),
+      matWarmWood
+    );
+    deskLWingTop.position.set(-5.68, 0.865, 3.68);
+    deskLWingTop.castShadow = true;
+    scene.add(deskLWingTop);
+
+    const deskLWingTrim = new THREE.Mesh(
+      track(createRoundedSlabGeo(0.83, 0.025, 2.52, 0.065, 0.006)),
       matTrim
     );
-    deskModesty.position.set(-3.44, 0.54, 2.31);
+    deskLWingTrim.position.set(-5.68, 0.835, 3.68);
+    scene.add(deskLWingTrim);
+
+    // Desk Modesty Panel & Rounded Pedestals
+    const deskModesty = new THREE.Mesh(
+      track(createRoundedBoxGeo(3.48, 0.56, 0.05, 0.02, 0.008)),
+      matTrim
+    );
+    deskModesty.position.set(-3.715, 0.54, 2.31);
     scene.add(deskModesty);
 
-    [-5.05, -1.82].forEach((dx) => {
+    const lWingModesty = new THREE.Mesh(
+      track(createRoundedBoxGeo(0.05, 0.56, 2.02, 0.02, 0.008)),
+      matTrim
+    );
+    lWingModesty.position.set(-6.02, 0.54, 3.74);
+    scene.add(lWingModesty);
+
+    [
+      {lx: -5.68, lz: 2.68},
+      {lx: -1.82, lz: 2.68},
+      {lx: -5.68, lz: 4.72},
+    ].forEach(({lx, lz}) => {
       const leg = new THREE.Mesh(
-        track(new THREE.BoxGeometry(0.14, 0.82, 0.68)),
+        track(createRoundedBoxGeo(0.14, 0.82, 0.64, 0.03, 0.01)),
         matTrim
       );
-      leg.position.set(dx, 0.41, 2.66);
+      leg.position.set(lx, 0.41, lz);
       leg.castShadow = true;
       scene.add(leg);
 
       const legFoot = new THREE.Mesh(
-        track(new THREE.BoxGeometry(0.18, 0.04, 0.72)),
+        track(createRoundedSlabGeo(0.18, 0.04, 0.68, 0.035, 0.006)),
         matChrome
       );
-      legFoot.position.set(dx, 0.02, 2.66);
+      legFoot.position.set(lx, 0.02, lz);
       scene.add(legFoot);
     });
 
-    // Tucked Ergonomic Operator Lab Stool inside Desk Bay (never blocks walking)
+    // Sculpted Executive Swivel Chair at PACS Workstation (x = -3.32, z = 3.22)
     const stoolGroup = new THREE.Group();
-    stoolGroup.position.set(-3.26, 0, 2.94);
-    const stoolStar = new THREE.Mesh(
-      track(new THREE.CylinderGeometry(0.24, 0.28, 0.04, 10)),
+    stoolGroup.position.set(-3.32, 0, 3.22);
+    const stoolHub = new THREE.Mesh(
+      track(new THREE.CylinderGeometry(0.055, 0.065, 0.055, 16)),
       matChrome
     );
-    stoolStar.position.y = 0.04;
-    stoolGroup.add(stoolStar);
+    stoolHub.position.y = 0.075;
+    stoolGroup.add(stoolHub);
+    for (let li = 0; li < 5; li++) {
+      const ang = (li / 5) * Math.PI * 2;
+      const legArm = new THREE.Mesh(
+        track(new THREE.CylinderGeometry(0.016, 0.02, 0.27, 10)),
+        matChrome
+      );
+      legArm.rotation.z = Math.PI / 2 - 0.14;
+      legArm.rotation.y = ang;
+      legArm.position.set(Math.cos(ang) * 0.14, 0.055, -Math.sin(ang) * 0.14);
+      stoolGroup.add(legArm);
+
+      const caster = new THREE.Mesh(
+        track(new THREE.CylinderGeometry(0.024, 0.024, 0.028, 12)),
+        matDarkPad
+      );
+      caster.rotation.x = Math.PI / 2;
+      caster.rotation.z = ang;
+      caster.position.set(Math.cos(ang) * 0.27, 0.024, -Math.sin(ang) * 0.27);
+      stoolGroup.add(caster);
+    }
     const stoolPiston = new THREE.Mesh(
-      track(new THREE.CylinderGeometry(0.028, 0.032, 0.42, 12)),
+      track(new THREE.CylinderGeometry(0.028, 0.034, 0.4, 14)),
       matDarkPad
     );
-    stoolPiston.position.y = 0.26;
+    stoolPiston.position.y = 0.27;
     stoolGroup.add(stoolPiston);
     const stoolSeat = new THREE.Mesh(
-      track(new THREE.CylinderGeometry(0.21, 0.2, 0.065, 18)),
+      track(createRoundedSlabGeo(0.46, 0.075, 0.44, 0.08, 0.016)),
       matDarkPad
     );
     stoolSeat.position.y = 0.49;
+    stoolSeat.castShadow = true;
     stoolGroup.add(stoolSeat);
     const stoolBackPost = new THREE.Mesh(
-      track(new THREE.BoxGeometry(0.055, 0.34, 0.03)),
+      track(createRoundedBoxGeo(0.065, 0.36, 0.035, 0.01, 0.005)),
       matChrome
     );
-    stoolBackPost.position.set(0, 0.65, 0.19);
+    stoolBackPost.position.set(0, 0.65, 0.21);
     stoolGroup.add(stoolBackPost);
     const stoolBack = new THREE.Mesh(
-      track(new THREE.BoxGeometry(0.36, 0.24, 0.045)),
+      track(createRoundedBoxGeo(0.42, 0.44, 0.065, 0.08, 0.016)),
       matTrim
     );
-    stoolBack.position.set(0, 0.78, 0.19);
+    stoolBack.position.set(0, 0.77, 0.21);
+    stoolBack.rotation.x = 0.09;
+    stoolBack.castShadow = true;
     stoolGroup.add(stoolBack);
+    [-0.25, 0.25].forEach((ax) => {
+      const armPost = new THREE.Mesh(
+        track(createRoundedBoxGeo(0.032, 0.18, 0.04, 0.01, 0.004)),
+        matChrome
+      );
+      armPost.position.set(ax, 0.57, 0.02);
+      stoolGroup.add(armPost);
+      const armPad = new THREE.Mesh(
+        track(createRoundedSlabGeo(0.055, 0.032, 0.25, 0.02, 0.007)),
+        matDarkPad
+      );
+      armPad.position.set(ax, 0.665, 0.01);
+      stoolGroup.add(armPad);
+    });
     scene.add(stoolGroup);
 
-    // A) INDUSTRIAL CR CASSETTE READER (x = -4.52, z = 2.68, angled toward operator)
+    // A) SCULPTED CR CASSETTE READER (solid multi-part curved-front digitizer)
     const crReaderGroup = new THREE.Group();
-    crReaderGroup.position.set(-4.52, 0.9, 2.68);
-    crReaderGroup.rotation.y = 0.46;
+    crReaderGroup.position.set(-4.72, 0.9, 2.66);
+    crReaderGroup.rotation.y = 0.42;
 
     const crPlinth = new THREE.Mesh(
-      track(new THREE.BoxGeometry(0.54, 0.04, 0.5)),
+      track(createRoundedSlabGeo(0.46, 0.026, 0.48, 0.026, 0.005)),
       matDarkPad
     );
-    crPlinth.position.y = 0.02;
+    crPlinth.position.y = 0.013;
     crReaderGroup.add(crPlinth);
 
     const crBody = new THREE.Mesh(
-      track(new THREE.BoxGeometry(0.48, 0.56, 0.46)),
-      matClinicalWhite
+      track(createCrChassisGeo(0.44, 0.56, 0.45)),
+      matDeviceHousing
     );
-    crBody.position.y = 0.32;
+    crBody.position.y = 0.038;
     crBody.castShadow = true;
-    crBody.layers.set(1);
+    crBody.receiveShadow = true;
+    crBody.layers.enable(1);
     crBody.userData.action = {type: 'CR_READER'} satisfies SceneTargetAction;
     crReaderGroup.add(crBody);
     interactiveMeshes.push(crBody);
 
-    // Sculpted side armor plates + cooling louver ribs
-    [-0.245, 0.245].forEach((sx) => {
+    // Distinct Dark Slate Side Armor Plates (proud by 14mm on each side)
+    [-0.222, 0.222].forEach((sx) => {
       const sidePanel = new THREE.Mesh(
-        track(new THREE.BoxGeometry(0.025, 0.48, 0.4)),
-        matTrim
+        track(createRoundedBoxGeo(0.024, 0.37, 0.28, 0.01, 0.004)),
+        matDarkPad
       );
-      sidePanel.position.set(sx, 0.31, 0);
+      sidePanel.position.set(sx, 0.245, -0.015);
       crReaderGroup.add(sidePanel);
     });
 
-    const crTopHood = new THREE.Mesh(
-      track(new THREE.BoxGeometry(0.46, 0.16, 0.28)),
+    // Rear Ventilation Grille & Power Inlet Plate
+    const crRearVent = new THREE.Mesh(
+      track(createRoundedBoxGeo(0.28, 0.22, 0.018, 0.008, 0.003)),
+      matDarkPad
+    );
+    crRearVent.position.set(0, 0.24, -0.228);
+    crReaderGroup.add(crRearVent);
+
+    // Multi-Part Horizontal Cassette Intake Frame + Angled Guide Tray
+    const crChuteFrameTop = new THREE.Mesh(
+      track(createRoundedBoxGeo(0.38, 0.012, 0.034, 0.004, 0.002)),
+      matDarkPad
+    );
+    crChuteFrameTop.position.set(0, 0.354, 0.236);
+    crReaderGroup.add(crChuteFrameTop);
+
+    const crChuteFrameBot = new THREE.Mesh(
+      track(createRoundedBoxGeo(0.38, 0.014, 0.038, 0.004, 0.002)),
+      matDarkPad
+    );
+    crChuteFrameBot.position.set(0, 0.32, 0.238);
+    crReaderGroup.add(crChuteFrameBot);
+
+    [-0.184, 0.184].forEach((px) => {
+      const chuteSide = new THREE.Mesh(
+        track(createRoundedBoxGeo(0.016, 0.044, 0.034, 0.004, 0.002)),
+        matDarkPad
+      );
+      chuteSide.position.set(px, 0.337, 0.236);
+      crReaderGroup.add(chuteSide);
+    });
+
+    const crSlotPocket = new THREE.Mesh(
+      track(new THREE.BoxGeometry(0.348, 0.022, 0.014)),
+      matBaseboard
+    );
+    crSlotPocket.position.set(0, 0.337, 0.229);
+    crReaderGroup.add(crSlotPocket);
+
+    // Protruding Lower Cassette Feed Guide Tray Shelf
+    const crFeedTrayPivot = new THREE.Group();
+    crFeedTrayPivot.position.set(0, 0.312, 0.246);
+    crFeedTrayPivot.rotation.x = 0.24;
+    const crFeedTray = new THREE.Mesh(
+      track(createRoundedSlabGeo(0.36, 0.012, 0.09, 0.01, 0.003)),
       matTrim
     );
-    crTopHood.position.set(0, 0.58, -0.06);
-    crTopHood.rotation.x = -0.32;
-    crReaderGroup.add(crTopHood);
+    crFeedTray.position.set(0, 0, 0.036);
+    crFeedTrayPivot.add(crFeedTray);
+    [-0.17, 0.17].forEach((gx) => {
+      const trayGuide = new THREE.Mesh(
+        track(createRoundedBoxGeo(0.016, 0.018, 0.088, 0.004, 0.002)),
+        matDarkPad
+      );
+      trayGuide.position.set(gx, 0.008, 0.036);
+      crFeedTrayPivot.add(trayGuide);
+    });
+    crReaderGroup.add(crFeedTrayPivot);
+
+    // Raised Front Status LCD Housing + Anti-Z-Fight Screen ("DIGITIZING CASSETTE...")
+    const crLcdBezel = new THREE.Mesh(
+      track(createRoundedBoxGeo(0.18, 0.064, 0.028, 0.008, 0.004)),
+      matDarkPad
+    );
+    crLcdBezel.position.set(-0.082, 0.242, 0.232);
+    crReaderGroup.add(crLcdBezel);
 
     const crFaceScreen = new THREE.Mesh(
-      track(new THREE.PlaneGeometry(0.4, 0.24)),
+      track(new THREE.PlaneGeometry(0.158, 0.046)),
       track(
         new THREE.MeshStandardMaterial({
           map: crReaderTex,
           emissiveMap: crReaderTex,
           emissive: new THREE.Color(0xffffff),
-          emissiveIntensity: 0.85,
+          emissiveIntensity: 0.9,
+          polygonOffset: true,
+          polygonOffsetFactor: -1,
+          polygonOffsetUnits: -1,
         })
       )
     );
-    crFaceScreen.position.set(0, 0.46, 0.225);
-    crFaceScreen.rotation.x = -0.18;
+    crFaceScreen.position.set(-0.082, 0.242, 0.252);
     crReaderGroup.add(crFaceScreen);
 
-    // Flared Aluminum Cassette Intake Chute & Dark Interior Pocket
-    const crChuteBezel = new THREE.Mesh(
-      track(new THREE.BoxGeometry(0.42, 0.09, 0.08)),
+    // Raised Circular Tactile Buttons w/ Dark Collar Bezels
+    [0.075, 0.125].forEach((bx) => {
+      const btnCollar = new THREE.Mesh(
+        track(new THREE.CylinderGeometry(0.018, 0.019, 0.016, 18)),
+        matDarkPad
+      );
+      btnCollar.rotation.x = Math.PI / 2;
+      btnCollar.position.set(bx, 0.242, 0.231);
+      crReaderGroup.add(btnCollar);
+    });
+
+    const crEjectBtn = new THREE.Mesh(
+      track(new THREE.CylinderGeometry(0.013, 0.013, 0.018, 18)),
       matChrome
     );
-    crChuteBezel.position.set(0, 0.2, 0.225);
-    crReaderGroup.add(crChuteBezel);
-
-    const crSlotPocket = new THREE.Mesh(
-      track(new THREE.BoxGeometry(0.36, 0.045, 0.1)),
-      matDarkPad
-    );
-    crSlotPocket.position.set(0, 0.2, 0.24);
-    crReaderGroup.add(crSlotPocket);
+    crEjectBtn.rotation.x = Math.PI / 2;
+    crEjectBtn.position.set(0.075, 0.242, 0.239);
+    crReaderGroup.add(crEjectBtn);
 
     const crLedMat = track(
       new THREE.MeshStandardMaterial({
@@ -4093,39 +4759,59 @@ export const RadiologyRoom3D: React.FC<RadiologyRoom3DProps> = ({
       })
     );
     const crStatusLed = new THREE.Mesh(
-      track(new THREE.BoxGeometry(0.42, 0.03, 0.03)),
+      track(new THREE.CylinderGeometry(0.013, 0.013, 0.018, 18)),
       crLedMat
     );
-    crStatusLed.position.set(0, 0.62, 0.17);
+    crStatusLed.rotation.x = Math.PI / 2;
+    crStatusLed.position.set(0.125, 0.242, 0.239);
     crReaderGroup.add(crStatusLed);
 
-    const crEjectBtn = new THREE.Mesh(
-      track(new THREE.CylinderGeometry(0.018, 0.018, 0.025, 14)),
+    // White 35x43cm CR Imaging Plate Cassette seated cleanly on the angled feed slot
+    const crInsertedCassette = new THREE.Group();
+    const crPlateBody = new THREE.Mesh(
+      track(createRoundedSlabGeo(0.32, 0.018, 0.34, 0.014, 0.004)),
+      matDeviceHousing
+    );
+    crInsertedCassette.add(crPlateBody);
+    const crPlateLabel = new THREE.Mesh(
+      track(new THREE.PlaneGeometry(0.27, 0.26)),
       track(
         new THREE.MeshStandardMaterial({
-          color: 0xf59e0b,
-          emissive: 0xd97706,
-          emissiveIntensity: 0.45,
+          map: crPlateTex,
+          roughness: 0.38,
+          polygonOffset: true,
+          polygonOffsetFactor: -1,
+          polygonOffsetUnits: -1,
         })
       )
     );
-    crEjectBtn.rotation.x = Math.PI / 2;
-    crEjectBtn.position.set(0.18, 0.29, 0.235);
-    crReaderGroup.add(crEjectBtn);
-
-    const crInsertedCassette = buildCassetteMesh(
-      track,
-      matCassetteBody,
-      matCassetteEdge,
+    crPlateLabel.rotation.x = -Math.PI / 2;
+    crPlateLabel.position.y = 0.013;
+    crInsertedCassette.add(crPlateLabel);
+    [
+      [-0.142, 0.152],
+      [0.142, 0.152],
+    ].forEach(([cx, cz]) => {
+      const bumper = new THREE.Mesh(
+        track(createRoundedSlabGeo(0.044, 0.024, 0.044, 0.008, 0.003)),
+        matTrim
+      );
+      bumper.position.set(cx, 0, cz);
+      crInsertedCassette.add(bumper);
+    });
+    const crPlateLatch = new THREE.Mesh(
+      track(createRoundedBoxGeo(0.064, 0.024, 0.026, 0.006, 0.003)),
       matLedStrip
     );
-    crInsertedCassette.scale.setScalar(0.68);
-    crInsertedCassette.position.set(0, 0.21, 0.34);
+    crPlateLatch.position.set(0, 0, 0.168);
+    crInsertedCassette.add(crPlateLatch);
+    crInsertedCassette.position.set(0, 0.326, 0.295);
+    crInsertedCassette.rotation.x = 0.24;
     crInsertedCassette.visible = false;
     crReaderGroup.add(crInsertedCassette);
 
     const crGlowRing = new THREE.Mesh(
-      track(new THREE.RingGeometry(0.2, 0.26, 24)),
+      track(new THREE.RingGeometry(0.16, 0.22, 24)),
       track(
         new THREE.MeshBasicMaterial({
           color: 0xf59e0b,
@@ -4135,275 +4821,505 @@ export const RadiologyRoom3D: React.FC<RadiologyRoom3DProps> = ({
         })
       )
     );
-    crGlowRing.position.set(0, 0.21, 0.28);
+    crGlowRing.position.set(0, 0.337, 0.258);
     crReaderGroup.add(crGlowRing);
     scene.add(crReaderGroup);
 
-    // B) DUAL-MONITOR MEDICAL PACS WORKSTATION (x = -3.32, z = 2.62)
+    // B) DUAL-MONITOR MEDICAL PACS WORKSTATION + SOLID WHITE/CHARCOAL TOWER (x = -3.48, z = 2.64)
     const clinicPcGroup = new THREE.Group();
-    clinicPcGroup.position.set(-3.32, 0.9, 2.62);
-    clinicPcGroup.rotation.y = 0.06;
-
-    const pcDeskMat = new THREE.Mesh(
-      track(new THREE.BoxGeometry(0.92, 0.008, 0.36)),
-      matDarkPad
-    );
-    pcDeskMat.position.set(0.04, 0.004, 0.18);
-    clinicPcGroup.add(pcDeskMat);
+    clinicPcGroup.position.set(-3.48, 0.9, 2.64);
+    clinicPcGroup.rotation.y = 0.04;
 
     const pcStandBase = new THREE.Mesh(
-      track(new THREE.BoxGeometry(0.38, 0.025, 0.22)),
+      track(new THREE.CylinderGeometry(0.105, 0.122, 0.024, 24)),
       matTrim
     );
-    pcStandBase.position.set(0, 0.0125, -0.02);
+    pcStandBase.position.set(0.02, 0.012, -0.06);
     clinicPcGroup.add(pcStandBase);
 
     const pcStandSpine = new THREE.Mesh(
-      track(new THREE.CylinderGeometry(0.026, 0.032, 0.4, 16)),
+      track(new THREE.CylinderGeometry(0.025, 0.03, 0.4, 16)),
       matChrome
     );
-    pcStandSpine.position.set(0, 0.21, -0.05);
+    pcStandSpine.position.set(0.02, 0.21, -0.06);
     clinicPcGroup.add(pcStandSpine);
 
-    // Dual-Monitor Articulated Aluminum VESA Cross-Arm
-    const pcArmBar = new THREE.Mesh(
-      track(new THREE.BoxGeometry(0.62, 0.028, 0.032)),
+    // Dual-Monitor Articulated Silver VESA Arms & Hubs
+    const pcArmHub = new THREE.Mesh(
+      track(new THREE.CylinderGeometry(0.034, 0.034, 0.055, 16)),
+      matTrim
+    );
+    pcArmHub.position.set(0.02, 0.375, -0.06);
+    clinicPcGroup.add(pcArmHub);
+
+    const pcLeftArm = new THREE.Mesh(
+      track(createRoundedBoxGeo(0.32, 0.028, 0.03, 0.008, 0.004)),
       matChrome
     );
-    pcArmBar.position.set(0.18, 0.37, -0.04);
-    clinicPcGroup.add(pcArmBar);
+    pcLeftArm.position.set(-0.12, 0.375, -0.045);
+    pcLeftArm.rotation.y = -0.14;
+    clinicPcGroup.add(pcLeftArm);
 
-    // Primary 5MP Landscape Diagnostic Monitor
+    const pcRightArm = new THREE.Mesh(
+      track(createRoundedBoxGeo(0.34, 0.028, 0.03, 0.008, 0.004)),
+      matChrome
+    );
+    pcRightArm.position.set(0.18, 0.37, -0.025);
+    pcRightArm.rotation.y = -0.22;
+    clinicPcGroup.add(pcRightArm);
+
+    // Left Primary 5MP Landscape Diagnostic Monitor + Top/Side Glare Visor Hood
+    const pcPrimaryPivot = new THREE.Group();
+    pcPrimaryPivot.position.set(-0.26, 0.38, 0.01);
+
+    const pcVesaLeft = new THREE.Mesh(
+      track(createRoundedBoxGeo(0.095, 0.095, 0.048, 0.01, 0.004)),
+      matTrim
+    );
+    pcVesaLeft.position.set(0, 0, -0.028);
+    pcPrimaryPivot.add(pcVesaLeft);
+
     const pcFrame = new THREE.Mesh(
-      track(new THREE.BoxGeometry(0.76, 0.48, 0.042)),
+      track(createRoundedBoxGeo(0.64, 0.42, 0.038, 0.016, 0.005)),
       matDarkPad
     );
-    pcFrame.position.set(-0.08, 0.38, 0);
     pcFrame.castShadow = true;
-    pcFrame.layers.set(1);
+    pcFrame.layers.enable(1);
     pcFrame.userData.action = {type: 'PC'} satisfies SceneTargetAction;
-    clinicPcGroup.add(pcFrame);
+    pcPrimaryPivot.add(pcFrame);
     interactiveMeshes.push(pcFrame);
 
+    const pcHood = new THREE.Mesh(
+      track(createRoundedBoxGeo(0.648, 0.022, 0.076, 0.008, 0.004)),
+      matDarkPad
+    );
+    pcHood.position.set(0, 0.21, 0.02);
+    pcPrimaryPivot.add(pcHood);
+
+    [-0.315, 0.315].forEach((hx) => {
+      const hoodWing = new THREE.Mesh(
+        track(createRoundedBoxGeo(0.018, 0.14, 0.068, 0.004, 0.002)),
+        matDarkPad
+      );
+      hoodWing.position.set(hx, 0.145, 0.018);
+      pcPrimaryPivot.add(hoodWing);
+    });
+
     const pcScreen = new THREE.Mesh(
-      track(new THREE.PlaneGeometry(0.71, 0.43)),
+      track(new THREE.PlaneGeometry(0.595, 0.375)),
       track(
         new THREE.MeshStandardMaterial({
           map: pcScreenTex,
           emissiveMap: pcScreenTex,
           emissive: new THREE.Color(0xffffff),
           emissiveIntensity: 0.92,
+          polygonOffset: true,
+          polygonOffsetFactor: -1,
+          polygonOffsetUnits: -1,
         })
       )
     );
-    pcScreen.position.set(-0.08, 0.38, 0.024);
-    clinicPcGroup.add(pcScreen);
+    pcScreen.position.set(0, 0, 0.027);
+    pcPrimaryPivot.add(pcScreen);
 
-    // Secondary Vertical Portrait RIS Worklist Monitor (angled inward)
+    const pcPowerLed = new THREE.Mesh(
+      track(new THREE.BoxGeometry(0.016, 0.006, 0.008)),
+      matLedStrip
+    );
+    pcPowerLed.position.set(0.265, -0.197, 0.021);
+    pcPrimaryPivot.add(pcPowerLed);
+    clinicPcGroup.add(pcPrimaryPivot);
+
+    // Right Secondary Landscape RIS Worklist Monitor (angled inward with VESA plate)
     const secMonitorPivot = new THREE.Group();
-    secMonitorPivot.position.set(0.49, 0.39, 0.06);
-    secMonitorPivot.rotation.y = -0.34;
+    secMonitorPivot.position.set(0.34, 0.37, 0.055);
+    secMonitorPivot.rotation.y = -0.22;
+
+    const pcVesaRight = new THREE.Mesh(
+      track(createRoundedBoxGeo(0.09, 0.09, 0.048, 0.01, 0.004)),
+      matTrim
+    );
+    pcVesaRight.position.set(0, 0, -0.028);
+    secMonitorPivot.add(pcVesaRight);
 
     const secFrame = new THREE.Mesh(
-      track(new THREE.BoxGeometry(0.34, 0.46, 0.038)),
+      track(createRoundedBoxGeo(0.54, 0.36, 0.036, 0.014, 0.005)),
       matDarkPad
     );
     secFrame.castShadow = true;
-    secFrame.layers.set(1);
+    secFrame.layers.enable(1);
     secFrame.userData.action = {type: 'PC'} satisfies SceneTargetAction;
     secMonitorPivot.add(secFrame);
     interactiveMeshes.push(secFrame);
 
     const secScreen = new THREE.Mesh(
-      track(new THREE.PlaneGeometry(0.3, 0.42)),
+      track(new THREE.PlaneGeometry(0.495, 0.315)),
       track(
         new THREE.MeshStandardMaterial({
           map: pcSecondaryTex,
           emissiveMap: pcSecondaryTex,
           emissive: new THREE.Color(0xffffff),
-          emissiveIntensity: 0.85,
+          emissiveIntensity: 0.86,
+          polygonOffset: true,
+          polygonOffsetFactor: -1,
+          polygonOffsetUnits: -1,
         })
       )
     );
-    secScreen.position.set(0, 0, 0.021);
+    secScreen.position.set(0, 0, 0.026);
     secMonitorPivot.add(secScreen);
     clinicPcGroup.add(secMonitorPivot);
 
-    // Brushed Slate Workstation Tower to side of monitors
+    // Solid Non-Overlapping White-Fascia & Charcoal Workstation Tower on Right
     const pcTower = new THREE.Mesh(
-      track(new THREE.BoxGeometry(0.18, 0.38, 0.36)),
-      matTrim
+      track(createRoundedBoxGeo(0.215, 0.4, 0.34, 0.016, 0.006)),
+      matDarkPad
     );
-    pcTower.position.set(-0.58, 0.19, -0.02);
+    pcTower.position.set(0.76, 0.2, 0.01);
     pcTower.castShadow = true;
-    pcTower.layers.set(1);
+    pcTower.layers.enable(1);
     pcTower.userData.action = {type: 'PC'} satisfies SceneTargetAction;
     clinicPcGroup.add(pcTower);
     interactiveMeshes.push(pcTower);
 
-    const pcTowerGlow = new THREE.Mesh(
-      track(new THREE.BoxGeometry(0.015, 0.28, 0.02)),
-      matLedStrip
+    const pcTowerFront = new THREE.Mesh(
+      track(createRoundedBoxGeo(0.215, 0.4, 0.044, 0.014, 0.005)),
+      matDeviceHousing
     );
-    pcTowerGlow.position.set(-0.52, 0.21, 0.165);
-    clinicPcGroup.add(pcTowerGlow);
+    pcTowerFront.position.set(0.76, 0.2, 0.198);
+    pcTowerFront.castShadow = true;
+    pcTowerFront.layers.enable(1);
+    pcTowerFront.userData.action = {type: 'PC'} satisfies SceneTargetAction;
+    clinicPcGroup.add(pcTowerFront);
+    interactiveMeshes.push(pcTowerFront);
 
-    // Low-Profile Backlit Keyboard + Mouse + Intercom Mic Stand
-    const pcKeyboard = new THREE.Mesh(
-      track(new THREE.BoxGeometry(0.42, 0.018, 0.14)),
-      matDarkPad
-    );
-    pcKeyboard.position.set(-0.06, 0.014, 0.2);
-    clinicPcGroup.add(pcKeyboard);
-
-    const pcKeyBacklight = new THREE.Mesh(
-      track(new THREE.BoxGeometry(0.38, 0.006, 0.11)),
-      matLedStrip
-    );
-    pcKeyBacklight.position.set(-0.06, 0.023, 0.2);
-    clinicPcGroup.add(pcKeyBacklight);
-
-    const pcMouse = new THREE.Mesh(
-      track(new THREE.CapsuleGeometry(0.028, 0.036, 6, 10)),
-      matTrim
-    );
-    pcMouse.rotation.x = Math.PI / 2;
-    pcMouse.scale.set(1, 1, 0.65);
-    pcMouse.position.set(0.24, 0.018, 0.21);
-    clinicPcGroup.add(pcMouse);
-
-    // Desktop Patient Intercom Unit
-    const micBase = new THREE.Mesh(
-      track(new THREE.BoxGeometry(0.09, 0.028, 0.11)),
-      matDarkPad
-    );
-    micBase.position.set(0.38, 0.016, 0.18);
-    clinicPcGroup.add(micBase);
-    const micStem = new THREE.Mesh(
-      track(new THREE.CylinderGeometry(0.007, 0.008, 0.16, 8)),
+    const pcTowerOptical = new THREE.Mesh(
+      track(createRoundedBoxGeo(0.145, 0.028, 0.018, 0.005, 0.002)),
       matChrome
     );
-    micStem.rotation.x = 0.28;
-    micStem.position.set(0.38, 0.095, 0.16);
+    pcTowerOptical.position.set(0.76, 0.34, 0.224);
+    clinicPcGroup.add(pcTowerOptical);
+
+    const pcTowerGlow = new THREE.Mesh(
+      track(new THREE.CylinderGeometry(0.015, 0.015, 0.018, 16)),
+      matLedStrip
+    );
+    pcTowerGlow.rotation.x = Math.PI / 2;
+    pcTowerGlow.position.set(0.815, 0.275, 0.224);
+    clinicPcGroup.add(pcTowerGlow);
+
+    [0.06, 0.095, 0.13, 0.165, 0.2].forEach((vy) => {
+      const ventBar = new THREE.Mesh(
+        track(createRoundedBoxGeo(0.148, 0.014, 0.014, 0.003, 0.001)),
+        matDarkPad
+      );
+      ventBar.position.set(0.76, vy, 0.223);
+      clinicPcGroup.add(ventBar);
+    });
+
+    // Slim Ergonomic Keyboard + Raised Keybed + Stylus + Mousepad + White Mouse + Barcode Scanner
+    const pcKeyboardPivot = new THREE.Group();
+    pcKeyboardPivot.position.set(-0.14, 0.008, 0.22);
+    pcKeyboardPivot.rotation.x = 0.05;
+    const pcKeyboard = new THREE.Mesh(
+      track(createRoundedSlabGeo(0.37, 0.016, 0.13, 0.012, 0.003)),
+      matTrim
+    );
+    pcKeyboardPivot.add(pcKeyboard);
+    const pcKeycaps = new THREE.Mesh(
+      track(createRoundedSlabGeo(0.34, 0.008, 0.104, 0.006, 0.002)),
+      matDarkPad
+    );
+    pcKeycaps.position.y = 0.01;
+    pcKeyboardPivot.add(pcKeycaps);
+    clinicPcGroup.add(pcKeyboardPivot);
+
+    const pcStylus = new THREE.Mesh(
+      track(new THREE.CapsuleGeometry(0.007, 0.085, 6, 8)),
+      matDeviceHousing
+    );
+    pcStylus.rotation.z = Math.PI / 2;
+    pcStylus.rotation.y = 0.22;
+    pcStylus.position.set(0.095, 0.011, 0.245);
+    clinicPcGroup.add(pcStylus);
+
+    const pcDeskMat = new THREE.Mesh(
+      track(createRoundedSlabGeo(0.24, 0.008, 0.2, 0.018, 0.002)),
+      matDarkPad
+    );
+    pcDeskMat.position.set(0.275, 0.004, 0.23);
+    clinicPcGroup.add(pcDeskMat);
+
+    const pcMouseGroup = new THREE.Group();
+    pcMouseGroup.position.set(0.275, 0.008, 0.23);
+
+    const pcMouseBase = new THREE.Mesh(
+      track(createRoundedSlabGeo(0.056, 0.008, 0.098, 0.022, 0.002)),
+      matTrim
+    );
+    pcMouseBase.position.y = 0.004;
+    pcMouseGroup.add(pcMouseBase);
+
+    const pcMouse = new THREE.Mesh(
+      track(new THREE.CapsuleGeometry(0.025, 0.044, 10, 14)),
+      matDeviceHousing
+    );
+    pcMouse.rotation.x = Math.PI / 2 - 0.06;
+    pcMouse.scale.set(1.04, 1, 0.62);
+    pcMouse.position.set(0, 0.014, 0);
+    pcMouseGroup.add(pcMouse);
+
+    const pcMouseSeam = new THREE.Mesh(
+      track(new THREE.BoxGeometry(0.0025, 0.004, 0.036)),
+      matDarkPad
+    );
+    pcMouseSeam.position.set(0, 0.028, -0.02);
+    pcMouseSeam.rotation.x = -0.14;
+    pcMouseGroup.add(pcMouseSeam);
+
+    const pcMouseWheel = new THREE.Mesh(
+      track(new THREE.CylinderGeometry(0.0055, 0.0055, 0.007, 12)),
+      matDarkPad
+    );
+    pcMouseWheel.rotation.z = Math.PI / 2;
+    pcMouseWheel.position.set(0, 0.029, -0.022);
+    pcMouseGroup.add(pcMouseWheel);
+    clinicPcGroup.add(pcMouseGroup);
+
+    // Desktop Barcode / Patient ID Scanner Stand
+    const micBase = new THREE.Mesh(
+      track(createRoundedSlabGeo(0.098, 0.024, 0.105, 0.014, 0.004)),
+      matDarkPad
+    );
+    micBase.position.set(0.5, 0.012, 0.22);
+    clinicPcGroup.add(micBase);
+    const micStem = new THREE.Mesh(
+      track(createRoundedBoxGeo(0.028, 0.125, 0.026, 0.008, 0.003)),
+      matDeviceHousing
+    );
+    micStem.rotation.x = 0.24;
+    micStem.position.set(0.5, 0.078, 0.208);
     clinicPcGroup.add(micStem);
+    const micHead = new THREE.Mesh(
+      track(createRoundedBoxGeo(0.048, 0.044, 0.078, 0.01, 0.004)),
+      matDarkPad
+    );
+    micHead.rotation.x = 0.36;
+    micHead.position.set(0.5, 0.142, 0.226);
+    clinicPcGroup.add(micHead);
+    const micScanLens = new THREE.Mesh(
+      track(new THREE.BoxGeometry(0.032, 0.006, 0.016)),
+      matLedStrip
+    );
+    micScanLens.rotation.x = 0.36;
+    micScanLens.position.set(0.5, 0.122, 0.248);
+    clinicPcGroup.add(micScanLens);
 
     scene.add(clinicPcGroup);
 
-    // C) HOSPITAL-GRADE HF X-RAY GENERATOR CONSOLE (kVp / mAs) (x = -2.22, z = 2.65)
+    // C) SCULPTED HF X-RAY kVp/mAs GENERATOR CONSOLE (solid non-clipped multi-part assembly)
     const xrayConsoleGroup = new THREE.Group();
-    xrayConsoleGroup.position.set(-2.22, 0.9, 2.65);
-    xrayConsoleGroup.rotation.y = -0.24;
+    xrayConsoleGroup.position.set(-2.22, 0.9, 2.66);
+    xrayConsoleGroup.rotation.y = -0.22;
 
-    const consoleBase = new THREE.Mesh(
-      track(new THREE.BoxGeometry(0.74, 0.075, 0.46)),
-      matTrim
-    );
-    consoleBase.position.y = 0.038;
-    consoleBase.castShadow = true;
-    xrayConsoleGroup.add(consoleBase);
+    // 4 Corner Rubber Feet lifting chassis 12mm cleanly above desk
+    [
+      [-0.26, -0.14],
+      [0.26, -0.14],
+      [-0.26, 0.14],
+      [0.26, 0.14],
+    ].forEach(([fx, fz]) => {
+      const foot = new THREE.Mesh(
+        track(new THREE.CylinderGeometry(0.015, 0.018, 0.016, 14)),
+        matDarkPad
+      );
+      foot.position.set(fx, 0.008, fz);
+      xrayConsoleGroup.add(foot);
+    });
 
     const consoleBox = new THREE.Mesh(
-      track(new THREE.BoxGeometry(0.68, 0.16, 0.36)),
-      matClinicalWhite
+      track(createConsoleChassisGeo(0.62, 0.118, 0.178, 0.38)),
+      matDeviceHousing
     );
-    consoleBox.position.set(0, 0.12, -0.02);
-    consoleBox.rotation.x = 0.26;
+    consoleBox.position.y = 0.024;
     consoleBox.castShadow = true;
-    consoleBox.layers.set(1);
+    consoleBox.receiveShadow = true;
+    consoleBox.layers.enable(1);
     consoleBox.userData.action = {type: 'CONSOLE'} satisfies SceneTargetAction;
     xrayConsoleGroup.add(consoleBox);
     interactiveMeshes.push(consoleBox);
 
+    // Brushed Silver Side Accent Rails (clearly proud of +/-0.310 walls)
+    [-0.316, 0.316].forEach((sx) => {
+      const sideBar = new THREE.Mesh(
+        track(createRoundedBoxGeo(0.024, 0.068, 0.31, 0.008, 0.003)),
+        matChrome
+      );
+      sideBar.position.set(sx, 0.095, 0.01);
+      xrayConsoleGroup.add(sideBar);
+    });
+
+    // Subtle Cyan Indicator Stripe on Front Slope
+    const consoleAccentLine = new THREE.Mesh(
+      track(new THREE.BoxGeometry(0.11, 0.006, 0.012)),
+      matLedStrip
+    );
+    consoleAccentLine.position.set(-0.1, 0.168, 0.142);
+    consoleAccentLine.rotation.x = 0.35;
+    xrayConsoleGroup.add(consoleAccentLine);
+
+    // Display Support Hinge Plinth + Tilted Upstanding Dual-Card Digital Display
+    const consoleDisplayMount = new THREE.Mesh(
+      track(createRoundedBoxGeo(0.24, 0.036, 0.052, 0.008, 0.003)),
+      matTrim
+    );
+    consoleDisplayMount.position.set(-0.045, 0.214, -0.028);
+    xrayConsoleGroup.add(consoleDisplayMount);
+
+    const consoleDisplayPivot = new THREE.Group();
+    consoleDisplayPivot.position.set(-0.045, 0.305, -0.045);
+    consoleDisplayPivot.rotation.x = -0.42;
+
     const consoleBezel = new THREE.Mesh(
-      track(new THREE.BoxGeometry(0.61, 0.02, 0.32)),
+      track(createRoundedBoxGeo(0.41, 0.195, 0.028, 0.014, 0.005)),
       matDarkPad
     );
-    consoleBezel.position.set(0, 0.195, -0.008);
-    consoleBezel.rotation.x = 0.26;
-    xrayConsoleGroup.add(consoleBezel);
+    consoleBezel.castShadow = true;
+    consoleDisplayPivot.add(consoleBezel);
 
     const consoleScreen = new THREE.Mesh(
-      track(new THREE.PlaneGeometry(0.58, 0.3)),
+      track(new THREE.PlaneGeometry(0.38, 0.168)),
       track(
         new THREE.MeshStandardMaterial({
           map: consoleTex,
           emissiveMap: consoleTex,
           emissive: new THREE.Color(0xffffff),
-          emissiveIntensity: 0.88,
+          emissiveIntensity: 0.9,
+          polygonOffset: true,
+          polygonOffsetFactor: -1,
+          polygonOffsetUnits: -1,
         })
       )
     );
-    consoleScreen.position.set(0, 0.207, -0.005);
-    consoleScreen.rotation.x = -Math.PI / 2 + 0.26;
-    xrayConsoleGroup.add(consoleScreen);
+    consoleScreen.position.set(0, 0, 0.022);
+    consoleDisplayPivot.add(consoleScreen);
+    xrayConsoleGroup.add(consoleDisplayPivot);
 
-    // Two Machined Knurled Rotary Dials (kVp Encoder & mAs Encoder)
-    [-0.18, 0.02].forEach((kx) => {
-      const knobBase = new THREE.Mesh(
-        track(new THREE.CylinderGeometry(0.032, 0.036, 0.015, 20)),
-        matDarkPad
-      );
-      knobBase.position.set(kx, 0.082, 0.165);
-      xrayConsoleGroup.add(knobBase);
-
-      const knobDial = new THREE.Mesh(
-        track(new THREE.CylinderGeometry(0.024, 0.026, 0.028, 20)),
-        matChrome
-      );
-      knobDial.position.set(kx, 0.098, 0.165);
-      xrayConsoleGroup.add(knobDial);
-    });
-
-    // Green Rotor/PREP Button + Guarded Illuminated EXPOSE Switch
-    const prepBtn = new THREE.Mesh(
-      track(new THREE.CylinderGeometry(0.024, 0.026, 0.03, 18)),
-      track(
-        new THREE.MeshStandardMaterial({
-          color: 0x10b981,
-          emissive: 0x059669,
-          emissiveIntensity: 0.75,
-        })
-      )
-    );
-    prepBtn.position.set(0.16, 0.09, 0.165);
-    xrayConsoleGroup.add(prepBtn);
-
-    const exposeGuardRing = new THREE.Mesh(
-      track(new THREE.TorusGeometry(0.036, 0.007, 10, 24)),
-      matChrome
-    );
-    exposeGuardRing.rotation.x = Math.PI / 2;
-    exposeGuardRing.position.set(0.26, 0.088, 0.165);
-    xrayConsoleGroup.add(exposeGuardRing);
-
-    const exposeSwitch = new THREE.Mesh(
-      track(new THREE.CylinderGeometry(0.028, 0.028, 0.036, 18)),
-      matLedStrip
-    );
-    exposeSwitch.position.set(0.26, 0.092, 0.165);
-    xrayConsoleGroup.add(exposeSwitch);
-
-    // Coiled Handswitch Cord & Ergonomic Trigger on Right Flank
-    const handSwitchHolder = new THREE.Mesh(
-      track(new THREE.BoxGeometry(0.055, 0.11, 0.04)),
+    // Silver Rotary Selector Dial seated perpendicular on front slope (100% above deck)
+    const knobPivot = new THREE.Group();
+    knobPivot.position.set(0.148, 0.181, 0.105);
+    knobPivot.rotation.x = 0.35;
+    const knobCollar = new THREE.Mesh(
+      track(new THREE.CylinderGeometry(0.024, 0.026, 0.008, 20)),
       matDarkPad
     );
-    handSwitchHolder.position.set(0.39, 0.095, 0.06);
-    xrayConsoleGroup.add(handSwitchHolder);
+    knobCollar.position.y = 0.002;
+    knobPivot.add(knobCollar);
+    const knobDial = new THREE.Mesh(
+      track(new THREE.CylinderGeometry(0.019, 0.021, 0.024, 20)),
+      matChrome
+    );
+    knobDial.position.y = 0.015;
+    knobPivot.add(knobDial);
+    xrayConsoleGroup.add(knobPivot);
+
+    // Yellow Protective Guard Ring + Red Mushroom Expose Pushbutton (100% above deck)
+    const exposeBtnPivot = new THREE.Group();
+    exposeBtnPivot.position.set(0.205, 0.202, 0.045);
+    exposeBtnPivot.rotation.x = 0.35;
+
+    const exposeGuardRing = new THREE.Mesh(
+      track(new THREE.CylinderGeometry(0.036, 0.042, 0.024, 24)),
+      matVibrantAmber
+    );
+    exposeGuardRing.position.y = 0.01;
+    exposeBtnPivot.add(exposeGuardRing);
+
+    const exposeSwitch = new THREE.Mesh(
+      track(new THREE.CylinderGeometry(0.025, 0.021, 0.028, 24)),
+      matVibrantCoral
+    );
+    exposeSwitch.position.y = 0.028;
+    exposeBtnPivot.add(exposeSwitch);
+
+    const exposeCap = new THREE.Mesh(
+      track(new THREE.SphereGeometry(0.025, 20, 12, 0, Math.PI * 2, 0, Math.PI * 0.5)),
+      matVibrantCoral
+    );
+    exposeCap.scale.set(1, 0.36, 1);
+    exposeCap.position.y = 0.041;
+    exposeBtnPivot.add(exposeCap);
+    xrayConsoleGroup.add(exposeBtnPivot);
+
+    // Right Strain-Relief Gland + Continuous 6-Turn Helical Cord -> White Handswitch Wand
+    const cordGland = new THREE.Mesh(
+      track(new THREE.CylinderGeometry(0.013, 0.015, 0.024, 14)),
+      matDarkPad
+    );
+    cordGland.rotation.z = Math.PI / 2;
+    cordGland.position.set(0.332, 0.095, 0.03);
+    xrayConsoleGroup.add(cordGland);
+
+    const helixPts: THREE.Vector3[] = [];
+    const helixSteps = 84;
+    for (let i = 0; i <= helixSteps; i++) {
+      const t = i / helixSteps;
+      const env = Math.sin(t * Math.PI);
+      const angle = t * Math.PI * 2 * 6;
+      const arcX = 0.342 + (0.362 - 0.342) * t + env * 0.06;
+      const arcY = 0.095 + (0.024 - 0.095) * t + Math.sin(angle) * 0.02 * env;
+      const arcZ = 0.03 + (0.088 - 0.03) * t + Math.cos(angle) * 0.02 * env;
+      helixPts.push(new THREE.Vector3(arcX, arcY, arcZ));
+    }
+    const coiledCordCurve = new THREE.CatmullRomCurve3(helixPts);
+    const coiledCord = new THREE.Mesh(
+      track(new THREE.TubeGeometry(coiledCordCurve, 72, 0.0068, 8, false)),
+      matBellows
+    );
+    xrayConsoleGroup.add(coiledCord);
+
+    const handTriggerGroup = new THREE.Group();
+    handTriggerGroup.position.set(0.362, 0.024, 0.125);
+    handTriggerGroup.rotation.y = 0.18;
 
     const handTrigger = new THREE.Mesh(
-      track(new THREE.CapsuleGeometry(0.022, 0.08, 8, 12)),
-      matClinicalWhite
+      track(new THREE.CapsuleGeometry(0.022, 0.095, 8, 14)),
+      matDeviceHousing
     );
-    handTrigger.position.set(0.41, 0.12, 0.06);
-    handTrigger.rotation.z = -0.18;
-    xrayConsoleGroup.add(handTrigger);
+    handTrigger.rotation.x = Math.PI / 2;
+    handTrigger.layers.enable(1);
+    handTrigger.userData.action = {type: 'CONSOLE'} satisfies SceneTargetAction;
+    handTriggerGroup.add(handTrigger);
+    interactiveMeshes.push(handTrigger);
+
+    const handTriggerBoot = new THREE.Mesh(
+      track(new THREE.CylinderGeometry(0.014, 0.018, 0.02, 12)),
+      matDarkPad
+    );
+    handTriggerBoot.rotation.x = Math.PI / 2;
+    handTriggerBoot.position.z = -0.056;
+    handTriggerGroup.add(handTriggerBoot);
+
+    const handTriggerBtnCollar = new THREE.Mesh(
+      track(new THREE.CylinderGeometry(0.018, 0.02, 0.008, 14)),
+      matDarkPad
+    );
+    handTriggerBtnCollar.position.set(0, 0.02, 0.018);
+    handTriggerGroup.add(handTriggerBtnCollar);
+
+    const handTriggerBtn = new THREE.Mesh(
+      track(new THREE.CylinderGeometry(0.015, 0.016, 0.016, 16)),
+      matVibrantAmber
+    );
+    handTriggerBtn.position.set(0, 0.028, 0.018);
+    handTriggerGroup.add(handTriggerBtn);
+    xrayConsoleGroup.add(handTriggerGroup);
 
     scene.add(xrayConsoleGroup);
 
-    // Control Booth Extra Details: Emergency X-Ray Cutoff Box, Color-Coded Protocol Binders & Ceramic Coffee Mug
+    // Control Booth Extra Details: Emergency Cutoff Box, Protocol Binders on L-Wing, Mug w/ Handle
     const eStopWallBox = new THREE.Mesh(
-      track(new THREE.BoxGeometry(0.14, 0.18, 0.07)),
+      track(createRoundedBoxGeo(0.14, 0.18, 0.07, 0.02, 0.007)),
       matVibrantAmber
     );
     eStopWallBox.position.set(-1.68, 1.38, 2.15);
@@ -4417,24 +5333,200 @@ export const RadiologyRoom3D: React.FC<RadiologyRoom3DProps> = ({
     scene.add(eStopMushroom);
 
     const binderConfigs = [
-      {x: -4.96, mat: matVibrantBlue},
-      {x: -4.9, mat: matVibrantEmerald},
-      {x: -4.84, mat: matVibrantAmber},
+      {z: 4.35, mat: matVibrantBlue},
+      {z: 4.43, mat: matVibrantEmerald},
+      {z: 4.51, mat: matVibrantAmber},
     ];
     binderConfigs.forEach((b) => {
       const binder = new THREE.Mesh(
-        track(new THREE.BoxGeometry(0.048, 0.3, 0.24)),
+        track(createRoundedBoxGeo(0.24, 0.3, 0.052, 0.01, 0.004)),
         b.mat
       );
-      binder.position.set(b.x, 1.05, 2.72);
+      binder.position.set(-5.72, 1.05, b.z);
       scene.add(binder);
     });
     const boothMug = new THREE.Mesh(
-      track(new THREE.CylinderGeometry(0.038, 0.034, 0.09, 14)),
+      track(new THREE.CylinderGeometry(0.038, 0.034, 0.09, 16)),
       matVibrantBlue
     );
-    boothMug.position.set(-1.92, 0.945, 2.86);
+    boothMug.position.set(-5.52, 0.945, 3.85);
     scene.add(boothMug);
+    const boothMugHandle = new THREE.Mesh(
+      track(new THREE.TorusGeometry(0.024, 0.006, 8, 14, Math.PI)),
+      matVibrantBlue
+    );
+    boothMugHandle.rotation.z = -Math.PI / 2;
+    boothMugHandle.position.set(-5.482, 0.945, 3.85);
+    scene.add(boothMugHandle);
+
+    // EXPANDED BOOTH FURNISHINGS:
+    // 1) PACS Medical Server & UPS Rack in SW Corner (x = -6.38, z = 7.08)
+    const serverRackGroup = new THREE.Group();
+    serverRackGroup.position.set(-6.38, 0, 7.08);
+    const rackChassis = new THREE.Mesh(
+      track(createRoundedBoxGeo(0.76, 1.92, 0.68, 0.04, 0.012)),
+      matDarkPad
+    );
+    rackChassis.position.y = 0.96;
+    rackChassis.castShadow = true;
+    serverRackGroup.add(rackChassis);
+    const rackGlassDoor = new THREE.Mesh(
+      track(createRoundedBoxGeo(0.64, 1.56, 0.02, 0.02, 0.004)),
+      matLeadGlass
+    );
+    rackGlassDoor.position.set(0, 1.04, -0.345);
+    serverRackGroup.add(rackGlassDoor);
+    [0.58, 0.86, 1.14, 1.42].forEach((by, bi) => {
+      const blade = new THREE.Mesh(
+        track(createRoundedBoxGeo(0.6, 0.14, 0.04, 0.012, 0.004)),
+        matTrim
+      );
+      blade.position.set(0, by, -0.32);
+      serverRackGroup.add(blade);
+      const bladeLed = new THREE.Mesh(
+        track(new THREE.SphereGeometry(0.012, 8, 8)),
+        bi % 2 === 0 ? matLedStrip : matVibrantEmerald
+      );
+      bladeLed.position.set(0.22, by, -0.34);
+      serverRackGroup.add(bladeLed);
+    });
+    const upsBattery = new THREE.Mesh(
+      track(createRoundedBoxGeo(0.68, 0.28, 0.62, 0.03, 0.008)),
+      matTrim
+    );
+    upsBattery.position.set(0, 0.18, -0.02);
+    serverRackGroup.add(upsBattery);
+    scene.add(serverRackGroup);
+
+    // 2) Rear Clinical Storage Credenza + Framed Wall Diagnostic Chart (x = -2.85, z = 7.22)
+    const credenzaGroup = new THREE.Group();
+    credenzaGroup.position.set(-2.85, 0, 7.22);
+    const credenzaBase = new THREE.Mesh(
+      track(createRoundedBoxGeo(2.38, 0.82, 0.56, 0.04, 0.012)),
+      matClinicalWhite
+    );
+    credenzaBase.position.y = 0.41;
+    credenzaBase.castShadow = true;
+    credenzaGroup.add(credenzaBase);
+    const credenzaTop = new THREE.Mesh(
+      track(createRoundedSlabGeo(2.44, 0.055, 0.62, 0.05, 0.012)),
+      matWarmWood
+    );
+    credenzaTop.position.y = 0.845;
+    credenzaTop.castShadow = true;
+    credenzaGroup.add(credenzaTop);
+    [-0.76, 0, 0.76].forEach((cx) => {
+      const doorFront = new THREE.Mesh(
+        track(createRoundedBoxGeo(0.7, 0.68, 0.024, 0.018, 0.005)),
+        matTrim
+      );
+      doorFront.position.set(cx, 0.41, -0.285);
+      credenzaGroup.add(doorFront);
+      const handleBar = new THREE.Mesh(
+        track(new THREE.CylinderGeometry(0.009, 0.009, 0.16, 10)),
+        matChrome
+      );
+      handleBar.position.set(cx + 0.24, 0.46, -0.305);
+      credenzaGroup.add(handleBar);
+    });
+    const labelPrinter = new THREE.Mesh(
+      track(createRoundedBoxGeo(0.36, 0.18, 0.28, 0.024, 0.006)),
+      matClinicalWhite
+    );
+    labelPrinter.position.set(0.65, 0.96, -0.04);
+    credenzaGroup.add(labelPrinter);
+    const printerTray = new THREE.Mesh(
+      track(createRoundedSlabGeo(0.28, 0.022, 0.14, 0.012, 0.004)),
+      matDarkPad
+    );
+    printerTray.position.set(0.65, 0.9, -0.22);
+    credenzaGroup.add(printerTray);
+    scene.add(credenzaGroup);
+
+    const rearBoothLightbox = new THREE.Group();
+    rearBoothLightbox.position.set(-2.85, 2.02, 7.56);
+    rearBoothLightbox.rotation.y = Math.PI;
+    const rbOuter = new THREE.Mesh(
+      track(createRoundedBoxGeo(1.76, 0.98, 0.055, 0.04, 0.01)),
+      matTrim
+    );
+    rearBoothLightbox.add(rbOuter);
+    const rbScreen = new THREE.Mesh(
+      track(new THREE.PlaneGeometry(1.62, 0.84)),
+      track(
+        new THREE.MeshStandardMaterial({
+          map: wallChartTex,
+          emissiveMap: wallChartTex,
+          emissive: new THREE.Color(0xffffff),
+          emissiveIntensity: 0.48,
+          roughness: 0.32,
+        })
+      )
+    );
+    rbScreen.position.z = 0.032;
+    rearBoothLightbox.add(rbScreen);
+    scene.add(rearBoothLightbox);
+
+    // 3) Wall-Mounted Fire Extinguisher on East Booth Wall (x = -0.68, z = 4.25)
+    const extinguisherGroup = new THREE.Group();
+    extinguisherGroup.position.set(-0.68, 1.05, 4.25);
+    const extCanister = new THREE.Mesh(
+      track(new THREE.CylinderGeometry(0.068, 0.072, 0.44, 18)),
+      matVibrantCoral
+    );
+    extCanister.castShadow = true;
+    extinguisherGroup.add(extCanister);
+    const extDome = new THREE.Mesh(
+      track(new THREE.SphereGeometry(0.068, 16, 12, 0, Math.PI * 2, 0, Math.PI / 2)),
+      matVibrantCoral
+    );
+    extDome.position.y = 0.22;
+    extinguisherGroup.add(extDome);
+    const extValve = new THREE.Mesh(
+      track(new THREE.CylinderGeometry(0.02, 0.025, 0.075, 12)),
+      matChrome
+    );
+    extValve.position.y = 0.305;
+    extinguisherGroup.add(extValve);
+    const extGauge = new THREE.Mesh(
+      track(new THREE.CylinderGeometry(0.018, 0.018, 0.015, 12)),
+      matClinicalWhite
+    );
+    extGauge.rotation.z = Math.PI / 2;
+    extGauge.position.set(-0.028, 0.31, 0);
+    extinguisherGroup.add(extGauge);
+    const extBracket = new THREE.Mesh(
+      track(createRoundedBoxGeo(0.04, 0.32, 0.08, 0.01, 0.004)),
+      matTrim
+    );
+    extBracket.position.set(0.055, 0.02, 0);
+    extinguisherGroup.add(extBracket);
+    const extHoseCurve = new THREE.CatmullRomCurve3([
+      new THREE.Vector3(0, 0.31, 0.025),
+      new THREE.Vector3(-0.04, 0.24, 0.08),
+      new THREE.Vector3(-0.06, 0.04, 0.07),
+      new THREE.Vector3(-0.05, -0.16, 0.05),
+    ]);
+    const extHose = new THREE.Mesh(
+      track(new THREE.TubeGeometry(extHoseCurve, 14, 0.011, 8, false)),
+      matBellows
+    );
+    extinguisherGroup.add(extHose);
+    scene.add(extinguisherGroup);
+
+    // 4) SW Booth Botanical Planter (x = -6.58, z = 5.65)
+    const boothPlant = buildBotanicalPlanter(
+      track,
+      matClinicalWhite,
+      matWarmWood,
+      matBaseboard,
+      matFoliage,
+      sharedPotGeo,
+      sharedLeafGeo,
+      0.95
+    );
+    boothPlant.position.set(-6.58, 0, 5.65);
+    scene.add(boothPlant);
 
     // =========================================================================
     // 4. CASSETTE STORAGE RACK INSIDE EXAM ROOM (Clickable to pick up Cassette!)
@@ -4443,14 +5535,14 @@ export const RadiologyRoom3D: React.FC<RadiologyRoom3DProps> = ({
     rackGroup.position.set(-3.2, 0, -1.55);
 
     const rackPlinth = new THREE.Mesh(
-      track(new THREE.BoxGeometry(0.76, 0.08, 0.48)),
+      track(createRoundedSlabGeo(0.76, 0.08, 0.48, 0.036, 0.008)),
       matBaseboard
     );
     rackPlinth.position.y = 0.04;
     rackGroup.add(rackPlinth);
 
     const rackCabinet = new THREE.Mesh(
-      track(new THREE.BoxGeometry(0.74, 0.78, 0.46)),
+      track(createRoundedBoxGeo(0.74, 0.78, 0.46, 0.036, 0.01)),
       matTrim
     );
     rackCabinet.position.y = 0.45;
@@ -4460,7 +5552,7 @@ export const RadiologyRoom3D: React.FC<RadiologyRoom3DProps> = ({
     // Vertical cassette divider slots + 3 color-coded spare CR plates inside front bay
     [-0.18, 0, 0.18].forEach((rx) => {
       const divider = new THREE.Mesh(
-        track(new THREE.BoxGeometry(0.016, 0.42, 0.02)),
+        track(createRoundedBoxGeo(0.016, 0.42, 0.02, 0.004, 0.002)),
         matChrome
       );
       divider.position.set(rx, 0.52, 0.235);
@@ -4472,21 +5564,21 @@ export const RadiologyRoom3D: React.FC<RadiologyRoom3DProps> = ({
       {x: 0.09, mat: matVibrantAmber},
     ].forEach((sc) => {
       const sparePlate = new THREE.Mesh(
-        track(new THREE.BoxGeometry(0.026, 0.38, 0.34)),
+        track(createRoundedBoxGeo(0.026, 0.38, 0.34, 0.012, 0.004)),
         sc.mat
       );
       sparePlate.position.set(sc.x, 0.51, 0.12);
       rackGroup.add(sparePlate);
     });
     const wipesCanister = new THREE.Mesh(
-      track(new THREE.CylinderGeometry(0.048, 0.048, 0.16, 12)),
+      track(new THREE.CylinderGeometry(0.048, 0.048, 0.16, 14)),
       matVibrantBlue
     );
     wipesCanister.position.set(0.28, 0.96, -0.14);
     rackGroup.add(wipesCanister);
 
     const rackTop = new THREE.Mesh(
-      track(new THREE.BoxGeometry(0.8, 0.045, 0.52)),
+      track(createRoundedSlabGeo(0.8, 0.045, 0.52, 0.045, 0.01)),
       matClinicalWhite
     );
     rackTop.position.y = 0.86;
@@ -4542,7 +5634,7 @@ export const RadiologyRoom3D: React.FC<RadiologyRoom3DProps> = ({
 
     const tableBaseGroup = new THREE.Group();
     const tableFoot = new THREE.Mesh(
-      track(new THREE.BoxGeometry(1.48, 0.09, 0.92)),
+      track(createRoundedSlabGeo(1.48, 0.09, 0.92, 0.16, 0.016)),
       matTrim
     );
     tableFoot.position.y = 0.045;
@@ -4550,7 +5642,7 @@ export const RadiologyRoom3D: React.FC<RadiologyRoom3DProps> = ({
     tableBaseGroup.add(tableFoot);
 
     const tableFootSkirt = new THREE.Mesh(
-      track(new THREE.BoxGeometry(1.52, 0.03, 0.96)),
+      track(createRoundedSlabGeo(1.52, 0.03, 0.96, 0.18, 0.008)),
       matChrome
     );
     tableFootSkirt.position.y = 0.095;
@@ -4559,7 +5651,7 @@ export const RadiologyRoom3D: React.FC<RadiologyRoom3DProps> = ({
     // Dual Motorized Foot Control Pedal Bar on Front Floor Edge
     [-0.18, 0.18].forEach((px) => {
       const pedal = new THREE.Mesh(
-        track(new THREE.BoxGeometry(0.24, 0.035, 0.14)),
+        track(createRoundedSlabGeo(0.24, 0.035, 0.14, 0.025, 0.006)),
         matDarkPad
       );
       pedal.position.set(px, 0.025, 0.54);
@@ -4568,7 +5660,7 @@ export const RadiologyRoom3D: React.FC<RadiologyRoom3DProps> = ({
     });
 
     const hydraulicPedestal = new THREE.Mesh(
-      track(new THREE.BoxGeometry(0.68, 0.66, 0.6)),
+      track(new THREE.CylinderGeometry(0.28, 0.34, 0.66, 22)),
       matClinicalWhite
     );
     hydraulicPedestal.position.y = 0.42;
@@ -4578,15 +5670,16 @@ export const RadiologyRoom3D: React.FC<RadiologyRoom3DProps> = ({
     // Sculpted Hydraulic Accordion Bellows Ribs around Column
     [0.24, 0.38, 0.52].forEach((by) => {
       const rib = new THREE.Mesh(
-        track(new THREE.BoxGeometry(0.73, 0.055, 0.64)),
+        track(new THREE.TorusGeometry(0.32, 0.028, 10, 26)),
         matBellows
       );
+      rib.rotation.x = Math.PI / 2;
       rib.position.y = by;
       tableBaseGroup.add(rib);
     });
 
     const buckyHousing = new THREE.Mesh(
-      track(new THREE.BoxGeometry(2.58, 0.095, 0.94)),
+      track(createRoundedSlabGeo(2.58, 0.095, 0.94, 0.08, 0.012)),
       matTrim
     );
     buckyHousing.position.y = 0.77;
@@ -4610,14 +5703,14 @@ export const RadiologyRoom3D: React.FC<RadiologyRoom3DProps> = ({
     tableBuckyDrawerGroup.position.set(-0.3, 0.815, 0.44);
 
     const drawerFrame = new THREE.Mesh(
-      track(new THREE.BoxGeometry(0.54, 0.048, 0.52)),
+      track(createRoundedSlabGeo(0.54, 0.048, 0.52, 0.032, 0.008)),
       matChrome
     );
     tableBuckyDrawerGroup.add(drawerFrame);
 
     // Carbon-grid insert pad + stainless spring clamp jaws on Table Bucky Tray
     const drawerCarbonBed = new THREE.Mesh(
-      track(new THREE.BoxGeometry(0.46, 0.012, 0.46)),
+      track(createRoundedSlabGeo(0.46, 0.012, 0.46, 0.02, 0.003)),
       matDarkPad
     );
     drawerCarbonBed.position.y = 0.024;
@@ -4625,7 +5718,7 @@ export const RadiologyRoom3D: React.FC<RadiologyRoom3DProps> = ({
 
     [-0.22, 0.22].forEach((jx) => {
       const clampJaw = new THREE.Mesh(
-        track(new THREE.BoxGeometry(0.032, 0.026, 0.28)),
+        track(createRoundedBoxGeo(0.032, 0.026, 0.28, 0.006, 0.003)),
         matTrim
       );
       clampJaw.position.set(jx, 0.03, 0);
@@ -4634,7 +5727,7 @@ export const RadiologyRoom3D: React.FC<RadiologyRoom3DProps> = ({
 
     // Ergonomic Front Handle + Glowing Teal/Cyan Alignment Marker & Lock LEDs on Bucky Tray
     const drawerHandle = new THREE.Mesh(
-      track(new THREE.BoxGeometry(0.34, 0.036, 0.045)),
+      track(createRoundedBoxGeo(0.34, 0.036, 0.045, 0.012, 0.005)),
       matTrim
     );
     drawerHandle.position.set(0, 0, 0.28);
@@ -4690,7 +5783,7 @@ export const RadiologyRoom3D: React.FC<RadiologyRoom3DProps> = ({
     // Side clinical white table rails + brushed steel accessory side bars
     [-0.4, 0.4].forEach((tz) => {
       const sideRail = new THREE.Mesh(
-        track(new THREE.BoxGeometry(2.75, 0.065, 0.08)),
+        track(createRoundedBoxGeo(2.75, 0.065, 0.08, 0.018, 0.008)),
         matClinicalWhite
       );
       sideRail.position.set(0, 0.885, tz);
@@ -4698,7 +5791,7 @@ export const RadiologyRoom3D: React.FC<RadiologyRoom3DProps> = ({
       slidingTableGroup.add(sideRail);
 
       const accessoryBar = new THREE.Mesh(
-        track(new THREE.BoxGeometry(2.5, 0.02, 0.018)),
+        track(createRoundedBoxGeo(2.5, 0.02, 0.018, 0.006, 0.003)),
         matChrome
       );
       accessoryBar.position.set(0, 0.885, tz + (tz > 0 ? 0.055 : -0.055));
@@ -4707,14 +5800,14 @@ export const RadiologyRoom3D: React.FC<RadiologyRoom3DProps> = ({
 
     // Red emergency stop tab on front accessory rail
     const eStopBtn = new THREE.Mesh(
-      track(new THREE.BoxGeometry(0.08, 0.032, 0.025)),
+      track(createRoundedBoxGeo(0.08, 0.032, 0.025, 0.008, 0.004)),
       track(new THREE.MeshStandardMaterial({color: 0xdc2626, roughness: 0.35}))
     );
     eStopBtn.position.set(1.12, 0.885, 0.455);
     slidingTableGroup.add(eStopBtn);
 
     const tabletop = new THREE.Mesh(
-      track(new THREE.BoxGeometry(2.72, 0.055, 0.72)),
+      track(createRoundedSlabGeo(2.72, 0.055, 0.72, 0.06, 0.01)),
       matRadiolucentDeck
     );
     tabletop.position.y = 0.885;
@@ -4722,7 +5815,7 @@ export const RadiologyRoom3D: React.FC<RadiologyRoom3DProps> = ({
     slidingTableGroup.add(tabletop);
 
     const cushionPad = new THREE.Mesh(
-      track(new THREE.BoxGeometry(2.58, 0.028, 0.66)),
+      track(createRoundedSlabGeo(2.58, 0.028, 0.66, 0.05, 0.006)),
       track(
         new THREE.MeshStandardMaterial({
           color: 0x162230,
@@ -4738,9 +5831,10 @@ export const RadiologyRoom3D: React.FC<RadiologyRoom3DProps> = ({
     slidingTableGroup.add(cushionPad);
 
     const pillow = new THREE.Mesh(
-      track(new THREE.BoxGeometry(0.32, 0.075, 0.44)),
+      track(createErgonomicPillowGeo(0.44, 0.088, 0.32)),
       matClinicalWhite
     );
+    pillow.rotation.y = Math.PI / 2;
     pillow.position.set(-1.02, 0.975, 0);
     slidingTableGroup.add(pillow);
     scene.add(slidingTableGroup);
@@ -4752,21 +5846,21 @@ export const RadiologyRoom3D: React.FC<RadiologyRoom3DProps> = ({
     wallBuckyGroup.position.set(ERECT_STAND_X, 0, ERECT_Z);
 
     const footPlatform = new THREE.Mesh(
-      track(new THREE.BoxGeometry(0.8, 0.045, 0.82)),
+      track(createRoundedSlabGeo(0.8, 0.045, 0.82, 0.06, 0.01)),
       matTrim
     );
     footPlatform.position.set(-0.46, 0.022, 0);
     wallBuckyGroup.add(footPlatform);
 
     const footMat = new THREE.Mesh(
-      track(new THREE.BoxGeometry(0.68, 0.012, 0.68)),
+      track(createRoundedSlabGeo(0.68, 0.012, 0.68, 0.04, 0.004)),
       matDarkPad
     );
     footMat.position.set(-0.46, 0.048, 0);
     wallBuckyGroup.add(footMat);
 
     const standColumn = new THREE.Mesh(
-      track(new THREE.BoxGeometry(0.18, 2.28, 0.24)),
+      track(createRoundedBoxGeo(0.18, 2.28, 0.24, 0.032, 0.01)),
       matClinicalWhite
     );
     standColumn.position.set(0.12, 1.15, 0);
@@ -4795,7 +5889,7 @@ export const RadiologyRoom3D: React.FC<RadiologyRoom3DProps> = ({
     wallBuckyGroup.add(standRulerStrip);
 
     const standTopCap = new THREE.Mesh(
-      track(new THREE.BoxGeometry(0.22, 0.07, 0.28)),
+      track(createRoundedBoxGeo(0.22, 0.07, 0.28, 0.03, 0.008)),
       matTrim
     );
     standTopCap.position.set(0.12, 2.31, 0);
@@ -4805,14 +5899,14 @@ export const RadiologyRoom3D: React.FC<RadiologyRoom3DProps> = ({
     erectBuckyCarriage.position.set(-0.08, 1.28, 0);
 
     const detectorHousing = new THREE.Mesh(
-      track(new THREE.BoxGeometry(0.1, 0.58, 0.56)),
+      track(createRoundedBoxGeo(0.1, 0.58, 0.56, 0.035, 0.01)),
       matClinicalWhite
     );
     detectorHousing.castShadow = true;
     erectBuckyCarriage.add(detectorHousing);
 
     const detectorBezel = new THREE.Mesh(
-      track(new THREE.BoxGeometry(0.02, 0.54, 0.52)),
+      track(createRoundedBoxGeo(0.02, 0.54, 0.52, 0.028, 0.006)),
       matTrim
     );
     detectorBezel.position.x = -0.044;
@@ -4820,7 +5914,7 @@ export const RadiologyRoom3D: React.FC<RadiologyRoom3DProps> = ({
 
     // Top Cassette Lock Handle + Side Status LED Strip + Bilateral Alignment Pads
     const wallCassetteLock = new THREE.Mesh(
-      track(new THREE.BoxGeometry(0.04, 0.04, 0.24)),
+      track(createRoundedBoxGeo(0.04, 0.04, 0.24, 0.01, 0.004)),
       matChrome
     );
     wallCassetteLock.position.set(0.01, 0.295, 0.16);
@@ -4835,7 +5929,7 @@ export const RadiologyRoom3D: React.FC<RadiologyRoom3DProps> = ({
 
     [-0.22, 0.22].forEach((pz) => {
       const bolster = new THREE.Mesh(
-        track(new THREE.BoxGeometry(0.025, 0.36, 0.04)),
+        track(createRoundedBoxGeo(0.025, 0.36, 0.04, 0.01, 0.004)),
         matVibrantBlue
       );
       bolster.position.set(-0.052, 0, pz);
@@ -4844,7 +5938,7 @@ export const RadiologyRoom3D: React.FC<RadiologyRoom3DProps> = ({
 
     // Ergonomic Molded Chin-Rest Pad on Top of Wall Detector
     const chinRestPad = new THREE.Mesh(
-      track(new THREE.BoxGeometry(0.11, 0.035, 0.22)),
+      track(createRoundedSlabGeo(0.11, 0.035, 0.22, 0.025, 0.007)),
       matDarkPad
     );
     chinRestPad.position.set(-0.02, 0.305, 0);
@@ -6118,21 +7212,21 @@ export const RadiologyRoom3D: React.FC<RadiologyRoom3DProps> = ({
 
     const gantryCarriage = new THREE.Group();
     const bridgeBar = new THREE.Mesh(
-      track(new THREE.BoxGeometry(0.34, 0.11, 1.56)),
+      track(createRoundedSlabGeo(0.34, 0.11, 1.56, 0.04, 0.01)),
       matTrim
     );
     bridgeBar.position.set(0, 3.97, 0);
     gantryCarriage.add(bridgeBar);
 
     const bridgeTrim = new THREE.Mesh(
-      track(new THREE.BoxGeometry(0.36, 0.04, 1.48)),
+      track(createRoundedSlabGeo(0.36, 0.04, 1.48, 0.04, 0.006)),
       matChrome
     );
     bridgeTrim.position.set(0, 3.91, 0);
     gantryCarriage.add(bridgeTrim);
 
     const tubeAssembly = new THREE.Group();
-    // Telescopic chrome inner column + ribbed rubber bellows + dual HV vertical conduits
+    // Telescopic chrome inner column + ribbed rubber bellows + dual draped HV cable conduits
     const teleColumn = new THREE.Mesh(
       track(new THREE.CylinderGeometry(0.068, 0.082, 2.85, 16)),
       matChrome
@@ -6148,11 +7242,16 @@ export const RadiologyRoom3D: React.FC<RadiologyRoom3DProps> = ({
     tubeAssembly.add(upperSleeve);
 
     [-0.14, 0.14].forEach((cx) => {
+      const hvCurve = new THREE.CatmullRomCurve3([
+        new THREE.Vector3(cx, 2.45, -0.06),
+        new THREE.Vector3(cx * 1.45, 1.78, -0.16),
+        new THREE.Vector3(cx * 1.65, 0.98, -0.18),
+        new THREE.Vector3(cx * 1.4, 0.22, 0),
+      ]);
       const hvVertical = new THREE.Mesh(
-        track(new THREE.CylinderGeometry(0.016, 0.016, 2.25, 10)),
+        track(new THREE.TubeGeometry(hvCurve, 16, 0.016, 8, false)),
         matBellows
       );
-      hvVertical.position.set(cx, 1.38, -0.06);
       tubeAssembly.add(hvVertical);
     });
 
@@ -6167,7 +7266,7 @@ export const RadiologyRoom3D: React.FC<RadiologyRoom3DProps> = ({
 
     // Articulated Fork Yoke Bracket holding Tube Head
     const yokeArm = new THREE.Mesh(
-      track(new THREE.BoxGeometry(0.16, 0.24, 0.34)),
+      track(createRoundedBoxGeo(0.16, 0.24, 0.34, 0.03, 0.008)),
       matTrim
     );
     yokeArm.position.set(0, 0.26, 0);
@@ -6237,7 +7336,7 @@ export const RadiologyRoom3D: React.FC<RadiologyRoom3DProps> = ({
 
     // Front Digital Tube-Head LCD Status Readout (SID / kVp / mAs / HU)
     const tubeHudBacking = new THREE.Mesh(
-      track(new THREE.BoxGeometry(0.29, 0.15, 0.03)),
+      track(createRoundedBoxGeo(0.29, 0.15, 0.03, 0.016, 0.005)),
       matDarkPad
     );
     tubeHudBacking.position.set(0, 0.01, 0.148);
@@ -6291,7 +7390,7 @@ export const RadiologyRoom3D: React.FC<RadiologyRoom3DProps> = ({
       {bx: 0.055, mat: matLedStrip},
     ].forEach((btn) => {
       const detBtn = new THREE.Mesh(
-        track(new THREE.BoxGeometry(0.024, 0.02, 0.024)),
+        track(createRoundedBoxGeo(0.024, 0.02, 0.024, 0.005, 0.002)),
         btn.mat
       );
       detBtn.position.set(btn.bx, -0.072, 0.25);
@@ -6300,14 +7399,14 @@ export const RadiologyRoom3D: React.FC<RadiologyRoom3DProps> = ({
 
     // Multi-Tiered Precision Collimator Housing + X/Y Knobs + Laser Field Window
     const collimatorFlange = new THREE.Mesh(
-      track(new THREE.BoxGeometry(0.25, 0.04, 0.25)),
+      track(createRoundedSlabGeo(0.25, 0.04, 0.25, 0.025, 0.006)),
       matChrome
     );
     collimatorFlange.position.set(0, -0.145, 0);
     tubePivot.add(collimatorFlange);
 
     const collimatorBox = new THREE.Mesh(
-      track(new THREE.BoxGeometry(0.23, 0.15, 0.23)),
+      track(createRoundedBoxGeo(0.23, 0.15, 0.23, 0.026, 0.008)),
       matTrim
     );
     collimatorBox.position.set(0, -0.21, 0);
@@ -6397,13 +7496,13 @@ export const RadiologyRoom3D: React.FC<RadiologyRoom3DProps> = ({
 
     const processorGroup = new THREE.Group();
     const sideDesk = new THREE.Mesh(
-      track(new THREE.BoxGeometry(0.85, 0.78, 0.55)),
+      track(createRoundedBoxGeo(0.85, 0.78, 0.55, 0.036, 0.01)),
       matTrim
     );
     sideDesk.position.set(3.9, 0.39, -4.35);
     processorGroup.add(sideDesk);
     const procUnit = new THREE.Mesh(
-      track(new THREE.BoxGeometry(0.54, 0.32, 0.42)),
+      track(createRoundedBoxGeo(0.54, 0.32, 0.42, 0.03, 0.008)),
       matClinicalWhite
     );
     procUnit.position.set(3.9, 0.94, -4.35);
@@ -7344,8 +8443,8 @@ export const RadiologyRoom3D: React.FC<RadiologyRoom3DProps> = ({
 
       if (cameraMoveActiveRef.current && inputMag <= 0.04) {
         if (techLocationRef.current === 'BOOTH') {
-          _camGoalPos.set(-3.05, 1.56, 3.55);
-          _camGoalTarget.set(-2.55, 1.15, 1.6);
+          _camGoalPos.set(-3.15, 1.58, 4.18);
+          _camGoalTarget.set(-3.15, 1.15, 1.75);
         } else if (isErect && !isBoreScan) {
           _camGoalPos.set(0.15, 1.56, 1.55);
           _camGoalTarget.set(2.0, 1.15, -0.35);
@@ -7421,8 +8520,10 @@ export const RadiologyRoom3D: React.FC<RadiologyRoom3DProps> = ({
       // Update CR Reader slot & status glow
       crInsertedCassette.visible = cState === 'IN_CR_READER';
       if (cState === 'IN_CR_READER' || isDevelopingRef.current) {
-        crInsertedCassette.position.z =
-          0.22 + Math.sin(elapsed * 8) * 0.02;
+        const slideOffset = Math.sin(elapsed * 8) * 0.018;
+        crInsertedCassette.position.z = 0.295 + slideOffset;
+        crInsertedCassette.position.y =
+          0.326 - slideOffset * Math.sin(0.24);
         crLedMat.color.setHex(0x22d3ee);
         crLedMat.emissive.setHex(0x22d3ee);
         crLedMat.emissiveIntensity = 1.6 + Math.sin(elapsed * 12) * 0.5;

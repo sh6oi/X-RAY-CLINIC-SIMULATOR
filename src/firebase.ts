@@ -11,7 +11,7 @@ import {
   updateProfile,
   type User,
 } from 'firebase/auth';
-import {getDatabase, get, ref, set} from 'firebase/database';
+import {getDatabase, get, onValue, ref, set} from 'firebase/database';
 import type {ClinicSaveState} from './types/radiology';
 
 const firebaseConfig = {
@@ -86,36 +86,52 @@ function isPermissionDeniedError(err: unknown): boolean {
   );
 }
 
-/**
- * Legacy-compatible subset matching older database.rules.json schemas
- * (before daily shift fields were added), used as automatic fallback if
- * live RTDB rules still reject extra keys with PERMISSION_DENIED.
- */
-function toLegacyRtdbSavePayload(save: ClinicSaveState): ClinicSaveState {
-  const safeCases = (Array.isArray(save.completedCases) ? save.completedCases : [])
-    .slice(0, 60)
-    .map((c) =>
-      stripUndefined({
-        id: String(c.id || `case-${Date.now()}`),
-        patientNameAr: String(c.patientNameAr || ''),
-        ...(c.patientAvatarPath
-          ? {patientAvatarPath: String(c.patientAvatarPath).slice(0, 19000)}
-          : {}),
-        examTitleAr: String(c.examTitleAr || ''),
-        ...(c.examImagePath
-          ? {examImagePath: String(c.examImagePath).slice(0, 19000)}
-          : {}),
-        modality: c.modality || 'XRAY',
-        findingAr: String(c.findingAr || '').slice(0, 580),
-        earned: Math.max(0, Number(c.earned) || 0),
-        kvpUsed: Math.max(0, Number(c.kvpUsed) || 0),
-        masUsed: Math.max(0, Number(c.masUsed) || 0),
-        shieldUsed: Boolean(c.shieldUsed),
-        ...(c.postureUsed ? {postureUsed: String(c.postureUsed)} : {}),
-        timestamp: Number(c.timestamp) || Date.now(),
-      })
-    );
+function sanitizeImagePathForRtdb(raw: unknown): string | undefined {
+  if (typeof raw !== 'string' || !raw.trim()) return undefined;
+  const trimmed = raw.trim();
+  // Never exceed RTDB 50k char rule; drop giant base64 data URIs rather than failing save
+  if (trimmed.length > 45000) return undefined;
+  return trimmed;
+}
 
+function buildRtdbCases(
+  cases: ClinicSaveState['completedCases'] | undefined,
+  includeExtended: boolean
+) {
+  return (Array.isArray(cases) ? cases : []).slice(0, 60).map((c) => {
+    const avatar = sanitizeImagePathForRtdb(c.patientAvatarPath);
+    const examImg = sanitizeImagePathForRtdb(c.examImagePath);
+    return stripUndefined({
+      id: String(c.id || `case-${Date.now()}`),
+      patientNameAr: String(c.patientNameAr || '').slice(0, 118),
+      ...(avatar ? {patientAvatarPath: avatar} : {}),
+      ...(includeExtended && typeof c.patientAge === 'number'
+        ? {patientAge: Math.max(0, Math.min(130, Math.round(c.patientAge)))}
+        : {}),
+      examTitleAr: String(c.examTitleAr || '').slice(0, 198),
+      ...(examImg ? {examImagePath: examImg} : {}),
+      modality: c.modality || 'XRAY',
+      ...(includeExtended && c.sideUsed ? {sideUsed: c.sideUsed} : {}),
+      ...(includeExtended && typeof c.hasFracture === 'boolean'
+        ? {hasFracture: c.hasFracture}
+        : {}),
+      findingAr: String(c.findingAr || '').slice(0, 580),
+      earned: Math.max(0, Number(c.earned) || 0),
+      kvpUsed: Math.max(0, Math.min(300, Number(c.kvpUsed) || 0)),
+      masUsed: Math.max(0, Math.min(1000, Number(c.masUsed) || 0)),
+      shieldUsed: Boolean(c.shieldUsed),
+      ...(c.postureUsed
+        ? {postureUsed: String(c.postureUsed).slice(0, 32)}
+        : {}),
+      timestamp: Number(c.timestamp) || Date.now(),
+    });
+  });
+}
+
+function buildSanitizedSavePayload(
+  save: ClinicSaveState,
+  includeExtendedCaseFields: boolean
+): ClinicSaveState {
   return stripUndefined({
     cash: Math.max(0, Number(save.cash) || 0),
     totalRevenue: Math.max(0, Number(save.totalRevenue) || 0),
@@ -125,7 +141,47 @@ function toLegacyRtdbSavePayload(save: ClinicSaveState): ClinicSaveState {
     retakesCount: Math.max(0, Number(save.retakesCount) || 0),
     filmDebt: Math.max(0, Number(save.filmDebt) || 0),
     ownedUpgrades: Array.isArray(save.ownedUpgrades) ? save.ownedUpgrades : [],
-    completedCases: safeCases as ClinicSaveState['completedCases'],
+    completedCases: buildRtdbCases(
+      save.completedCases,
+      includeExtendedCaseFields
+    ) as ClinicSaveState['completedCases'],
+    soundEnabled: Boolean(save.soundEnabled),
+    updatedAt: Number(save.updatedAt) || Date.now(),
+    currentDay: Math.max(1, Number(save.currentDay) || 1),
+    dailyTargetPatients: Math.max(
+      1,
+      Math.min(500, Number(save.dailyTargetPatients) || 12)
+    ),
+    dailyPatientsHandled: Math.max(0, Number(save.dailyPatientsHandled) || 0),
+    dailyEarned: Math.max(0, Number(save.dailyEarned) || 0),
+    dailySpentPurchases: Math.max(0, Number(save.dailySpentPurchases) || 0),
+    dailySpentExpenses: Math.max(0, Number(save.dailySpentExpenses) || 0),
+    dailyRetakes: Math.max(0, Number(save.dailyRetakes) || 0),
+    dailyFilmsUsed: Math.max(0, Number(save.dailyFilmsUsed) || 0),
+    dayCompletedAwaitingNext: Boolean(save.dayCompletedAwaitingNext),
+    dayHistory: Array.isArray(save.dayHistory) ? save.dayHistory.slice(0, 30) : [],
+  });
+}
+
+/**
+ * Legacy-compatible subset matching older database.rules.json schemas
+ * (before daily shift fields were added), used only as final fallback if
+ * live RTDB rules reject daily fields with PERMISSION_DENIED.
+ */
+function toLegacyRtdbSavePayload(save: ClinicSaveState): ClinicSaveState {
+  return stripUndefined({
+    cash: Math.max(0, Number(save.cash) || 0),
+    totalRevenue: Math.max(0, Number(save.totalRevenue) || 0),
+    films: Math.max(0, Number(save.films) || 0),
+    cartonsBought: Math.max(0, Number(save.cartonsBought) || 0),
+    patientsServed: Math.max(0, Number(save.patientsServed) || 0),
+    retakesCount: Math.max(0, Number(save.retakesCount) || 0),
+    filmDebt: Math.max(0, Number(save.filmDebt) || 0),
+    ownedUpgrades: Array.isArray(save.ownedUpgrades) ? save.ownedUpgrades : [],
+    completedCases: buildRtdbCases(
+      save.completedCases,
+      false
+    ) as ClinicSaveState['completedCases'],
     soundEnabled: Boolean(save.soundEnabled),
     updatedAt: Number(save.updatedAt) || Date.now(),
   });
@@ -188,12 +244,16 @@ export function getProgressScore(
 ): number {
   if (!s) return -1;
   return (
-    (s.patientsServed || 0) * 10000 +
-    (s.totalRevenue || 0) * 10 +
-    (s.ownedUpgrades?.length || 0) * 500 +
-    ((s.currentDay || 1) - 1) * 1000 +
-    (s.dailyPatientsHandled || 0) * 100 +
-    (s.cartonsBought || 0) * 50 +
+    (s.patientsServed || 0) * 1000000 +
+    ((s.currentDay || 1) - 1) * 500000 +
+    (s.dailyPatientsHandled || 0) * 100000 +
+    (s.totalRevenue || 0) * 1000 +
+    (s.ownedUpgrades?.length || 0) * 250000 +
+    (s.dayHistory?.length || 0) * 100000 +
+    (s.cartonsBought || 0) * 10000 +
+    (s.retakesCount || 0) * 1000 +
+    (s.dailyFilmsUsed || 0) * 500 +
+    (s.films || 0) * 10 +
     (s.cash || 0)
   );
 }
@@ -218,13 +278,29 @@ async function writeRtdbSave(
   uid: string,
   stamped: ClinicSaveState
 ): Promise<{ok: boolean; permissionDenied: boolean}> {
+  const tier1Payload = buildSanitizedSavePayload(stamped, true);
   try {
-    await set(ref(rtdb, `clinics/${uid}/save`), stamped);
+    await set(ref(rtdb, `clinics/${uid}/save`), tier1Payload);
     return {ok: true, permissionDenied: false};
   } catch (err) {
-    // If live RTDB rules still reject newly added fields, retry with core legacy fields
-    // so cash, films, patientsServed, upgrades, and cases NEVER get lost.
-    if (isPermissionDeniedError(err)) {
+    if (!isPermissionDeniedError(err)) {
+      return {ok: false, permissionDenied: false};
+    }
+
+    // Tier 2: Keep ALL daily fields (currentDay, dailyPatientsHandled, dayHistory, etc.)
+    // while omitting only newly added CompletedCase keys if live rules don't allow them yet.
+    try {
+      await set(
+        ref(rtdb, `clinics/${uid}/save`),
+        buildSanitizedSavePayload(stamped, false)
+      );
+      return {ok: true, permissionDenied: false};
+    } catch (tier2Err) {
+      if (!isPermissionDeniedError(tier2Err)) {
+        return {ok: false, permissionDenied: false};
+      }
+
+      // Tier 3: Minimal legacy payload if live RTDB rules lack daily shift fields
       try {
         await set(
           ref(rtdb, `clinics/${uid}/save`),
@@ -238,7 +314,6 @@ async function writeRtdbSave(
         };
       }
     }
-    return {ok: false, permissionDenied: false};
   }
 }
 
@@ -285,13 +360,14 @@ export async function loadClinicProgressFromCloud(
       const cloudScore = getProgressScore(cloudData);
       const localScore = getProgressScore(localData);
 
-      // Keep whichever snapshot is newer or holds actual progress (never overwrite real progress with blank state)
+      // Keep whichever snapshot holds greater cumulative clinic progress (monotonic score),
+      // breaking ties by newest updatedAt so an older/idle device never overwrites newer progress.
       if (
         localData &&
         localScore > 0 &&
         (cloudScore <= 0 ||
-          localTime > cloudTime ||
-          (localTime === cloudTime && localScore > cloudScore))
+          localScore > cloudScore ||
+          (localScore === cloudScore && localTime > cloudTime))
       ) {
         void writeRtdbSave(uid, stripUndefined(localData));
         return {
@@ -336,6 +412,26 @@ export async function loadClinicProgressFromCloud(
   };
 }
 
+export function subscribeToClinicProgress(
+  uid: string,
+  onCloudUpdate: (cloudSave: ClinicSaveState) => void
+): () => void {
+  const saveRef = ref(rtdb, `clinics/${uid}/save`);
+  return onValue(
+    saveRef,
+    (snapshot) => {
+      if (!snapshot.exists()) return;
+      const cloudData = snapshot.val() as ClinicSaveState;
+      if (cloudData && typeof cloudData === 'object') {
+        onCloudUpdate(cloudData);
+      }
+    },
+    () => {
+      // Ignore transient listener errors
+    }
+  );
+}
+
 export async function registerTechAccount(params: {
   name: string;
   email: string;
@@ -377,7 +473,7 @@ export async function registerTechAccount(params: {
     try {
       await set(ref(rtdb, `clinics/${cred.user.uid}`), {
         profile: profilePayload,
-        save: stampedInit,
+        save: buildSanitizedSavePayload(stampedInit, true),
       });
       cloudReachable = true;
     } catch (err) {
@@ -385,11 +481,21 @@ export async function registerTechAccount(params: {
         try {
           await set(ref(rtdb, `clinics/${cred.user.uid}`), {
             profile: profilePayload,
-            save: toLegacyRtdbSavePayload(stampedInit),
+            save: buildSanitizedSavePayload(stampedInit, false),
           });
           cloudReachable = true;
-        } catch (fallbackErr) {
-          permissionDenied = isPermissionDeniedError(fallbackErr);
+        } catch (tier2Err) {
+          if (isPermissionDeniedError(tier2Err)) {
+            try {
+              await set(ref(rtdb, `clinics/${cred.user.uid}`), {
+                profile: profilePayload,
+                save: toLegacyRtdbSavePayload(stampedInit),
+              });
+              cloudReachable = true;
+            } catch (fallbackErr) {
+              permissionDenied = isPermissionDeniedError(fallbackErr);
+            }
+          }
         }
       }
     }

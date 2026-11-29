@@ -2639,17 +2639,27 @@ export function pickAvatarForPatient(
   return age >= 42 ? PATIENT_AVATARS.manSenior : PATIENT_AVATARS.manYoung;
 }
 
-export function generatePatient(ownedUpgrades: UpgradeId[]): PatientCase {
+export function generatePatient(
+  ownedUpgrades: UpgradeId[],
+  options?: {forcedExamId?: string; forcePediatric?: boolean}
+): PatientCase {
   const availableExams = EXAMS.filter((exam) => {
     if (exam.modality === 'CT') return ownedUpgrades.includes('ct_scanner');
     if (exam.modality === 'MRI') return ownedUpgrades.includes('mri_suite');
     return true;
   });
 
+  const forcedExam = options?.forcedExamId
+    ? availableExams.find((e) => e.id === options.forcedExamId)
+    : undefined;
   const exam =
+    forcedExam ||
     availableExams[Math.floor(Math.random() * availableExams.length)];
   const isFemale = Math.random() > 0.5;
-  const isPediatric = Math.random() < 0.35;
+  const isPediatric =
+    typeof options?.forcePediatric === 'boolean'
+      ? options.forcePediatric
+      : Math.random() < 0.35;
   const namesPool = isPediatric
     ? isFemale
       ? PEDIATRIC_FEMALE_NAMES

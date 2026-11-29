@@ -748,7 +748,9 @@ export const RadiographDisplay: React.FC<RadiographDisplayProps> = ({
                 {evaluation.success && (
                   <p className="pt-1.5 text-xs text-emerald-200 border-t border-emerald-800/50">
                     <span className="font-bold text-emerald-400">
-                      {isAr ? 'التشخيص: ' : 'Finding: '}
+                      {isAr
+                        ? `التشخيص (${formatRegionWithSide(requestedExam.region, patient.requestedSide, 'ar', true)}): `
+                        : `Finding (${formatRegionWithSide(requestedExam.region, patient.requestedSide, 'en', true)}): `}
                     </span>
                     {patient.findingAr}
                   </p>

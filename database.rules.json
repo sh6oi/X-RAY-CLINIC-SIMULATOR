@@ -135,6 +135,9 @@
               "patientAvatarPath": {
                 ".validate": "newData.isString() && newData.val().length <= 50000"
               },
+              "patientAge": {
+                ".validate": "newData.isNumber() && newData.val() >= 0 && newData.val() <= 130"
+              },
               "examTitleAr": {
                 ".validate": "newData.isString() && newData.val().length <= 200"
               },
@@ -143,6 +146,12 @@
               },
               "modality": {
                 ".validate": "newData.val() === 'XRAY' || newData.val() === 'CT' || newData.val() === 'MRI'"
+              },
+              "sideUsed": {
+                ".validate": "newData.val() === 'LEFT' || newData.val() === 'RIGHT' || newData.val() === 'NONE'"
+              },
+              "hasFracture": {
+                ".validate": "newData.isBoolean()"
               },
               "findingAr": {
                 ".validate": "newData.isString() && newData.val().length <= 600"

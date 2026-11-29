@@ -84,6 +84,7 @@ import {
   logoutTechAccount,
   saveClinicProgressLocal,
   saveClinicProgressToCloud,
+  subscribeToClinicProgress,
   type AuthResult,
 } from './firebase';
 import {AuthScreen} from './components/AuthScreen';
@@ -205,32 +206,12 @@ function buildDayInitialQueue(
 
   if (handledToday === 0) {
     const starterPool = ['chest_pa', 'knee_ap', 'cervical_lat'];
-    return Array.from({length: count}, (_, i) => {
-      let p = generatePatient(upgrades);
-      if (i === 1) {
-        let guard = 0;
-        while (!p.isPediatric && guard < 20) {
-          p = generatePatient(upgrades);
-          guard += 1;
-        }
-      }
-      if (i < starterPool.length) {
-        const exam = getExamById(starterPool[i]);
-        const needsSide = Boolean(
-          exam.sideRequired || isBilateralRegion(exam.region)
-        );
-        return {
-          ...p,
-          examId: exam.id,
-          requestedSide: needsSide
-            ? p.requestedSide !== 'NONE'
-              ? p.requestedSide
-              : 'LEFT'
-            : 'NONE',
-        };
-      }
-      return p;
-    });
+    return Array.from({length: count}, (_, i) =>
+      generatePatient(upgrades, {
+        forcedExamId: i < starterPool.length ? starterPool[i] : undefined,
+        forcePediatric: i === 1 ? true : undefined,
+      })
+    );
   }
   return Array.from({length: count}, () => generatePatient(upgrades));
 }
@@ -380,6 +361,8 @@ export default function App() {
   const hydratedUidRef = useRef<string | null>(null);
   const cloudWriteGuardRef = useRef<boolean>(false);
   const cloudPermWarnedRef = useRef<boolean>(false);
+  const dirtyCloudSyncRef = useRef<boolean>(false);
+  const suppressNextCloudWriteRef = useRef<boolean>(false);
   const latestSaveRef = useRef<ClinicSaveState>(save);
   const latestUidRef = useRef<string | null>(null);
   const pendingCrEvalRef = useRef<ScanEvaluation | null>(null);
@@ -526,6 +509,7 @@ export default function App() {
   // Stamp updatedAt on every state mutation and persist synchronously to localStorage
   const commitSaveUpdate = useCallback(
     (updater: (prev: ClinicSaveState) => ClinicSaveState) => {
+      dirtyCloudSyncRef.current = true;
       setSave((prev) => {
         const next: ClinicSaveState = {
           ...updater(prev),
@@ -594,6 +578,8 @@ export default function App() {
 
       const restored = sanitizeSaveState(loaded.saveState);
       hydratedUidRef.current = user.uid;
+      dirtyCloudSyncRef.current = false;
+      suppressNextCloudWriteRef.current = true;
       setSave(restored);
       const maxCap = restored.ownedUpgrades.includes('waiting_room') ? 6 : 3;
       if (restored.dayCompletedAwaitingNext && restored.dayHistory?.length) {
@@ -627,6 +613,11 @@ export default function App() {
 
     saveClinicProgressLocal(techProfile.uid, save);
 
+    if (suppressNextCloudWriteRef.current) {
+      suppressNextCloudWriteRef.current = false;
+      return;
+    }
+
     // If initial cloud load failed while offline on a fresh install, don't overwrite cloud with blank INITIAL_SAVE
     if (cloudWriteGuardRef.current && getProgressScore(save) <= 0) {
       return;
@@ -636,8 +627,15 @@ export default function App() {
     }
 
     if (cloudSyncTimerRef.current) window.clearTimeout(cloudSyncTimerRef.current);
+    const syncTimestamp = save.updatedAt ?? 0;
     cloudSyncTimerRef.current = window.setTimeout(() => {
       void saveClinicProgressToCloud(techProfile.uid, save).then((res) => {
+        if (
+          res.synced &&
+          (latestSaveRef.current.updatedAt ?? 0) === syncTimestamp
+        ) {
+          dirtyCloudSyncRef.current = false;
+        }
         if (res.permissionDenied && !cloudPermWarnedRef.current) {
           cloudPermWarnedRef.current = true;
           showToast(
@@ -650,11 +648,83 @@ export default function App() {
     }, 280);
   }, [save, techProfile, isAr, showToast]);
 
-  // Flush save immediately before tab closes / app minimizes / page navigates away
+  // Real-time cross-device sync (PC / Phone / Tablet): apply newer cloud updates immediately
+  // and pull fresh progress whenever the app regains focus or becomes visible.
+  useEffect(() => {
+    const uid = techProfile?.uid;
+    if (!uid || screenMode !== 'PLAYING' || hydratedUidRef.current !== uid) {
+      return;
+    }
+
+    const applyRemoteIfAhead = (rawCloud: ClinicSaveState | null | undefined) => {
+      if (!rawCloud) return;
+      const cur = latestSaveRef.current;
+      const cloudScore = getProgressScore(rawCloud);
+      const localScore = getProgressScore(cur);
+      const cloudTime = rawCloud.updatedAt || 0;
+      const localTime = cur.updatedAt || 0;
+
+      const shouldApply =
+        cloudScore > localScore ||
+        (cloudScore === localScore && cloudTime > localTime + 500);
+      if (!shouldApply) return;
+
+      const restored = sanitizeSaveState(rawCloud);
+      suppressNextCloudWriteRef.current = true;
+      dirtyCloudSyncRef.current = false;
+      saveClinicProgressLocal(uid, restored);
+      setSave(restored);
+
+      const maxCap = restored.ownedUpgrades.includes('waiting_room') ? 6 : 3;
+      if (restored.dayCompletedAwaitingNext && restored.dayHistory?.length) {
+        setQueue([]);
+        setActiveDaySummary(restored.dayHistory[0]);
+        setDaySummaryOpen(true);
+      } else if (
+        (restored.currentDay ?? 1) !== (cur.currentDay ?? 1) ||
+        (restored.dailyPatientsHandled ?? 0) !== (cur.dailyPatientsHandled ?? 0)
+      ) {
+        setDaySummaryOpen(false);
+        setActiveDaySummary(null);
+        setQueue(
+          buildDayInitialQueue(
+            restored.ownedUpgrades,
+            restored.dailyTargetPatients ?? 12,
+            restored.dailyPatientsHandled ?? 0,
+            maxCap
+          )
+        );
+      }
+    };
+
+    const unsubRtdb = subscribeToClinicProgress(uid, (cloudSave) => {
+      applyRemoteIfAhead(cloudSave);
+    });
+
+    const pullOnResume = () => {
+      if (document.visibilityState === 'hidden') return;
+      void loadClinicProgressFromCloud(uid).then((res) => {
+        if (res.saveState) {
+          applyRemoteIfAhead(res.saveState);
+        }
+      });
+    };
+
+    window.addEventListener('focus', pullOnResume);
+    document.addEventListener('visibilitychange', pullOnResume);
+    return () => {
+      unsubRtdb();
+      window.removeEventListener('focus', pullOnResume);
+      document.removeEventListener('visibilitychange', pullOnResume);
+    };
+  }, [techProfile?.uid, screenMode]);
+
+  // Flush unsaved local changes immediately before tab closes / app minimizes / page navigates away
   useEffect(() => {
     const flushSave = () => {
       const uid = latestUidRef.current;
       if (!uid || hydratedUidRef.current !== uid) return;
+      if (!dirtyCloudSyncRef.current) return;
       if (
         cloudWriteGuardRef.current &&
         getProgressScore(latestSaveRef.current) <= 0
@@ -663,8 +733,9 @@ export default function App() {
       }
       const stamped: ClinicSaveState = {
         ...latestSaveRef.current,
-        updatedAt: Date.now(),
+        updatedAt: latestSaveRef.current.updatedAt || Date.now(),
       };
+      dirtyCloudSyncRef.current = false;
       saveClinicProgressLocal(uid, stamped);
       void saveClinicProgressToCloud(uid, stamped);
     };
@@ -886,6 +957,8 @@ export default function App() {
 
     const restored = sanitizeSaveState(result.saveState);
     hydratedUidRef.current = profile.uid;
+    dirtyCloudSyncRef.current = false;
+    suppressNextCloudWriteRef.current = true;
     setTechProfile(profile);
     setSave(restored);
     saveClinicProgressLocal(profile.uid, restored);
@@ -910,13 +983,24 @@ export default function App() {
   };
 
   const handleLogout = async () => {
+    if (cloudSyncTimerRef.current) {
+      window.clearTimeout(cloudSyncTimerRef.current);
+      cloudSyncTimerRef.current = null;
+    }
     if (techProfile) {
-      const stamped: ClinicSaveState = {...save, updatedAt: Date.now()};
+      const stamped: ClinicSaveState = {
+        ...save,
+        updatedAt: dirtyCloudSyncRef.current ? Date.now() : save.updatedAt || Date.now(),
+      };
       saveClinicProgressLocal(techProfile.uid, stamped);
-      if (!cloudWriteGuardRef.current || getProgressScore(stamped) > 0) {
+      if (
+        dirtyCloudSyncRef.current &&
+        (!cloudWriteGuardRef.current || getProgressScore(stamped) > 0)
+      ) {
         await saveClinicProgressToCloud(techProfile.uid, stamped);
       }
     }
+    dirtyCloudSyncRef.current = false;
     hydratedUidRef.current = null;
     cloudWriteGuardRef.current = false;
     await logoutTechAccount();

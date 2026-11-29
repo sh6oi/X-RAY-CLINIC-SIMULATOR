@@ -87,7 +87,7 @@ define(['./workbox-43e44e5a'], (function (workbox) { 'use strict';
     "revision": "63c1f1303ec2e4436dee1e74eb3c3806"
   }, {
     "url": "index.html",
-    "revision": "e5e6bec8e104c90328e354cd0815b5f7"
+    "revision": "0b691b6edc69a6f753a5539cc297a081"
   }, {
     "url": "favicon.ico",
     "revision": "c2dd3c7ef1f4c338ae9999a7a2d15725"
@@ -107,7 +107,13 @@ define(['./workbox-43e44e5a'], (function (workbox) { 'use strict';
     "url": "assets/index-DUL_c9qD.css",
     "revision": null
   }, {
-    "url": "assets/index-D1fAKHQf.js",
+    "url": "assets/index-CVk3I1Lk.js",
+    "revision": null
+  }, {
+    "url": "assets/aistudio/xray_kvp_mas_control_console_2a94bce3.png",
+    "revision": null
+  }, {
+    "url": "assets/aistudio/radiology_technician_workstation_pc_9f1eb645.png",
     "revision": null
   }, {
     "url": "assets/aistudio/image_e3184a06.png",
@@ -144,6 +150,9 @@ define(['./workbox-43e44e5a'], (function (workbox) { 'use strict';
     "revision": null
   }, {
     "url": "assets/aistudio/image_02f3793f.png",
+    "revision": null
+  }, {
+    "url": "assets/aistudio/cr_xray_cassette_reader_49b2fe96.png",
     "revision": null
   }, {
     "url": "assets/aistudio/518b9ec1-b903-4780-b49a-50f66e8d4ec2_1359ad11.png",
