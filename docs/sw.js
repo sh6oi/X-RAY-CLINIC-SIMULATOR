@@ -87,7 +87,7 @@ define(['./workbox-43e44e5a'], (function (workbox) { 'use strict';
     "revision": "63c1f1303ec2e4436dee1e74eb3c3806"
   }, {
     "url": "index.html",
-    "revision": "0b691b6edc69a6f753a5539cc297a081"
+    "revision": "ea2b3cd5c103648e2e777d518f73a19f"
   }, {
     "url": "favicon.ico",
     "revision": "c2dd3c7ef1f4c338ae9999a7a2d15725"
@@ -104,16 +104,19 @@ define(['./workbox-43e44e5a'], (function (workbox) { 'use strict';
     "url": "assets/workbox-window.prod.es5-Bd17z0YL.js",
     "revision": null
   }, {
-    "url": "assets/index-DUL_c9qD.css",
+    "url": "assets/index-CHFry-v_.css",
     "revision": null
   }, {
-    "url": "assets/index-CVk3I1Lk.js",
+    "url": "assets/index-CFbnQmL6.js",
     "revision": null
   }, {
     "url": "assets/aistudio/xray_kvp_mas_control_console_2a94bce3.png",
     "revision": null
   }, {
     "url": "assets/aistudio/radiology_technician_workstation_pc_9f1eb645.png",
+    "revision": null
+  }, {
+    "url": "assets/aistudio/image_fc70a674.png",
     "revision": null
   }, {
     "url": "assets/aistudio/image_e3184a06.png",
@@ -153,6 +156,9 @@ define(['./workbox-43e44e5a'], (function (workbox) { 'use strict';
     "revision": null
   }, {
     "url": "assets/aistudio/cr_xray_cassette_reader_49b2fe96.png",
+    "revision": null
+  }, {
+    "url": "assets/aistudio/Screenshot_2026-11-29_155637_8cd9d4e4.png",
     "revision": null
   }, {
     "url": "assets/aistudio/518b9ec1-b903-4780-b49a-50f66e8d4ec2_1359ad11.png",
