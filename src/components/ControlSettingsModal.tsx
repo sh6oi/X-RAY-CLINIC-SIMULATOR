@@ -6,6 +6,7 @@ import {
   Hand,
   Maximize,
   Minus,
+  Monitor,
   Plus,
   RefreshCw,
   RotateCcw,
@@ -14,6 +15,7 @@ import {
 } from 'lucide-react';
 import {useLanguage} from '../i18n/translations';
 import type {
+  GraphicsQuality,
   JoystickConfig,
   JoystickPreset,
   JoystickSize,
@@ -23,6 +25,8 @@ import {useStageScroll} from '../hooks/useStageScroll';
 interface ControlSettingsModalProps {
   isOpen: boolean;
   onClose: () => void;
+  graphicsQuality: GraphicsQuality;
+  onChangeGraphicsQuality: (next: GraphicsQuality) => void;
   joystickConfig: JoystickConfig;
   onChangeJoystickConfig: (next: JoystickConfig) => void;
   onResetJoystickConfig: () => void;
@@ -41,6 +45,8 @@ interface ControlSettingsModalProps {
 export const ControlSettingsModal: React.FC<ControlSettingsModalProps> = ({
   isOpen,
   onClose,
+  graphicsQuality,
+  onChangeGraphicsQuality,
   joystickConfig,
   onChangeJoystickConfig,
   onResetJoystickConfig,
@@ -61,13 +67,53 @@ export const ControlSettingsModal: React.FC<ControlSettingsModalProps> = ({
 
   if (!isOpen) return null;
 
-  const presets: {id: Exclude<JoystickPreset, 'custom'>; ar: string; en: string}[] =
-    [
-      {id: 'top-left', ar: 'أعلى اليسار', en: 'Top Left'},
-      {id: 'top-right', ar: 'أعلى اليمين', en: 'Top Right'},
-      {id: 'bottom-left', ar: 'أسفل اليسار', en: 'Bottom Left'},
-      {id: 'bottom-right', ar: 'أسفل اليمين', en: 'Bottom Right'},
-    ];
+  const qualityOptions: {
+    id: GraphicsQuality;
+    ar: string;
+    en: string;
+    descAr: string;
+    descEn: string;
+  }[] = [
+    {
+      id: 'ultra',
+      ar: 'فائقة جداً',
+      en: 'Ultra',
+      descAr: 'أعلى دقة 2.5x · ظلال 2K وإضاءة واقعية',
+      descEn: 'Max 2.5x · 2K shadows & studio IBL',
+    },
+    {
+      id: 'high',
+      ar: 'عالية',
+      en: 'High',
+      descAr: 'دقة واضحة 1.5x · ظلال ناعمة متوازنة',
+      descEn: 'Sharp 1.5x · balanced shadows',
+    },
+    {
+      id: 'medium',
+      ar: 'متوسطة',
+      en: 'Medium',
+      descAr: 'دقة قياسية 1.0x · أداء سلس سريع',
+      descEn: 'Standard 1.0x · smooth performance',
+    },
+    {
+      id: 'low',
+      ar: 'خفيفة',
+      en: 'Low',
+      descAr: 'أقصى سلاسة للأجهزة الضعيفة والبطارية',
+      descEn: 'Lightweight · best for older devices',
+    },
+  ];
+
+  const presets: {
+    id: Exclude<JoystickPreset, 'custom'>;
+    ar: string;
+    en: string;
+  }[] = [
+    {id: 'top-left', ar: 'أعلى اليسار', en: 'Top Left'},
+    {id: 'top-right', ar: 'أعلى اليمين', en: 'Top Right'},
+    {id: 'bottom-left', ar: 'أسفل اليسار', en: 'Bottom Left'},
+    {id: 'bottom-right', ar: 'أسفل اليمين', en: 'Bottom Right'},
+  ];
 
   const sizes: {id: JoystickSize; ar: string; en: string}[] = [
     {id: 'sm', ar: 'صغير', en: 'Small'},
@@ -76,6 +122,8 @@ export const ControlSettingsModal: React.FC<ControlSettingsModalProps> = ({
   ];
 
   const brightnessPct = Math.round(brightness * 100);
+  const activeQualityMeta =
+    qualityOptions.find((q) => q.id === graphicsQuality) ?? qualityOptions[1];
 
   return (
     <div
@@ -96,12 +144,12 @@ export const ControlSettingsModal: React.FC<ControlSettingsModalProps> = ({
             </div>
             <div>
               <h2 className="text-sm sm:text-base font-display font-bold text-white">
-                {isAr ? 'إعدادات التحكم والسطوع' : 'Controls & Brightness'}
+                {isAr ? 'إعدادات اللعبة والتحكم' : 'Game & Control Settings'}
               </h2>
               <p className="text-[11px] text-slate-400">
                 {isAr
-                  ? 'خصّص موقع وحجم زر تحريك التقني ومستوى سطوع الإضاءة'
-                  : 'Customize joystick placement, size, and scene brightness'}
+                  ? 'التحكم بدقة الرسوميات والسطوع وموقع زر التحريك والتحديثات'
+                  : 'Adjust graphics resolution, brightness, joystick, and updates'}
               </p>
             </div>
           </div>
@@ -116,7 +164,48 @@ export const ControlSettingsModal: React.FC<ControlSettingsModalProps> = ({
           </button>
         </div>
 
-        {/* Section 1: Brightness Slider (Pure Exposure Only) */}
+        {/* Section 1: Game Resolution & Graphics Quality */}
+        <div className="rounded-xl border border-slate-800 bg-[#0E1929] p-3.5 space-y-2.5">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <div className="flex items-center gap-2">
+              <Monitor className="w-4 h-4 text-cyan-300 shrink-0" />
+              <span className="text-xs sm:text-sm font-bold text-white">
+                {isAr ? 'دقة اللعبة وجودة الرسوميات' : 'Game Resolution & Quality'}
+              </span>
+            </div>
+            <span className="px-2 py-0.5 rounded-md bg-cyan-500/15 border border-cyan-500/40 text-cyan-200 text-[11px] font-bold">
+              {isAr ? activeQualityMeta.ar : activeQualityMeta.en}
+            </span>
+          </div>
+
+          <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
+            {qualityOptions.map((opt) => {
+              const active = graphicsQuality === opt.id;
+              return (
+                <button
+                  key={opt.id}
+                  type="button"
+                  onClick={() => onChangeGraphicsQuality(opt.id)}
+                  className={`py-2 px-2.5 rounded-xl border text-center cursor-pointer transition-colors ${
+                    active
+                      ? 'bg-cyan-500 border-cyan-300 text-slate-950 font-extrabold shadow-md'
+                      : 'bg-[#08111D] border-slate-700/80 hover:border-cyan-500/60 text-slate-200 font-bold'
+                  }`}
+                >
+                  <div className="text-xs leading-tight">
+                    {isAr ? opt.ar : opt.en}
+                  </div>
+                </button>
+              );
+            })}
+          </div>
+
+          <p className="text-[11px] text-slate-400">
+            {isAr ? activeQualityMeta.descAr : activeQualityMeta.descEn}
+          </p>
+        </div>
+
+        {/* Section 2: Brightness Slider (Pure Exposure Only) */}
         <div className="rounded-xl border border-slate-800 bg-[#0E1929] p-3.5 space-y-2.5">
           <div className="flex flex-wrap items-center justify-between gap-2">
             <div className="flex items-center gap-2">
@@ -184,7 +273,7 @@ export const ControlSettingsModal: React.FC<ControlSettingsModalProps> = ({
           </p>
         </div>
 
-        {/* Section 2: Joystick Placement */}
+        {/* Section 3: Joystick Placement */}
         <div className="rounded-xl border border-slate-800 bg-[#0E1929] p-3.5 space-y-3">
           <div className="flex flex-wrap items-center justify-between gap-2">
             <div className="flex items-center gap-2">
@@ -251,7 +340,9 @@ export const ControlSettingsModal: React.FC<ControlSettingsModalProps> = ({
             <div className="rounded-lg border border-amber-500/40 bg-amber-950/20 p-2.5 space-y-2 text-[11px]">
               <div className="flex items-center justify-between text-amber-200 font-semibold">
                 <span>
-                  {isAr ? 'تعديل دقيق للموقع المخصص' : 'Custom Position Fine-Tune'}
+                  {isAr
+                    ? 'تعديل دقيق للموقع المخصص'
+                    : 'Custom Position Fine-Tune'}
                 </span>
                 <span className="font-mono-num">
                   X: {Math.round(joystickConfig.customX * 100)}% · Y:{' '}
@@ -329,7 +420,7 @@ export const ControlSettingsModal: React.FC<ControlSettingsModalProps> = ({
           </div>
         </div>
 
-        {/* Section 3: Game Updates */}
+        {/* Section 4: Game Updates */}
         <div className="rounded-xl border border-slate-800 bg-[#0E1929] p-3.5 flex flex-wrap items-center justify-between gap-2.5">
           <div className="space-y-0.5">
             <div className="flex items-center gap-2">

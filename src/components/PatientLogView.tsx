@@ -147,8 +147,10 @@ export const PatientLogView: React.FC<PatientLogViewProps> = ({
                     <td className="py-2.5 sm:py-3.5 px-3 sm:px-4 font-mono-num text-[11px] sm:text-xs text-cyan-300 whitespace-nowrap">
                       {c.modality === 'MRI'
                         ? '1.5T · 63.9 MHz RF'
-                        : `${c.kvpUsed} kVp · ${c.masUsed} mAs`}
-                      {c.shieldUsed && c.modality !== 'MRI'
+                        : c.modality === 'ULTRASOUND'
+                          ? `${(c.frequencyMhzUsed ?? 4.0).toFixed(1)} MHz · ${c.depthCmUsed ?? 15} cm · US`
+                          : `${c.kvpUsed} kVp · ${c.masUsed} mAs`}
+                      {c.shieldUsed && c.modality !== 'MRI' && c.modality !== 'ULTRASOUND'
                         ? isAr
                           ? ' · حماية'
                           : ' · Shield'

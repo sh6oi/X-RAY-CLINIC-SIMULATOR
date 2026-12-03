@@ -126,6 +126,12 @@ export const REGION_LABELS_I18N: Record<Language, Record<BodyRegion, string>> = 
     chest: 'الصدر (Chest)',
     ribs: 'الأضلاع (Ribs)',
     abdomen: 'البطن (Abdomen)',
+    kidney: 'الكلى (Kidneys · سونار)',
+    pregnancy_abdomen: 'البطن للحوامل (Obstetric · سونار)',
+    liver_gallbladder: 'الكبد والمرارة (Liver & GB · سونار)',
+    thyroid: 'الغدة الدرقية (Thyroid · سونار)',
+    cardiac_echo: 'إيكو القلب (Cardiac Echo · سونار)',
+    pelvis_bladder: 'الحوض والمثانة (Pelvis & Bladder · سونار)',
     shoulder: 'الكتف (Shoulder)',
     clavicle: 'الترقوة (Clavicle)',
     humerus: 'عظمة العضد (Humerus)',
@@ -154,6 +160,12 @@ export const REGION_LABELS_I18N: Record<Language, Record<BodyRegion, string>> = 
     chest: 'Chest',
     ribs: 'Ribs',
     abdomen: 'Abdomen',
+    kidney: 'Kidneys (Renal Ultrasound)',
+    pregnancy_abdomen: 'Pregnancy Abdomen (Obstetric US)',
+    liver_gallbladder: 'Liver & Gallbladder (Ultrasound)',
+    thyroid: 'Thyroid Gland (Linear Ultrasound)',
+    cardiac_echo: 'Cardiac Echo (Phased Ultrasound)',
+    pelvis_bladder: 'Pelvis & Bladder (Ultrasound)',
     shoulder: 'Shoulder',
     clavicle: 'Clavicle',
     humerus: 'Humerus',
@@ -185,6 +197,12 @@ export const REGION_SHORT_I18N: Record<Language, Record<BodyRegion, string>> = {
     chest: 'الصدر',
     ribs: 'الأضلاع',
     abdomen: 'البطن',
+    kidney: 'الكلى',
+    pregnancy_abdomen: 'بطن الحامل',
+    liver_gallbladder: 'الكبد والمرارة',
+    thyroid: 'الغدة الدرقية',
+    cardiac_echo: 'إيكو القلب',
+    pelvis_bladder: 'الحوض والمثانة',
     shoulder: 'الكتف',
     clavicle: 'الترقوة',
     humerus: 'العضد',
@@ -213,6 +231,12 @@ export const REGION_SHORT_I18N: Record<Language, Record<BodyRegion, string>> = {
     chest: 'Chest',
     ribs: 'Ribs',
     abdomen: 'Abdomen',
+    kidney: 'Kidneys',
+    pregnancy_abdomen: 'Obstetric',
+    liver_gallbladder: 'Liver & GB',
+    thyroid: 'Thyroid',
+    cardiac_echo: 'Cardiac Echo',
+    pelvis_bladder: 'Pelvis/Bladder',
     shoulder: 'Shoulder',
     clavicle: 'Clavicle',
     humerus: 'Humerus',
@@ -359,6 +383,7 @@ export const PROJECTION_LABELS_I18N: Record<
     OBLIQUE: 'مائل (Oblique 45°)',
     AXIAL: 'مقطعي محوري (Axial)',
     SAGITTAL: 'رنين سهمي (Sagittal)',
+    SONOGRAM: 'سونار بالموجات فوق الصوتية (B-Mode)',
   },
   en: {
     PA: 'Posteroanterior (PA)',
@@ -367,6 +392,7 @@ export const PROJECTION_LABELS_I18N: Record<
     OBLIQUE: 'Oblique View (45°)',
     AXIAL: 'Axial CT Slice',
     SAGITTAL: 'Sagittal MRI',
+    SONOGRAM: 'Ultrasound Sonogram (B-Mode)',
   },
 };
 
@@ -375,11 +401,13 @@ export const MODALITY_LABELS_I18N: Record<Language, Record<Modality, string>> = 
     XRAY: 'أشعة سينية',
     CT: 'أشعة مقطعية CT',
     MRI: 'رنين مغناطيسي MRI',
+    ULTRASOUND: 'جهاز السونار (US)',
   },
   en: {
     XRAY: 'X-Ray Radiography',
     CT: 'CT Scan',
     MRI: 'MRI Scan',
+    ULTRASOUND: 'Ultrasound (US)',
   },
 };
 
@@ -407,122 +435,122 @@ export const UPGRADE_EN: Record<
   lead_shield: {
     title: 'Lead Apron & Gonadal Shield',
     description:
-      'Provides protective lead shielding for patients during exposure, adding +$0.5 safety bonus per patient.',
-    benefit: '+$0.5 safety bonus per patient',
+      'Provides protective lead shielding for patients during exposure, adding +$1 safety bonus per exam plus $60 instant install grant.',
+    benefit: '+$1 safety/exam · +$60 grant',
   },
   area_radiation_monitor: {
     title: 'Wall Radiation Area Monitor',
     description:
-      'Digital radiation detector continuously tracks room dose levels, elevating clinical safety compliance and adding +$0.5 per patient.',
-    benefit: 'Continuous monitoring + $0.5 safety',
+      'Digital radiation detector continuously tracks room dose levels, adding +$1 per exam plus $85 install bonus.',
+    benefit: 'Monitoring + $1/exam · +$85 grant',
   },
   dosimeter_badge: {
     title: 'Digital Personal Dosimeter',
     description:
-      'Displays live kVp & mAs protocol alignment inside the console before firing and adds +$0.5 safety bonus.',
-    benefit: 'Live kVp/mAs guide + $0.5 safety',
+      'Displays live kVp & mAs protocol alignment inside the console and adds +$1 safety bonus per exam plus $100 install reward.',
+    benefit: 'Live guide + $1/exam · +$100 grant',
   },
   thyroid_collar: {
     title: 'Thyroid Collar & Lead Eyewear',
     description:
-      'Extra radiation protection for neck and eyes against scatter radiation, adding +$1 safety per patient.',
-    benefit: '+$1 radiation safety bonus',
+      'Extra radiation protection for neck and eyes against scatter radiation, adding +$1 safety per exam plus $130 install reward.',
+    benefit: '+$1 safety/exam · +$130 grant',
   },
   lead_glass_barrier: {
     title: 'Heavy Lead-Glass Control Shield',
     description:
-      'Reinforced high-density leaded glass window shields the booth completely from scatter, adding +$1 safety per patient.',
-    benefit: '+$1 booth shielding safety',
+      'Reinforced high-density leaded glass window shields the booth from scatter, adding +$2 safety per exam plus $160 reward.',
+    benefit: '+$2 booth safety/exam · +$160 grant',
   },
   auto_processor: {
     title: 'Automatic Film Processor',
     description:
-      'Faster film processing inside the CR reader with sharper diagnostic contrast and +$1 accuracy bonus per patient.',
-    benefit: 'Faster CR readout + $1 bonus',
+      'Faster film processing inside the CR reader with sharper diagnostic contrast, +$1 accuracy bonus per exam, and $180 grant.',
+    benefit: 'Faster CR + $1/exam · +$180 grant',
   },
   immobilization_kit: {
     title: 'Immobilization Wedges & Pads',
     description:
-      'Reduces patient motion and widens kVp/mAs tolerance margins to prevent retakes, adding +$1 quality per patient.',
-    benefit: 'Wider dose tolerance + $1 quality',
+      'Reduces patient motion and widens kVp/mAs tolerance margins, adding +$1 quality per exam plus $210 install grant.',
+    benefit: 'Wider tolerance + $1/exam · +$210 grant',
   },
   bucky_grid: {
     title: 'Anti-Scatter Carbon Bucky Grid',
     description:
-      'Absorbs secondary scatter radiation for crisp bone contrast, slightly widens exposure margins, and adds +$1 quality.',
-    benefit: 'Anti-scatter contrast + $1 quality',
+      'Absorbs secondary scatter radiation for crisp bone contrast, widens exposure margins, and adds +$1 quality per exam plus $230 grant.',
+    benefit: 'Anti-scatter + $1/exam · +$230 grant',
   },
   collimator_laser: {
     title: 'Precision Laser Collimator',
     description:
-      'Crisp laser crosshair field alignment lowers scatter and boosts diagnostic score by +$1 per patient.',
-    benefit: 'Laser alignment + $1 quality',
+      'Crisp laser crosshair field alignment lowers scatter and boosts diagnostic score by +$1 per exam plus $260 install reward.',
+    benefit: 'Laser alignment + $1/exam · +$260 grant',
   },
   protocol_assist: {
     title: 'Smart Protocol Auto-Calibrator',
     description:
-      'Adds a one-tap Auto-Calibrate button on the console to set kVp, mAs, and posture accurately.',
-    benefit: 'One-tap console auto-calibration',
+      'Adds one-tap Auto-Calibrate for both X-Ray & Ultrasound, plus +$1 accuracy bonus per exam and $300 install reward.',
+    benefit: 'Auto-Tune + $1/exam · +$300 grant',
   },
   aec_sensor: {
     title: 'Automatic Exposure Control (AEC)',
     description:
-      'Three-field ionization sensor automatically compensates exposure levels, preventing under/overexposed films and adding +$1.5 quality.',
-    benefit: 'Smart AEC margin + $1.5 quality',
+      'Three-field ionization sensor prevents under/overexposed films and adds +$2 quality per exam plus $350 install grant.',
+    benefit: 'Smart AEC + $2/exam · +$350 grant',
   },
   waiting_room: {
     title: 'Waiting Room Expansion',
     description:
-      'Increases clinic waiting room capacity from 3 to 6 seats and boosts daily clinic visitors from 10–15 to 20–25 patients per day.',
-    benefit: '20–25 patients/day · 6 seats',
+      'Increases clinic waiting room capacity to 6 seats and boosts daily visitors to 20–25 patients plus $400 expansion bonus.',
+    benefit: '20–25 pts/day · +$400 grant',
   },
   ergonomic_table_pad: {
     title: 'Radiolucent Memory-Foam Table Pad',
     description:
-      'Ergonomic X-ray table mattress stabilizes spine/pelvis positioning cleanly and adds +$1.5 comfort & quality bonus.',
-    benefit: 'Patient comfort + $1.5 quality',
+      'Ergonomic X-ray table mattress stabilizes positioning cleanly and adds +$2 comfort & quality bonus per exam plus $420 reward.',
+    benefit: 'Comfort + $2/exam · +$420 grant',
   },
   tube_cooler: {
     title: 'High-Capacity Tube Cooling',
     description:
-      'Cuts X-ray tube heat load and speeds up exposure & CR processing time by 40% (+$1.5 efficiency per patient).',
-    benefit: 'Faster exposure & CR speed + $1.5',
+      'Cuts X-ray tube heat load and speeds up exposure & CR processing by 40% (+$2 efficiency per exam + $460 install reward).',
+    benefit: 'Faster cycle + $2/exam · +$460 grant',
   },
   hepa_sterilizer: {
     title: 'Medical HEPA & UV-C Air Sterilizer',
     description:
-      'Hospital-grade air purification keeps the imaging suite sterile and boosts clinic care rating by +$1.5 per patient.',
-    benefit: '+$1.5 clinical hygiene & rating',
+      'Hospital-grade air purification keeps X-Ray & Ultrasound suites sterile and boosts care rating by +$2/exam + $520 grant.',
+    benefit: '+$2 hygiene/exam · +$520 grant',
   },
   dry_laser_printer: {
     title: 'Dry Laser Medical Imager',
     description:
-      'High-contrast medical dry film printing for patients, increasing each exam fee by +$1.5 per patient.',
-    benefit: '+$1.5 print fee per patient',
+      'High-contrast medical dry film printing for patients, increasing every X-Ray & Ultrasound fee by +$2/exam + $600 grant.',
+    benefit: '+$2 print fee/exam · +$600 grant',
   },
   ai_pacs: {
     title: 'Dual-Monitor AI PACS Suite',
     description:
-      'Advanced diagnostic workstation boosts image review precision and adds +$2 per completed patient scan.',
-    benefit: '+$2 diagnostic precision bonus',
+      'Advanced diagnostic workstation boosts image review precision and adds +$2 per completed exam plus $780 install bonus.',
+    benefit: '+$2 diagnostic/exam · +$780 grant',
   },
   teleradiology_link: {
     title: 'Encrypted Teleradiology Hub',
     description:
-      'Real-time remote consultant radiologist reporting link adds +$2 specialist consultation bonus per patient.',
-    benefit: '+$2 remote specialist bonus',
+      'Real-time consultant radiologist reporting link adds +$2 specialist consultation bonus per exam plus $920 install reward.',
+    benefit: '+$2 specialist/exam · +$920 grant',
   },
   digital_dr: {
     title: 'Digital Radiography Flat-Panel (DR)',
     description:
-      'Upgrade from CR to full Digital DR! Zero film consumption, no CR Reader step required — scans transfer straight to PC, raising X-Ray fee to $25.',
-    benefit: 'Skip CR Reader + Instant PC transfer + $25 fee',
+      'Upgrade from CR to full Digital DR! Zero film consumption, instant PC transfer, +$2 per X-Ray exam + $1,050 install reward!',
+    benefit: 'Instant DR · +$2/exam · +$1,050 grant',
   },
   vip_lounge: {
     title: 'VIP Patient Comfort Lounge',
     description:
-      'Luxury patient waiting suite with calm ambiance and hospitality, adding +$2 revenue per patient.',
-    benefit: '+$2 VIP hospitality bonus',
+      'Luxury patient waiting suite with calm ambiance and hospitality, adding +$2 revenue per exam plus $1,250 grand-opening bonus!',
+    benefit: '+$2 VIP/exam · +$1,250 grant',
   },
   ct_scanner: {
     title: '64-Slice CT Scanner Suite',

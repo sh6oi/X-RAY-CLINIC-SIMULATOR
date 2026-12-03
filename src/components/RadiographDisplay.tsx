@@ -47,6 +47,8 @@ interface RadiographDisplayProps {
   actualSide?: BodySide;
   kvp: number;
   mas: number;
+  usFrequencyMhz?: number;
+  usDepthCm?: number;
   filmsRemaining: number;
   hasDR: boolean;
   onApproveAndCollect: () => void;
@@ -96,10 +98,55 @@ const VIEW_PRESETS: {
 function getEvaluationText(
   evaluation: ScanEvaluation,
   lang: 'ar' | 'en',
-  regionLabel: string
+  regionLabel: string,
+  isUltrasound: boolean
 ): {title: string; feedback: string} {
   if (lang === 'ar') {
     return {title: evaluation.titleAr, feedback: evaluation.feedbackAr};
+  }
+  if (isUltrasound) {
+    switch (evaluation.reasonCode) {
+      case 'OPTIMAL':
+        return {
+          title: 'Diagnostic B-Mode Sonogram',
+          feedback: `Clear acoustic window, accurate probe placement, and sharp sonographic detail for ${regionLabel}.`,
+        };
+      case 'WRONG_REGION':
+        return {
+          title: 'Wrong Ultrasound Exam Mode',
+          feedback: `You scanned ${regionLabel}, which does not match the requested ultrasound exam.`,
+        };
+      case 'WRONG_POSTURE':
+        return {
+          title: 'Gel or Probe Placement Incomplete',
+          feedback:
+            'Apply acoustic gel on the highlighted exam area first, then place and move the probe onto the glowing target spot.',
+        };
+      case 'WRONG_PROJECTION':
+        return {
+          title: 'Wrong Transducer Probe Selected',
+          feedback:
+            'Choose the matching transducer probe (Convex, Linear, or Phased Array) for this exam.',
+        };
+      case 'UNDEREXPOSED':
+        return {
+          title: 'Frequency or Depth Out of Range',
+          feedback:
+            'Adjust Frequency (MHz) and Depth (cm) to match the exam organ depth and patient age.',
+        };
+      case 'OVEREXPOSED':
+        return {
+          title: 'Depth or Frequency Out of Range',
+          feedback:
+            'Fine-tune Frequency (MHz) and Depth (cm) for crisp diagnostic tissue contrast.',
+        };
+      default:
+        return {
+          title: 'Ultrasound Setup Needed',
+          feedback:
+            'Check gel application, probe placement on the target area, probe type, frequency, and depth, then repeat.',
+        };
+    }
   }
   switch (evaluation.reasonCode) {
     case 'OPTIMAL':
@@ -230,6 +277,8 @@ export const RadiographDisplay: React.FC<RadiographDisplayProps> = ({
   actualSide,
   kvp,
   mas,
+  usFrequencyMhz = 4.0,
+  usDepthCm = 15,
   filmsRemaining,
   hasDR,
   onApproveAndCollect,
@@ -310,7 +359,12 @@ export const RadiographDisplay: React.FC<RadiographDisplayProps> = ({
   const modalityLabel = MODALITY_LABELS_I18N[lang][requestedExam.modality];
   const postureLabel = POSTURE_SHORT_I18N[lang][effectivePosture];
   const projectionLabel = PROJECTION_LABELS_I18N[lang][effectiveProjection];
-  const evalText = getEvaluationText(evaluation, lang, regionBaseLabel);
+  const evalText = getEvaluationText(
+    evaluation,
+    lang,
+    regionBaseLabel,
+    requestedExam.modality === 'ULTRASOUND'
+  );
   const sideMarker =
     isBilateralRegion(evaluation.targetRegionScanned) &&
     effectiveSide !== 'NONE'
@@ -385,7 +439,9 @@ export const RadiographDisplay: React.FC<RadiographDisplayProps> = ({
               <span className="text-cyan-300 font-semibold">{postureLabel}</span> ·{' '}
               {requestedExam.modality === 'MRI'
                 ? '1.5T · 63.9 MHz RF'
-                : `${kvp} kVp · ${mas} mAs`}
+                : requestedExam.modality === 'ULTRASOUND'
+                  ? `${usFrequencyMhz.toFixed(1)} MHz · ${usDepthCm} cm · B-Mode`
+                  : `${kvp} kVp · ${mas} mAs`}
             </div>
           </div>
         </div>
@@ -508,7 +564,9 @@ export const RadiographDisplay: React.FC<RadiographDisplayProps> = ({
                   <div className="truncate">
                     {requestedExam.modality === 'MRI'
                       ? '1.5T · 63.9 MHz RF'
-                      : `${kvp} kVp · ${mas} mAs`}
+                      : requestedExam.modality === 'ULTRASOUND'
+                        ? `${usFrequencyMhz.toFixed(1)} MHz · ${usDepthCm} cm`
+                        : `${kvp} kVp · ${mas} mAs`}
                   </div>
                   <div className="text-[9px] sm:text-[10px] text-cyan-300 truncate">{projectionLabel}</div>
                 </div>

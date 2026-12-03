@@ -9,6 +9,7 @@ import {
   Crosshair,
   DoorClosed,
   DoorOpen,
+  Droplets,
   Film,
   Gamepad2,
   Hand,
@@ -28,15 +29,18 @@ import {
   UserCheck,
   Volume2,
   VolumeX,
+  Waves,
   X,
 } from 'lucide-react';
 import type {
   BodyRegion,
   BodySide,
   CassetteState,
+  Challenge100State,
   ClinicSaveState,
   CompletedCase,
   DaySummaryRecord,
+  GraphicsQuality,
   JoystickConfig,
   Modality,
   PatientCase,
@@ -46,6 +50,10 @@ import type {
   ScreenMode,
   TechLocation,
   TechProfile,
+  UltrasoundBodyPos,
+  UltrasoundHandTool,
+  UltrasoundProbeType,
+  UltrasoundTargetRegion,
   UpgradeId,
   WorkspaceTab,
 } from './types/radiology';
@@ -55,17 +63,24 @@ import {
   EMERGENCY_LOAN_DEBT,
   FILM_CARTON_COST,
   FILM_CARTON_SIZE,
+  GEL_BOTTLE_COST,
+  GEL_BOTTLE_USES,
   MEGA_CRATE_COST,
   MEGA_CRATE_SIZE,
   MINI_PACK_COST,
   MINI_PACK_SIZE,
+  ULTRASOUND_TARGET_SPOTS,
   UPGRADES,
   evaluateExposure,
+  evaluateUltrasoundScan,
   generatePatient,
   getClinicRank,
   getEffectiveExamRanges,
+  getEffectiveUltrasoundProtocol,
   getExamById,
+  getRadiographImage,
   isPediatricPatientAge,
+  isUltrasoundProbeAligned,
 } from './data/radiologyData';
 import {
   POSTURE_SHORT_I18N,
@@ -82,6 +97,7 @@ import {
   isAuthFlowBusy,
   loadClinicProgressFromCloud,
   logoutTechAccount,
+  mergeChallenge100,
   saveClinicProgressLocal,
   saveClinicProgressToCloud,
   subscribeToClinicProgress,
@@ -94,8 +110,17 @@ import {
 } from './components/RadiologyRoom3D';
 import {ClinicPCModal} from './components/ClinicPCModal';
 import {ControlSettingsModal} from './components/ControlSettingsModal';
+import {
+  CHALLENGE_100_DURATION_MS,
+  CHALLENGE_100_REWARD,
+  CHALLENGE_100_TARGET,
+  ChallengeCenterAnnouncement,
+  ChallengeHudWidget,
+  ChallengesModal,
+} from './components/ChallengesModal';
 import {DaySummaryModal} from './components/DaySummaryModal';
 import {ExposureConsolePanel} from './components/ExposureConsolePanel';
+import {UltrasoundConsolePanel} from './components/UltrasoundConsolePanel';
 import {UpdateNotificationBanner} from './components/UpdateNotificationBanner';
 import {PWAInstallButton} from './components/PWAInstallButton';
 import {PatientPostureMenu} from './components/PatientPostureMenu';
@@ -118,10 +143,63 @@ function rollDailyTargetPatients(ownedUpgrades: UpgradeId[]): number {
     : 10 + Math.floor(Math.random() * 6); // 10..15
 }
 
+const DEFAULT_CHALLENGE_100: Challenge100State = {
+  status: 'AVAILABLE',
+  patientsCompleted: 0,
+};
+
+function sanitizeChallenge100(
+  raw?: Partial<Challenge100State> | null
+): Challenge100State {
+  if (!raw || !raw.status) return {...DEFAULT_CHALLENGE_100};
+  const validStatus =
+    raw.status === 'AVAILABLE' ||
+    raw.status === 'ACTIVE' ||
+    raw.status === 'COMPLETED' ||
+    raw.status === 'EXPIRED'
+      ? raw.status
+      : 'AVAILABLE';
+  const patientsCompleted =
+    typeof raw.patientsCompleted === 'number' && raw.patientsCompleted >= 0
+      ? Math.min(CHALLENGE_100_TARGET, Math.floor(raw.patientsCompleted))
+      : 0;
+  if (validStatus === 'ACTIVE') {
+    const expiresAt =
+      typeof raw.expiresAt === 'number' && raw.expiresAt > 0
+        ? raw.expiresAt
+        : 0;
+    if (!expiresAt || Date.now() >= expiresAt) {
+      return {
+        status: 'EXPIRED',
+        startedAt: raw.startedAt,
+        expiresAt,
+        patientsCompleted,
+        rewardClaimed: false,
+      };
+    }
+    return {
+      status: 'ACTIVE',
+      startedAt: raw.startedAt,
+      expiresAt,
+      patientsCompleted,
+      rewardClaimed: false,
+    };
+  }
+  return {
+    status: validStatus,
+    startedAt: raw.startedAt,
+    expiresAt: raw.expiresAt,
+    patientsCompleted,
+    rewardClaimed: Boolean(raw.rewardClaimed),
+    completedAt: raw.completedAt,
+  };
+}
+
 const INITIAL_SAVE: ClinicSaveState = {
   cash: 0,
   totalRevenue: 0,
   films: 20,
+  gelUses: GEL_BOTTLE_USES,
   cartonsBought: 0,
   patientsServed: 0,
   retakesCount: 0,
@@ -139,6 +217,7 @@ const INITIAL_SAVE: ClinicSaveState = {
   dailyFilmsUsed: 0,
   dayCompletedAwaitingNext: false,
   dayHistory: [],
+  challenge100: {...DEFAULT_CHALLENGE_100},
 };
 
 function sanitizeSaveState(
@@ -148,6 +227,7 @@ function sanitizeSaveState(
     return {
       ...INITIAL_SAVE,
       dailyTargetPatients: rollDailyTargetPatients([]),
+      challenge100: {...DEFAULT_CHALLENGE_100},
     };
   }
   const upgrades = Array.isArray(raw.ownedUpgrades) ? raw.ownedUpgrades : [];
@@ -164,6 +244,10 @@ function sanitizeSaveState(
   return {
     ...INITIAL_SAVE,
     ...raw,
+    gelUses:
+      typeof raw.gelUses === 'number' && raw.gelUses >= 0
+        ? raw.gelUses
+        : GEL_BOTTLE_USES,
     ownedUpgrades: upgrades,
     completedCases: Array.isArray(raw.completedCases)
       ? raw.completedCases
@@ -191,7 +275,35 @@ function sanitizeSaveState(
       typeof raw.dailyFilmsUsed === 'number' ? raw.dailyFilmsUsed : 0,
     dayCompletedAwaitingNext: Boolean(raw.dayCompletedAwaitingNext),
     dayHistory: Array.isArray(raw.dayHistory) ? raw.dayHistory : [],
+    challenge100: sanitizeChallenge100(raw.challenge100),
   };
+}
+
+const ULTRASOUND_EXAM_IDS = [
+  'us_renal',
+  'us_ob_abdomen',
+  'us_liver_gb',
+  'us_thyroid',
+  'us_cardiac_echo',
+  'us_pelvis_bladder',
+] as const;
+
+function generateAlternatingPatient(
+  upgrades: UpgradeId[],
+  slotIndex: number
+): PatientCase {
+  const isUltrasoundSlot = slotIndex % 2 === 1;
+  if (isUltrasoundSlot) {
+    const usExamId =
+      ULTRASOUND_EXAM_IDS[
+        Math.floor(slotIndex / 2) % ULTRASOUND_EXAM_IDS.length
+      ];
+    return generatePatient(upgrades, {forcedExamId: usExamId});
+  }
+  if (slotIndex === 0) {
+    return generatePatient(upgrades, {forcedExamId: 'chest_pa'});
+  }
+  return generatePatient(upgrades, {modalityGroup: 'RADIOLOGY'});
 }
 
 function buildDayInitialQueue(
@@ -204,16 +316,9 @@ function buildDayInitialQueue(
   const count = Math.min(maxQueueSize, remaining);
   if (count <= 0) return [];
 
-  if (handledToday === 0) {
-    const starterPool = ['chest_pa', 'knee_ap', 'cervical_lat'];
-    return Array.from({length: count}, (_, i) =>
-      generatePatient(upgrades, {
-        forcedExamId: i < starterPool.length ? starterPool[i] : undefined,
-        forcePediatric: i === 1 ? true : undefined,
-      })
-    );
-  }
-  return Array.from({length: count}, () => generatePatient(upgrades));
+  return Array.from({length: count}, (_, i) =>
+    generateAlternatingPatient(upgrades, handledToday + i)
+  );
 }
 
 export default function App() {
@@ -239,8 +344,25 @@ export default function App() {
   const [doorClosed, setDoorClosed] = useState<boolean>(false);
   const [ctDoorOpen, setCtDoorOpen] = useState<boolean>(false);
   const [mriDoorOpen, setMriDoorOpen] = useState<boolean>(false);
+  const [usDoorOpen, setUsDoorOpen] = useState<boolean>(false);
   const [cassetteState, setCassetteState] = useState<CassetteState>('RACK');
   const [crExposedPending, setCrExposedPending] = useState<boolean>(false);
+
+  // Separate Ultrasound Suite Console State (3-Step Hands-On Workflow)
+  const [usConsoleOpen, setUsConsoleOpen] = useState<boolean>(false);
+  const [usTargetRegion, setUsTargetRegion] =
+    useState<UltrasoundTargetRegion>('kidney');
+  const [usProbeType, setUsProbeType] =
+    useState<UltrasoundProbeType>('LINEAR');
+  const [usHandTool, setUsHandTool] = useState<UltrasoundHandTool>('NONE');
+  const [usGelApplied, setUsGelApplied] = useState<boolean>(false);
+  const [usProbePlaced, setUsProbePlaced] = useState<boolean>(false);
+  const [usProbePos, setUsProbePos] = useState<UltrasoundBodyPos>({
+    x: 0.0,
+    y: -0.15,
+  });
+  const [usFrequencyMhz, setUsFrequencyMhz] = useState<number>(5.5);
+  const [usDepthCm, setUsDepthCm] = useState<number>(10);
 
   // Patient Positioning & Generator Console State
   const [selectedRegion, setSelectedRegion] = useState<BodyRegion>('chest');
@@ -267,11 +389,17 @@ export default function App() {
   const [caseApproved, setCaseApproved] = useState<boolean>(false);
   const [patientSpeech, setPatientSpeech] = useState<string | null>(null);
 
-  // Control Booth Console Drawer, Clinic PC Modal, Control Settings, End-of-Day Summary & 10-Patient Designer Milestone
+  // Control Booth Console Drawer, Clinic PC Modal, Settings, Challenges, End-of-Day Summary
   const [consoleOpen, setConsoleOpen] = useState<boolean>(true);
   const [pcOpen, setPcOpen] = useState<boolean>(false);
   const [pcTab, setPcTab] = useState<WorkspaceTab>('IMAGE');
   const [controlsModalOpen, setControlsModalOpen] = useState<boolean>(false);
+  const [challengesModalOpen, setChallengesModalOpen] =
+    useState<boolean>(false);
+  const [challengePromoOpen, setChallengePromoOpen] = useState<boolean>(false);
+  const [challengeNowMs, setChallengeNowMs] = useState<number>(() =>
+    Date.now()
+  );
   const [daySummaryOpen, setDaySummaryOpen] = useState<boolean>(false);
   const [activeDaySummary, setActiveDaySummary] =
     useState<DaySummaryRecord | null>(null);
@@ -351,6 +479,25 @@ export default function App() {
     }
     return DEFAULT_BRIGHTNESS;
   });
+
+  const [graphicsQuality, setGraphicsQuality] = useState<GraphicsQuality>(
+    () => {
+      try {
+        const raw = localStorage.getItem('clinic_graphics_quality_v1');
+        if (
+          raw === 'low' ||
+          raw === 'medium' ||
+          raw === 'high' ||
+          raw === 'ultra'
+        ) {
+          return raw;
+        }
+      } catch {
+        // Ignore storage errors
+      }
+      return 'high';
+    }
+  );
 
   const joystickRef = useRef<{x: number; y: number}>({x: 0, y: 0});
   const exposeTimerRef = useRef<number | null>(null);
@@ -449,6 +596,29 @@ export default function App() {
     }
   }, []);
 
+  const updateGraphicsQuality = useCallback(
+    (next: GraphicsQuality) => {
+      setGraphicsQuality(next);
+      try {
+        localStorage.setItem('clinic_graphics_quality_v1', next);
+      } catch {
+        // Ignore storage errors
+      }
+      const labelMap: Record<GraphicsQuality, {ar: string; en: string}> = {
+        ultra: {ar: 'فائقة جداً', en: 'Ultra'},
+        high: {ar: 'عالية', en: 'High'},
+        medium: {ar: 'متوسطة', en: 'Medium'},
+        low: {ar: 'خفيفة', en: 'Low'},
+      };
+      showToast(
+        isAr
+          ? `تم ضبط دقة اللعبة على: ${labelMap[next].ar}`
+          : `Graphics quality set to: ${labelMap[next].en}`
+      );
+    },
+    [isAr, showToast]
+  );
+
   const triggerPatientSpeech = useCallback(
     (msgAr: string, msgEn: string, durationMs = 6500) => {
       setPatientSpeech(isAr ? msgAr : msgEn);
@@ -515,6 +685,7 @@ export default function App() {
           ...updater(prev),
           updatedAt: Date.now(),
         };
+        latestSaveRef.current = next;
         if (latestUidRef.current) {
           saveClinicProgressLocal(latestUidRef.current, next);
         }
@@ -659,17 +830,47 @@ export default function App() {
     const applyRemoteIfAhead = (rawCloud: ClinicSaveState | null | undefined) => {
       if (!rawCloud) return;
       const cur = latestSaveRef.current;
+      const mergedChallenge = mergeChallenge100(
+        rawCloud.challenge100,
+        cur.challenge100
+      );
       const cloudScore = getProgressScore(rawCloud);
       const localScore = getProgressScore(cur);
       const cloudTime = rawCloud.updatedAt || 0;
       const localTime = cur.updatedAt || 0;
 
+      const curCh = cur.challenge100 ?? DEFAULT_CHALLENGE_100;
+      const challengeChanged =
+        Boolean(mergedChallenge) &&
+        (mergedChallenge!.status !== curCh.status ||
+          mergedChallenge!.patientsCompleted !== curCh.patientsCompleted ||
+          mergedChallenge!.startedAt !== curCh.startedAt ||
+          mergedChallenge!.expiresAt !== curCh.expiresAt);
+
       const shouldApply =
         cloudScore > localScore ||
         (cloudScore === localScore && cloudTime > localTime + 500);
-      if (!shouldApply) return;
 
-      const restored = sanitizeSaveState(rawCloud);
+      if (!shouldApply) {
+        if (challengeChanged && mergedChallenge) {
+          const nextWithCh: ClinicSaveState = {
+            ...cur,
+            challenge100: mergedChallenge,
+            updatedAt: Math.max(cur.updatedAt || 0, cloudTime),
+          };
+          latestSaveRef.current = nextWithCh;
+          suppressNextCloudWriteRef.current = true;
+          saveClinicProgressLocal(uid, nextWithCh);
+          setSave(nextWithCh);
+        }
+        return;
+      }
+
+      const restored = sanitizeSaveState({
+        ...rawCloud,
+        ...(mergedChallenge ? {challenge100: mergedChallenge} : {}),
+      });
+      latestSaveRef.current = restored;
       suppressNextCloudWriteRef.current = true;
       dirtyCloudSyncRef.current = false;
       saveClinicProgressLocal(uid, restored);
@@ -774,7 +975,7 @@ export default function App() {
     const interval = window.setInterval(() => {
       commitSaveUpdate((prev) => {
         if (prev.dayCompletedAwaitingNext) return prev;
-        const fee = prev.ownedUpgrades.includes('digital_dr') ? 25 : 15;
+        const fee = prev.ownedUpgrades.includes('digital_dr') ? 17 : 15;
         return {
           ...prev,
           cash: prev.cash + fee,
@@ -793,7 +994,134 @@ export default function App() {
     commitSaveUpdate,
   ]);
 
+  const challenge100: Challenge100State =
+    save.challenge100 ?? DEFAULT_CHALLENGE_100;
+
+  // Live 1-second countdown & auto-expiration for the one-time 24h challenge
+  useEffect(() => {
+    if (challenge100.status !== 'ACTIVE' || !challenge100.expiresAt) return;
+    const expiresAt = challenge100.expiresAt;
+    const checkExpiry = () => {
+      const now = Date.now();
+      setChallengeNowMs(now);
+      if (now >= expiresAt) {
+        commitSaveUpdate((prev) => {
+          const cur = prev.challenge100 ?? DEFAULT_CHALLENGE_100;
+          if (cur.status !== 'ACTIVE') return prev;
+          return {
+            ...prev,
+            challenge100: {
+              ...cur,
+              status: 'EXPIRED',
+              rewardClaimed: false,
+            },
+          };
+        });
+        soundFx.playError();
+        showToast(
+          isAr
+            ? 'انتهى وقت تحدي الـ 24 ساعة واختفى التحدي نهائياً.'
+            : 'The 24-hour challenge timer ended and the challenge has expired.'
+        );
+      }
+    };
+    checkExpiry();
+    const timer = window.setInterval(checkExpiry, 1000);
+    return () => window.clearInterval(timer);
+  }, [
+    challenge100.status,
+    challenge100.expiresAt,
+    commitSaveUpdate,
+    isAr,
+    showToast,
+  ]);
+
+  const handleStartChallenge100 = () => {
+    if (challenge100.status !== 'AVAILABLE') return;
+    const now = Date.now();
+    const expiresAt = now + CHALLENGE_100_DURATION_MS;
+    const nextChallenge: Challenge100State = {
+      status: 'ACTIVE',
+      startedAt: now,
+      expiresAt,
+      patientsCompleted: 0,
+      rewardClaimed: false,
+    };
+    const nextSave: ClinicSaveState = {
+      ...latestSaveRef.current,
+      challenge100: nextChallenge,
+      updatedAt: now,
+    };
+    setChallengeNowMs(now);
+    setChallengePromoOpen(false);
+    commitSaveUpdate((prev) => ({
+      ...prev,
+      challenge100: nextChallenge,
+    }));
+    // Flush immediately to Firebase RTDB so updates, reloads, logouts, or other devices never lose the started challenge
+    const uid = latestUidRef.current;
+    if (uid && hydratedUidRef.current === uid) {
+      if (cloudSyncTimerRef.current) {
+        window.clearTimeout(cloudSyncTimerRef.current);
+        cloudSyncTimerRef.current = null;
+      }
+      saveClinicProgressLocal(uid, nextSave);
+      void saveClinicProgressToCloud(uid, nextSave).then((res) => {
+        if (res.synced && (latestSaveRef.current.updatedAt ?? 0) === now) {
+          dirtyCloudSyncRef.current = false;
+        }
+      });
+    }
+    soundFx.playPurchase();
+    showToast(
+      isAr
+        ? 'بدأ التحدي وتم حفظه على حسابك! أكمل 100 مريض خلال 24 ساعة لتحصل على $1,000.'
+        : 'Challenge started & saved to your account! Complete 100 patients within 24h to earn $1,000.'
+    );
+  };
+
+  // Track whether another blocking overlay is currently active so the periodic
+  // center-screen challenge announcement never collides with active panels/modals
+  const challengePromoBlockedRef = useRef<boolean>(false);
+  challengePromoBlockedRef.current =
+    pcOpen ||
+    controlsModalOpen ||
+    challengesModalOpen ||
+    daySummaryOpen ||
+    designerPopupOpen ||
+    isRepositioningJoystick ||
+    appUpdate.updateAvailable ||
+    isExposing ||
+    isDeveloping ||
+    challengePromoOpen;
+
+  // Periodic center-screen challenge reminder while the one-time challenge is AVAILABLE
+  useEffect(() => {
+    if (screenMode !== 'PLAYING' || challenge100.status !== 'AVAILABLE') {
+      setChallengePromoOpen(false);
+      return;
+    }
+
+    let intervalId: number | null = null;
+    const tryShowPromo = () => {
+      if (!challengePromoBlockedRef.current) {
+        setChallengePromoOpen(true);
+      }
+    };
+
+    const firstTimeoutId = window.setTimeout(() => {
+      tryShowPromo();
+      intervalId = window.setInterval(tryShowPromo, 90000);
+    }, 25000);
+
+    return () => {
+      window.clearTimeout(firstTimeoutId);
+      if (intervalId !== null) window.clearInterval(intervalId);
+    };
+  }, [screenMode, challenge100.status]);
+
   const hasWaitingRoom = save.ownedUpgrades.includes('waiting_room');
+  const gelUsesRemaining = save.gelUses ?? GEL_BOTTLE_USES;
   const maxQueueSize = hasWaitingRoom ? 6 : 3;
   const currentDay = save.currentDay ?? 1;
   const dailyTargetPatients = save.dailyTargetPatients ?? (hasWaitingRoom ? 22 : 12);
@@ -833,7 +1161,7 @@ export default function App() {
   const hasCT = save.ownedUpgrades.includes('ct_scanner');
   const hasMRI = save.ownedUpgrades.includes('mri_suite');
 
-  // Keep queue topped up ONLY up to today's remaining daily quota
+  // Keep queue topped up ONLY up to today's remaining daily quota (strictly alternating X-Ray <-> Ultrasound)
   useEffect(() => {
     if (save.dayCompletedAwaitingNext) {
       if (queue.length > 0) setQueue([]);
@@ -842,15 +1170,56 @@ export default function App() {
     const desiredQueueSize = Math.min(maxQueueSize, remainingPatientsToday);
     if (queue.length < desiredQueueSize) {
       const needed = desiredQueueSize - queue.length;
-      const newcomers = Array.from({length: needed}, () =>
-        generatePatient(save.ownedUpgrades)
-      );
-      setQueue((prev) => [...prev, ...newcomers]);
+      setQueue((prev) => {
+        const nextList = [...prev];
+        for (let i = 0; i < needed; i++) {
+          const lastPatient = nextList[nextList.length - 1];
+          if (lastPatient) {
+            const lastWasUs =
+              getExamById(lastPatient.examId).modality === 'ULTRASOUND';
+            if (lastWasUs) {
+              nextList.push(
+                generatePatient(save.ownedUpgrades, {modalityGroup: 'RADIOLOGY'})
+              );
+            } else {
+              const lastUs = [...nextList]
+                .reverse()
+                .find((p) => getExamById(p.examId).modality === 'ULTRASOUND');
+              const lastIdx = lastUs
+                ? ULTRASOUND_EXAM_IDS.indexOf(
+                    lastUs.examId as (typeof ULTRASOUND_EXAM_IDS)[number]
+                  )
+                : -1;
+              const usExamId =
+                lastIdx >= 0
+                  ? ULTRASOUND_EXAM_IDS[
+                      (lastIdx + 1) % ULTRASOUND_EXAM_IDS.length
+                    ]
+                  : ULTRASOUND_EXAM_IDS[
+                      Math.floor(dailyPatientsHandled / 2) %
+                        ULTRASOUND_EXAM_IDS.length
+                    ];
+              nextList.push(
+                generatePatient(save.ownedUpgrades, {forcedExamId: usExamId})
+              );
+            }
+          } else {
+            nextList.push(
+              generateAlternatingPatient(
+                save.ownedUpgrades,
+                dailyPatientsHandled + nextList.length
+              )
+            );
+          }
+        }
+        return nextList;
+      });
     }
   }, [
     queue.length,
     maxQueueSize,
     remainingPatientsToday,
+    dailyPatientsHandled,
     save.ownedUpgrades,
     save.dayCompletedAwaitingNext,
   ]);
@@ -879,6 +1248,7 @@ export default function App() {
     RANK_TITLES_I18N[lang][currentRank.id] || currentRank.titleAr;
   const isChestExam = requestedExam.region === 'chest';
   const effectiveBreathHeld = isChestExam && breathHeld;
+  const isUltrasoundExam = requestedExam.modality === 'ULTRASOUND';
   const isBoreScan =
     requestedExam.modality === 'CT' || requestedExam.modality === 'MRI';
   const isErect = selectedPosture.startsWith('ERECT_');
@@ -886,13 +1256,14 @@ export default function App() {
     ? 'WALL_BUCKY'
     : 'TABLE_BUCKY';
   const cassetteReady =
-    hasDR || isBoreScan || cassetteState === requiredCassetteSlot;
+    hasDR || isBoreScan || isUltrasoundExam || cassetteState === requiredCassetteSlot;
 
   const deriveProjectionFromState = (
     posture: PatientPosture,
     region: BodyRegion,
     modality: Modality
   ): ProjectionType => {
+    if (modality === 'ULTRASOUND') return 'SONOGRAM';
     if (modality === 'CT') return 'AXIAL';
     if (modality === 'MRI') return 'SAGITTAL';
     if (posture === 'ERECT_PA' || posture === 'PRONE') return 'PA';
@@ -982,24 +1353,39 @@ export default function App() {
     setScreenMode('PLAYING');
   };
 
-  const handleLogout = async () => {
+  const flushProgressBeforeNavigation = useCallback(async () => {
     if (cloudSyncTimerRef.current) {
       window.clearTimeout(cloudSyncTimerRef.current);
       cloudSyncTimerRef.current = null;
     }
-    if (techProfile) {
-      const stamped: ClinicSaveState = {
-        ...save,
-        updatedAt: dirtyCloudSyncRef.current ? Date.now() : save.updatedAt || Date.now(),
-      };
-      saveClinicProgressLocal(techProfile.uid, stamped);
-      if (
-        dirtyCloudSyncRef.current &&
-        (!cloudWriteGuardRef.current || getProgressScore(stamped) > 0)
-      ) {
-        await saveClinicProgressToCloud(techProfile.uid, stamped);
-      }
+    const uid = latestUidRef.current;
+    if (!uid || hydratedUidRef.current !== uid) return;
+    const cur = latestSaveRef.current;
+    const stamped: ClinicSaveState = {
+      ...cur,
+      updatedAt: dirtyCloudSyncRef.current ? Date.now() : cur.updatedAt || Date.now(),
+    };
+    saveClinicProgressLocal(uid, stamped);
+    const shouldPush =
+      (dirtyCloudSyncRef.current ||
+        (stamped.challenge100 && stamped.challenge100.status !== 'AVAILABLE')) &&
+      (!cloudWriteGuardRef.current || getProgressScore(stamped) > 0);
+    if (shouldPush) {
+      await Promise.race([
+        saveClinicProgressToCloud(uid, stamped),
+        new Promise<void>((resolve) => window.setTimeout(resolve, 2500)),
+      ]);
+      dirtyCloudSyncRef.current = false;
     }
+  }, []);
+
+  const handleApplyAppUpdate = useCallback(async () => {
+    await flushProgressBeforeNavigation();
+    await appUpdate.applyUpdate();
+  }, [flushProgressBeforeNavigation, appUpdate]);
+
+  const handleLogout = async () => {
+    await flushProgressBeforeNavigation();
     dirtyCloudSyncRef.current = false;
     hydratedUidRef.current = null;
     cloudWriteGuardRef.current = false;
@@ -1007,6 +1393,7 @@ export default function App() {
     setTechProfile(null);
     setDesignerPopupOpen(false);
     setDaySummaryOpen(false);
+    setChallengesModalOpen(false);
     setScreenMode('AUTH');
   };
 
@@ -1141,17 +1528,329 @@ export default function App() {
     (loc: TechLocation) => {
       setTechLocation(loc);
       if (loc === 'BOOTH') {
+        setUsConsoleOpen(false);
         showToast(
           isAr
             ? 'دخلت غرفة التحكم — أغلق الباب الرصاصي قبل إطلاق الأشعة.'
             : 'Entered Control Booth — close the lead door before exposing.'
         );
+      } else if (loc === 'ULTRASOUND_ROOM') {
+        setUsConsoleOpen(true);
+        showToast(
+          isAr
+            ? 'دخلت غرفة السونار المنفصلة — استخدم جهاز السونار لفحص الكلى أو البطن للحوامل.'
+            : 'Entered the separate Ultrasound Suite — use the ultrasound console to scan.'
+        );
       } else {
-        showToast(isAr ? 'دخلت إلى غرفة الفحص.' : 'Entered the Exam Room.');
+        setUsConsoleOpen(false);
+        showToast(isAr ? 'دخلت إلى غرفة الأشعة.' : 'Entered the X-Ray Room.');
       }
     },
     [showToast, isAr]
   );
+
+  const handleToggleUltrasoundRoom = () => {
+    if (isExposing || isDeveloping) return;
+    if (techLocation === 'ULTRASOUND_ROOM') {
+      setTechLocation('ROOM');
+      setUsConsoleOpen(false);
+      soundFx.playPurchase();
+      showToast(
+        isAr
+          ? 'عدت من غرفة السونار إلى غرفة الأشعة.'
+          : 'Returned from Ultrasound Suite to X-Ray Room.'
+      );
+    } else {
+      setDoorClosed(false);
+      setUsDoorOpen(true);
+      setTechLocation('ULTRASOUND_ROOM');
+      setUsConsoleOpen(true);
+      soundFx.playPurchase();
+      showToast(
+        isAr
+          ? 'دخلت غرفة السونار — 1) أمسك علبة الجل وضعه على الدائرة المضيئة، 2) خذ البروب وحرّكه للمكان المناسب، 3) اضبط الإعدادات.'
+          : 'Entered Ultrasound Suite — 1) Hold & apply gel, 2) Place & slide probe to target, 3) Set probe/MHz/depth.'
+      );
+    }
+  };
+
+  const activeUsGuidedRegion: UltrasoundTargetRegion =
+    requestedExam.modality === 'ULTRASOUND'
+      ? (requestedExam.region as UltrasoundTargetRegion)
+      : usTargetRegion;
+
+  const handlePickUpUltrasoundGel = () => {
+    if (isExposing || isDeveloping || caseApproved) return;
+    if (usGelApplied) {
+      showToast(
+        isAr
+          ? 'تم وضع جل السونار بالفعل — خذ البروب الآن!'
+          : 'Ultrasound gel already applied — pick up the probe next!'
+      );
+      return;
+    }
+    if (gelUsesRemaining <= 0) {
+      soundFx.playError();
+      showToast(
+        isAr
+          ? `نفد جل السونار! اشترِ علبة جل من المتجر ($${GEL_BOTTLE_COST} تكفي ${GEL_BOTTLE_USES} مرضى).`
+          : `Out of ultrasound gel! Buy a bottle in the Shop ($${GEL_BOTTLE_COST} for ${GEL_BOTTLE_USES} patients).`
+      );
+      setPcTab('SHOP');
+      setPcOpen(true);
+      return;
+    }
+    setUsHandTool('GEL_BOTTLE');
+    soundFx.playPurchase();
+    const spot = ULTRASOUND_TARGET_SPOTS[activeUsGuidedRegion];
+    showToast(
+      isAr
+        ? `أمسكت علبة الجل بيدك — ضع الجل على «${spot.zoneAr}» (الدائرة الزرقاء).`
+        : `Holding gel bottle — apply gel on ${spot.zoneEn} (glowing blue circle).`
+    );
+  };
+
+  const handleApplyUltrasoundGel = () => {
+    if (isExposing || isDeveloping || caseApproved) return;
+    if (usGelApplied) {
+      showToast(
+        isAr
+          ? 'تم وضع جل السونار لهذا المريض بالفعل ✓'
+          : 'Ultrasound gel is already applied for this patient ✓'
+      );
+      return;
+    }
+    if (gelUsesRemaining <= 0) {
+      soundFx.playError();
+      showToast(
+        isAr
+          ? `نفد جل السونار! اشترِ علبة جل من المتجر ($${GEL_BOTTLE_COST} تكفي ${GEL_BOTTLE_USES} مرضى).`
+          : `Out of ultrasound gel! Buy a bottle in the Shop ($${GEL_BOTTLE_COST} for ${GEL_BOTTLE_USES} patients).`
+      );
+      setPcTab('SHOP');
+      setPcOpen(true);
+      return;
+    }
+    const nextRemaining = Math.max(0, gelUsesRemaining - 1);
+    commitSaveUpdate((prev) => ({
+      ...prev,
+      gelUses: Math.max(0, (prev.gelUses ?? GEL_BOTTLE_USES) - 1),
+    }));
+    setUsGelApplied(true);
+    setUsHandTool('NONE');
+    soundFx.playPurchase();
+    const spot = ULTRASOUND_TARGET_SPOTS[activeUsGuidedRegion];
+    if (activePatient && isUltrasoundExam) {
+      triggerPatientSpeech(
+        'الجل بارد قليلاً لكنه مريح، تفضل ضع البروب الآن!',
+        'The ultrasound gel is a bit cool, ready for the probe!'
+      );
+    }
+    showToast(
+      isAr
+        ? `تم وضع الجل على ${spot.zoneAr} (المتبقي: ${nextRemaining}) — الآن خذ البروب بيدك.`
+        : `Gel applied on ${spot.zoneEn} (${nextRemaining} left) — now pick up the probe.`
+    );
+  };
+
+  const handlePickUpUltrasoundProbe = () => {
+    if (isExposing || isDeveloping || caseApproved) return;
+    if (!usGelApplied) {
+      soundFx.playError();
+      showToast(
+        isAr
+          ? 'أمسك علبة الجل وضع الجل على جسم المريض أولاً قبل أخذ البروب!'
+          : 'Hold the gel bottle and apply gel on the patient first!'
+      );
+      return;
+    }
+    setUsHandTool('PROBE');
+    soundFx.playPurchase();
+    const spot = ULTRASOUND_TARGET_SPOTS[activeUsGuidedRegion];
+    showToast(
+      isAr
+        ? `أخذت البروب بيدك — ضعه على جسم المريض وحرّكه نحو «${spot.zoneAr}».`
+        : `Holding probe — place it on the patient and move to ${spot.zoneEn}.`
+    );
+  };
+
+  const handlePlaceUltrasoundProbe = (initialPos?: UltrasoundBodyPos) => {
+    if (isExposing || isDeveloping || caseApproved) return;
+    if (!usGelApplied) {
+      soundFx.playError();
+      showToast(
+        isAr
+          ? 'ضع جل السونار على جسم المريض أولاً!'
+          : 'Apply ultrasound gel on the patient first!'
+      );
+      return;
+    }
+    const spot = ULTRASOUND_TARGET_SPOTS[activeUsGuidedRegion];
+    // Start slightly offset when placed via button so the player slides it onto the glowing target circle
+    const startPos: UltrasoundBodyPos = initialPos ?? {
+      x: spot.x >= 0 ? Math.max(-0.55, spot.x - 0.48) : Math.min(0.55, spot.x + 0.48),
+      y: spot.y >= 0 ? Math.max(-0.65, spot.y - 0.42) : Math.min(0.45, spot.y + 0.42),
+    };
+    setUsHandTool('PROBE');
+    setUsProbePlaced(true);
+    setUsProbePos(startPos);
+    soundFx.playPurchase();
+    const alignedNow = isUltrasoundProbeAligned(startPos, activeUsGuidedRegion);
+    showToast(
+      alignedNow
+        ? isAr
+          ? `تم وضع البروب في المكان المناسب (${spot.zoneAr}) ✓ — اختر الإعدادات المتبقية وابدأ الفحص.`
+          : `Probe placed on target (${spot.zoneEn}) ✓ — adjust settings and scan.`
+        : isAr
+          ? `تم وضع البروب على جسم المريض — اسحبه على اللوحة نحو الدائرة المضيئة (${spot.zoneAr}).`
+          : `Probe placed on patient — drag it onto the glowing target circle (${spot.zoneEn}).`
+    );
+  };
+
+  const handleMoveUltrasoundProbe = (pos: UltrasoundBodyPos) => {
+    setUsProbePos(pos);
+  };
+
+  const handleAutoCalibrateUltrasound = () => {
+    if (!hasProtocolAssist || !activePatient || !isUltrasoundExam) return;
+    const validTargets: UltrasoundTargetRegion[] = [
+      'kidney',
+      'pregnancy_abdomen',
+      'liver_gallbladder',
+      'thyroid',
+      'cardiac_echo',
+      'pelvis_bladder',
+    ];
+    const target: UltrasoundTargetRegion = validTargets.includes(
+      requestedExam.region as UltrasoundTargetRegion
+    )
+      ? (requestedExam.region as UltrasoundTargetRegion)
+      : 'kidney';
+    const proto = getEffectiveUltrasoundProtocol(
+      requestedExam,
+      activePatient.age
+    );
+    const [minF, maxF] = proto.frequencyRangeMhz;
+    const [minD, maxD] = proto.depthRangeCm;
+    const spot = ULTRASOUND_TARGET_SPOTS[target];
+    setUsTargetRegion(target);
+    setUsProbeType(proto.requiredProbe);
+    setUsFrequencyMhz(Math.round(((minF + maxF) / 2) * 2) / 2);
+    setUsDepthCm(Math.round((minD + maxD) / 2));
+    if (!usGelApplied) {
+      if (gelUsesRemaining > 0) {
+        commitSaveUpdate((prev) => ({
+          ...prev,
+          gelUses: Math.max(0, (prev.gelUses ?? GEL_BOTTLE_USES) - 1),
+        }));
+        setUsGelApplied(true);
+      } else {
+        soundFx.playError();
+        showToast(
+          isAr
+            ? `تم ضبط إعدادات السونار، لكن نفد الجل! اشترِ علبة من المتجر ($${GEL_BOTTLE_COST}).`
+            : `Tuned Ultrasound settings, but out of gel! Buy a bottle from the Shop ($${GEL_BOTTLE_COST}).`
+        );
+        return;
+      }
+    }
+    setUsHandTool('PROBE');
+    setUsProbePlaced(true);
+    setUsProbePos({x: spot.x, y: spot.y});
+    soundFx.playPurchase();
+    showToast(
+      isAr
+        ? `تم وضع الجل والبروب وضبط إعدادات السونار (${requestedExam.titleAr}) تلقائياً.`
+        : `Auto-applied gel, aligned probe & tuned (${requestedExam.titleEn}).`
+    );
+  };
+
+  const handlePerformUltrasoundScan = () => {
+    if (!activePatient || isDeveloping || isExposing || caseApproved) return;
+
+    if (!isUltrasoundExam) {
+      soundFx.playError();
+      showToast(
+        isAr
+          ? 'هذا المريض يطلب فحص أشعة سينية وليس سونار! عد إلى غرفة الأشعة.'
+          : 'This patient needs an X-Ray exam, not Ultrasound! Return to the X-Ray Room.'
+      );
+      return;
+    }
+
+    if (techLocation !== 'ULTRASOUND_ROOM') {
+      soundFx.playError();
+      showToast(
+        isAr
+          ? 'ادخل إلى غرفة السونار المنفصلة أولاً لتشغيل جهاز السونار.'
+          : 'Enter the separate Ultrasound Suite first.'
+      );
+      return;
+    }
+
+    const probeAligned =
+      usProbePlaced &&
+      isUltrasoundProbeAligned(usProbePos, activeUsGuidedRegion);
+
+    soundFx.playExpose();
+    setIsExposing(true);
+    setCapturedPosture('SUPINE');
+    setCapturedProjection('SONOGRAM');
+    setCapturedSide('NONE');
+
+    const evaluation = evaluateUltrasoundScan({
+      exam: requestedExam,
+      selectedTarget: usTargetRegion,
+      probeType: usProbeType,
+      frequencyMhz: usFrequencyMhz,
+      depthCm: usDepthCm,
+      gelApplied: usGelApplied,
+      probePlaced: usProbePlaced,
+      probeAligned,
+      patientAge: activePatient.age,
+      ownedUpgrades: save.ownedUpgrades,
+    });
+
+    if (!evaluation.success) {
+      commitSaveUpdate((prev) => ({
+        ...prev,
+        retakesCount: prev.retakesCount + 1,
+        dailyRetakes: (prev.dailyRetakes ?? 0) + 1,
+      }));
+    }
+
+    if (exposeTimerRef.current) window.clearTimeout(exposeTimerRef.current);
+    exposeTimerRef.current = window.setTimeout(() => {
+      setIsExposing(false);
+      setCurrentEvaluation(evaluation);
+      setPcTab('IMAGE');
+      setPcOpen(true);
+      if (evaluation.success) {
+        triggerPatientSpeech(
+          requestedExam.id === 'us_ob_abdomen'
+            ? 'يا للروعة! رؤية الجنين وسماع نبضه بالسونار مطمئن جداً، شكراً لك!'
+            : 'فحص سونار دقيق ومريح جداً وبدون ألم، شكراً لك!',
+          requestedExam.id === 'us_ob_abdomen'
+            ? 'Seeing the baby and heartbeat on the ultrasound is so reassuring, thank you!'
+            : 'That detailed ultrasound scan was so comfortable, thank you!'
+        );
+      } else {
+        soundFx.playError();
+        triggerPatientSpeech(
+          !usGelApplied
+            ? 'يبدو أنك نسيت وضع جل السونار على جسمي!'
+            : !usProbePlaced || !probeAligned
+              ? 'حرّك البروب قليلاً إلى مكان الفحص الصحيح!'
+              : 'الصورة غير واضحة على شاشة السونار، هل يمكنك مراجعة البروب والتردد والعمق؟',
+          !usGelApplied
+            ? 'Looks like you forgot to apply the ultrasound gel!'
+            : !usProbePlaced || !probeAligned
+              ? 'Move the probe slightly onto the right exam area!'
+              : 'The sonogram looks unclear, could you recheck the probe, frequency, and depth?'
+        );
+      }
+    }, 560);
+  };
 
   const handlePickUpCassette = () => {
     if (hasDR) {
@@ -1377,9 +2076,35 @@ export default function App() {
   const handleSceneInteract = (action: SceneTargetAction) => {
     switch (action.type) {
       case 'REGION':
+        if (isUltrasoundExam) {
+          if (techLocation === 'ULTRASOUND_ROOM') {
+            setUsConsoleOpen(true);
+            soundFx.playPurchase();
+          } else {
+            showToast(
+              isAr
+                ? 'المريض في غرفة السونار المنفصلة — ادخل غرفة السونار لبدء الفحص.'
+                : 'Patient is in the separate Ultrasound Suite — enter to scan.'
+            );
+          }
+          return;
+        }
         handleSelectRegion(action.region, action.side);
         break;
       case 'PATIENT_POSTURES':
+        if (isUltrasoundExam) {
+          if (techLocation === 'ULTRASOUND_ROOM') {
+            setUsConsoleOpen(true);
+            soundFx.playPurchase();
+          } else {
+            showToast(
+              isAr
+                ? 'ادخل غرفة السونار المنفصلة لفحص المريض بجهاز السونار.'
+                : 'Enter the separate Ultrasound Suite to scan this patient.'
+            );
+          }
+          return;
+        }
         if (techLocation !== 'ROOM') {
           showToast(
             isAr
@@ -1400,6 +2125,31 @@ export default function App() {
         }
         break;
       case 'PATIENT_BODY':
+        if (isUltrasoundExam) {
+          if (techLocation === 'ULTRASOUND_ROOM') {
+            if (usHandTool === 'GEL_BOTTLE' && !usGelApplied) {
+              handleApplyUltrasoundGel();
+            } else if (usHandTool === 'PROBE' && !usProbePlaced) {
+              handlePlaceUltrasoundProbe();
+              setUsConsoleOpen(true);
+            } else {
+              setUsConsoleOpen(true);
+              soundFx.playPurchase();
+              showToast(
+                isAr
+                  ? 'تم فتح لوحة السونار — ضع الجل ثم حرّك البروب للمكان المناسب.'
+                  : 'Ultrasound console opened — apply gel then move probe to target.'
+              );
+            }
+          } else {
+            showToast(
+              isAr
+                ? 'المريض مستلقٍ في غرفة السونار المنفصلة — ادخل عبر باب السونار.'
+                : 'Patient is on the bed in the separate Ultrasound Suite.'
+            );
+          }
+          return;
+        }
         if (techLocation !== 'ROOM') {
           showToast(
             isAr
@@ -1512,6 +2262,78 @@ export default function App() {
           return next;
         });
         break;
+      case 'ULTRASOUND_DOOR':
+        setUsDoorOpen((prev) => {
+          const next = !prev;
+          soundFx.playPurchase();
+          showToast(
+            next
+              ? isAr
+                ? 'تم فتح باب غرفة السونار المنفصلة — يمكنك الدخول الآن.'
+                : 'Ultrasound Suite door opened — you may enter.'
+              : isAr
+                ? 'تم إغلاق باب غرفة السونار.'
+                : 'Ultrasound Suite door closed.'
+          );
+          return next;
+        });
+        break;
+      case 'ULTRASOUND_MACHINE':
+        setUsDoorOpen(true);
+        if (techLocation !== 'ULTRASOUND_ROOM') {
+          setTechLocation('ULTRASOUND_ROOM');
+        }
+        setUsConsoleOpen(true);
+        soundFx.playPurchase();
+        showToast(
+          isAr
+            ? 'لوحة جهاز السونار جاهزة — 1) أمسك الجل، 2) ضع وحرّك البروب، 3) اضبط الإعدادات.'
+            : 'Ultrasound Console ready — 1) Hold gel, 2) Place & slide probe, 3) Tune settings.'
+        );
+        break;
+      case 'US_GEL_BOTTLE':
+        if (techLocation !== 'ULTRASOUND_ROOM') {
+          setUsDoorOpen(true);
+          setTechLocation('ULTRASOUND_ROOM');
+        }
+        handlePickUpUltrasoundGel();
+        break;
+      case 'US_PROBE_HOLSTER':
+        if (techLocation !== 'ULTRASOUND_ROOM') {
+          setUsDoorOpen(true);
+          setTechLocation('ULTRASOUND_ROOM');
+        }
+        handlePickUpUltrasoundProbe();
+        break;
+      case 'US_TARGET_SPOT': {
+        if (techLocation !== 'ULTRASOUND_ROOM') {
+          setUsDoorOpen(true);
+          setTechLocation('ULTRASOUND_ROOM');
+        }
+        if (usHandTool === 'GEL_BOTTLE' && !usGelApplied) {
+          handleApplyUltrasoundGel();
+        } else if (!usGelApplied) {
+          const spot = ULTRASOUND_TARGET_SPOTS[activeUsGuidedRegion];
+          showToast(
+            isAr
+              ? `منطقة الفحص: ${spot.zoneAr} — أمسك علبة الجل من جانب الجهاز أولاً!`
+              : `Exam spot: ${spot.zoneEn} — Pick up the gel bottle first!`
+          );
+          setUsConsoleOpen(true);
+        } else if (usHandTool === 'PROBE' || usProbePlaced) {
+          const spot = ULTRASOUND_TARGET_SPOTS[activeUsGuidedRegion];
+          handlePlaceUltrasoundProbe({x: spot.x, y: spot.y});
+          setUsConsoleOpen(true);
+        } else {
+          showToast(
+            isAr
+              ? 'تم وضع الجل هنا ✓ — الآن خذ البروب من جانب الجهاز بيدك!'
+              : 'Gel applied here ✓ — Now pick up the ultrasound probe!'
+          );
+          setUsConsoleOpen(true);
+        }
+        break;
+      }
       case 'CONSOLE':
         if (techLocation !== 'BOOTH') {
           setTechLocation('BOOTH');
@@ -1588,6 +2410,16 @@ export default function App() {
       caseApproved ||
       crExposedPending
     ) {
+      return;
+    }
+
+    if (isUltrasoundExam) {
+      soundFx.playError();
+      showToast(
+        isAr
+          ? 'هذا المريض يطلب فحص سونار وليس أشعة سينية! اذهب إلى غرفة السونار المنفصلة.'
+          : 'This patient needs an Ultrasound scan, not X-Ray! Go to the separate Ultrasound Suite.'
+      );
       return;
     }
 
@@ -1725,37 +2557,87 @@ export default function App() {
     const debtRepayment = Math.min(save.filmDebt, gross);
     const netToCash = gross - debtRepayment;
 
+    const resolvedExamImg = getRadiographImage({
+      region: requestedExam.region,
+      modality: requestedExam.modality,
+      projection: capturedProjection ?? selectedProjection,
+      posture: capturedPosture ?? selectedPosture,
+      side: capturedSide ?? selectedSide,
+      hasFracture: Boolean(activePatient.hasFracture),
+    }).src;
+
     const record: CompletedCase = {
       id: `case-${Date.now()}`,
       patientNameAr: activePatient.nameAr,
       patientAvatarPath: activePatient.avatarPath,
       patientAge: activePatient.age,
       examTitleAr: requestedExam.titleEn,
-      examImagePath: requestedExam.imagePath,
+      examImagePath: resolvedExamImg || requestedExam.imagePath,
       modality: requestedExam.modality,
-      sideUsed: capturedSide ?? selectedSide,
+      sideUsed: isUltrasoundExam ? 'NONE' : capturedSide ?? selectedSide,
       hasFracture: activePatient.hasFracture,
       findingAr: activePatient.findingAr,
       earned: gross,
-      kvpUsed: kvp,
-      masUsed: mas,
-      shieldUsed: hasLeadShield && shieldUsed,
-      postureUsed: selectedPosture,
+      kvpUsed: isUltrasoundExam ? 0 : kvp,
+      masUsed: isUltrasoundExam ? 0 : mas,
+      frequencyMhzUsed: isUltrasoundExam ? usFrequencyMhz : undefined,
+      depthCmUsed: isUltrasoundExam ? usDepthCm : undefined,
+      shieldUsed: isUltrasoundExam ? false : hasLeadShield && shieldUsed,
+      postureUsed: isUltrasoundExam ? 'SUPINE' : selectedPosture,
       timestamp: Date.now(),
     };
 
     const nextServedCount = save.patientsServed + 1;
+    const now = Date.now();
+    const activeChallenge = save.challenge100 ?? DEFAULT_CHALLENGE_100;
+    const challengeStillActive =
+      activeChallenge.status === 'ACTIVE' &&
+      Boolean(activeChallenge.expiresAt) &&
+      now < (activeChallenge.expiresAt ?? 0);
+    const challengeJustCompleted =
+      challengeStillActive &&
+      activeChallenge.patientsCompleted + 1 >= CHALLENGE_100_TARGET;
+    const challengeBonus = challengeJustCompleted ? CHALLENGE_100_REWARD : 0;
 
-    commitSaveUpdate((prev) => ({
-      ...prev,
-      cash: prev.cash + netToCash,
-      totalRevenue: prev.totalRevenue + gross,
-      filmDebt: prev.filmDebt - debtRepayment,
-      patientsServed: prev.patientsServed + 1,
-      dailyEarned: (prev.dailyEarned ?? 0) + gross,
-      dailySpentExpenses: (prev.dailySpentExpenses ?? 0) + debtRepayment,
-      completedCases: [record, ...prev.completedCases].slice(0, 60),
-    }));
+    commitSaveUpdate((prev) => {
+      const prevCh = prev.challenge100 ?? DEFAULT_CHALLENGE_100;
+      let nextCh = prevCh;
+      if (prevCh.status === 'ACTIVE' && prevCh.expiresAt) {
+        if (now >= prevCh.expiresAt) {
+          nextCh = {...prevCh, status: 'EXPIRED', rewardClaimed: false};
+        } else {
+          const updatedCount = Math.min(
+            CHALLENGE_100_TARGET,
+            prevCh.patientsCompleted + 1
+          );
+          if (updatedCount >= CHALLENGE_100_TARGET) {
+            nextCh = {
+              ...prevCh,
+              status: 'COMPLETED',
+              patientsCompleted: CHALLENGE_100_TARGET,
+              rewardClaimed: true,
+              completedAt: now,
+            };
+          } else {
+            nextCh = {
+              ...prevCh,
+              patientsCompleted: updatedCount,
+            };
+          }
+        }
+      }
+      return {
+        ...prev,
+        cash: prev.cash + netToCash + challengeBonus,
+        totalRevenue: prev.totalRevenue + gross + challengeBonus,
+        filmDebt: prev.filmDebt - debtRepayment,
+        patientsServed: prev.patientsServed + 1,
+        dailyEarned: (prev.dailyEarned ?? 0) + gross + challengeBonus,
+        dailySpentExpenses: (prev.dailySpentExpenses ?? 0) + debtRepayment,
+        completedCases: [record, ...prev.completedCases].slice(0, 60),
+        challenge100: nextCh,
+      };
+    });
 
     setCaseApproved(true);
     setPcOpen(false);
@@ -1764,15 +2646,23 @@ export default function App() {
       setDesignerPopupOpen(true);
     }
     const isLastToday = dailyPatientsHandled + 1 >= dailyTargetPatients;
-    showToast(
-      debtRepayment > 0
-        ? isAr
-          ? `تم اعتماد الصورة وتحصيل $${gross} (سُدّد $${debtRepayment}). ${isLastToday ? 'اضغط "انتهاء الفحص" ثم "إنهاء اليوم".' : 'اضغط "انتهاء الفحص" لاستقبال المريض التالي.'}`
-          : `Approved & earned $${gross} ($${debtRepayment} credit repaid). Press Finish Exam.`
-        : isAr
-          ? `تم اعتماد الصورة واستلام $${gross}. ${isLastToday ? 'اضغط "انتهاء الفحص" ثم "إنهاء اليوم".' : 'اضغط "انتهاء الفحص" لاستقبال المريض التالي.'}`
-          : `Approved & collected $${gross}. Press Finish Exam.`
-    );
+    if (challengeJustCompleted) {
+      showToast(
+        isAr
+          ? `تهانينا! أكملت تحدي 100 مريض خلال 24 ساعة وحصلت على مكافأة +$${CHALLENGE_100_REWARD}!`
+          : `Congratulations! 100-patient 24h challenge completed — +$${CHALLENGE_100_REWARD} awarded!`
+      );
+    } else {
+      showToast(
+        debtRepayment > 0
+          ? isAr
+            ? `تم اعتماد الصورة وتحصيل $${gross} (سُدّد $${debtRepayment}). ${isLastToday ? 'اضغط "انتهاء الفحص" ثم "إنهاء اليوم".' : 'اضغط "انتهاء الفحص" لاستقبال المريض التالي.'}`
+            : `Approved & earned $${gross} ($${debtRepayment} credit repaid). Press Finish Exam.`
+          : isAr
+            ? `تم اعتماد الصورة واستلام $${gross}. ${isLastToday ? 'اضغط "انتهاء الفحص" ثم "إنهاء اليوم".' : 'اضغط "انتهاء الفحص" لاستقبال المريض التالي.'}`
+            : `Approved & collected $${gross}. Press Finish Exam.`
+      );
+    }
   };
 
   const handleFinishExamAndNextPatient = () => {
@@ -1797,6 +2687,15 @@ export default function App() {
     setCrExposedPending(false);
     setCaseApproved(false);
     setBreathHeld(false);
+    setUsHandTool('NONE');
+    setUsGelApplied(false);
+    setUsProbePlaced(false);
+    setUsProbePos({x: 0.0, y: -0.15});
+    setUsProbeType('LINEAR');
+    setUsFrequencyMhz(5.5);
+    setUsDepthCm(10);
+    setUsConsoleOpen(false);
+    setUsDoorOpen(false);
     setCassetteState('RACK');
     setDoorClosed(false);
     setTechLocation('ROOM');
@@ -1885,6 +2784,15 @@ export default function App() {
     setCrExposedPending(false);
     setCaseApproved(false);
     setBreathHeld(false);
+    setUsHandTool('NONE');
+    setUsGelApplied(false);
+    setUsProbePlaced(false);
+    setUsProbePos({x: 0.0, y: -0.15});
+    setUsProbeType('LINEAR');
+    setUsFrequencyMhz(5.5);
+    setUsDepthCm(10);
+    setUsConsoleOpen(false);
+    setUsDoorOpen(false);
     setCassetteState('RACK');
     setDoorClosed(false);
     setTechLocation('ROOM');
@@ -1956,6 +2864,44 @@ export default function App() {
     );
   };
 
+  const handleBuyGelBottle = () => {
+    if (save.cash < GEL_BOTTLE_COST) {
+      soundFx.playError();
+      showToast(
+        isAr
+          ? `الرصيد لا يكفي لشراء علبة جل السونار ($${GEL_BOTTLE_COST}).`
+          : `Insufficient cash for ultrasound gel bottle ($${GEL_BOTTLE_COST}).`
+      );
+      return;
+    }
+    soundFx.playPurchase();
+    commitSaveUpdate((prev) => ({
+      ...prev,
+      cash: prev.cash - GEL_BOTTLE_COST,
+      gelUses: (prev.gelUses ?? GEL_BOTTLE_USES) + GEL_BOTTLE_USES,
+      dailySpentExpenses: (prev.dailySpentExpenses ?? 0) + GEL_BOTTLE_COST,
+    }));
+    showToast(
+      isAr
+        ? `تم شراء علبة جل سونار (+${GEL_BOTTLE_USES} مرضى) بسعر $${GEL_BOTTLE_COST}`
+        : `Bought Ultrasound Gel Bottle (+${GEL_BOTTLE_USES} patients) for $${GEL_BOTTLE_COST}`
+    );
+  };
+
+  const handleTakeEmergencyGel = () => {
+    soundFx.playPurchase();
+    commitSaveUpdate((prev) => ({
+      ...prev,
+      gelUses: (prev.gelUses ?? 0) + GEL_BOTTLE_USES,
+      filmDebt: prev.filmDebt + GEL_BOTTLE_COST,
+    }));
+    showToast(
+      isAr
+        ? `تم استلام علبة جل سونار طوارئ (+${GEL_BOTTLE_USES} مرضى — آجل $${GEL_BOTTLE_COST})`
+        : `Received emergency gel bottle (+${GEL_BOTTLE_USES} patients — $${GEL_BOTTLE_COST} credit)`
+    );
+  };
+
   const handleBuyUpgrade = (id: UpgradeId) => {
     if (save.ownedUpgrades.includes(id)) return;
     const upgrade = UPGRADES.find((u) => u.id === id);
@@ -1987,7 +2933,8 @@ export default function App() {
       return;
     }
 
-    soundFx.playPurchase();
+    const installReward = upgrade.installReward ?? 0;
+    soundFx.playCashEarned();
     commitSaveUpdate((prev) => {
       const nextUpgrades = [...prev.ownedUpgrades, id];
       let nextDailyTarget = prev.dailyTargetPatients ?? 12;
@@ -2000,12 +2947,23 @@ export default function App() {
       }
       return {
         ...prev,
-        cash: prev.cash - upgrade.cost,
+        cash: prev.cash - upgrade.cost + installReward,
+        totalRevenue: prev.totalRevenue + installReward,
+        dailyEarned: (prev.dailyEarned ?? 0) + installReward,
         ownedUpgrades: nextUpgrades,
         dailySpentPurchases: (prev.dailySpentPurchases ?? 0) + upgrade.cost,
         dailyTargetPatients: nextDailyTarget,
       };
     });
+
+    const rewardTagAr =
+      installReward > 0
+        ? ` · وحصلت على مكافأة تركيب فورية +$${installReward.toLocaleString('en-US')}!`
+        : '!';
+    const rewardTagEn =
+      installReward > 0
+        ? ` · +$${installReward.toLocaleString('en-US')} instant install reward!`
+        : '!';
 
     if (id === 'lead_shield') setShieldUsed(true);
     if (id === 'digital_dr') {
@@ -2017,27 +2975,27 @@ export default function App() {
       setCtDoorOpen(true);
       showToast(
         isAr
-          ? 'تم تركيب جهاز المفراس (CT) وفتح باب غرفة السيتي في العيادة!'
-          : 'CT Scanner installed & suite unlocked!'
+          ? `تم تركيب جهاز المفراس (CT) وفتح غرفة السيتي${rewardTagAr}`
+          : `CT Scanner installed & suite unlocked${rewardTagEn}`
       );
     } else if (id === 'mri_suite') {
       setMriDoorOpen(true);
       showToast(
         isAr
-          ? 'تم تركيب جهاز الرنين المغناطيسي وفتح باب غرفة الـ MRI!'
-          : '1.5T MRI Suite installed & unlocked!'
+          ? `تم تركيب جهاز الرنين المغناطيسي وفتح غرفة الـ MRI${rewardTagAr}`
+          : `1.5T MRI Suite installed & unlocked${rewardTagEn}`
       );
     } else if (id === 'waiting_room') {
       showToast(
         isAr
-          ? 'تمت توسعة صالة الاستقبال — ارتفع عدد المراجعين اليومي إلى 20–25 مريضاً!'
-          : 'Waiting Room expanded — daily visitors increased to 20–25 patients!'
+          ? `تمت توسعة صالة الاستقبال (20–25 مريضاً يومياً)${rewardTagAr}`
+          : `Waiting Room expanded (20–25 daily patients)${rewardTagEn}`
       );
     } else {
       showToast(
         isAr
-          ? `تم تركيب ${upTitle} بنجاح`
-          : `Installed ${upTitle} successfully`
+          ? `تم تركيب ${upTitle} بنجاح${rewardTagAr}`
+          : `Installed ${upTitle} successfully${rewardTagEn}`
       );
     }
   };
@@ -2046,7 +3004,7 @@ export default function App() {
     <UpdateNotificationBanner
       visible={appUpdate.isBannerVisible}
       remoteVersion={appUpdate.remoteVersion}
-      onUpdateNow={appUpdate.applyUpdate}
+      onUpdateNow={handleApplyAppUpdate}
     />
   );
 
@@ -2145,6 +3103,12 @@ export default function App() {
           doorClosed={doorClosed}
           ctDoorOpen={ctDoorOpen}
           mriDoorOpen={mriDoorOpen}
+          usDoorOpen={usDoorOpen}
+          usGelApplied={usGelApplied}
+          usHandTool={usHandTool}
+          usProbePlaced={usProbePlaced}
+          usProbePos={usProbePos}
+          usTargetRegion={activeUsGuidedRegion}
           cassetteState={cassetteState}
           crExposedPending={crExposedPending}
           isDeveloping={isDeveloping}
@@ -2155,10 +3119,13 @@ export default function App() {
           patientSpeech={patientSpeech}
           language={lang}
           brightness={brightness}
+          graphicsQuality={graphicsQuality}
           paused={
             pcOpen ||
             designerPopupOpen ||
             controlsModalOpen ||
+            challengesModalOpen ||
+            challengePromoOpen ||
             daySummaryOpen ||
             appUpdate.updateAvailable
           }
@@ -2200,6 +3167,33 @@ export default function App() {
                     : `${save.films} films`}
               </span>
             </div>
+
+            <span className="text-slate-700">|</span>
+
+            <button
+              type="button"
+              onClick={() => {
+                setPcTab('SHOP');
+                setPcOpen(true);
+              }}
+              className={`flex items-center gap-1 font-mono-num font-bold text-[11px] sm:text-xs cursor-pointer transition-colors ${
+                gelUsesRemaining <= 2
+                  ? 'text-amber-300 hover:text-amber-200'
+                  : 'text-teal-300 hover:text-teal-200'
+              }`}
+              title={
+                isAr
+                  ? `مخزون جل السونار (علبة $${GEL_BOTTLE_COST} تكفي ${GEL_BOTTLE_USES} مرضى)`
+                  : `Ultrasound Gel Stock ($${GEL_BOTTLE_COST} bottle = ${GEL_BOTTLE_USES} patients)`
+              }
+            >
+              <Droplets className="w-3.5 h-3.5 sm:w-4 sm:h-4 shrink-0" />
+              <span>
+                {isAr
+                  ? `${gelUsesRemaining} جل`
+                  : `${gelUsesRemaining} gel`}
+              </span>
+            </button>
 
             <span className="text-slate-700">|</span>
 
@@ -2281,13 +3275,17 @@ export default function App() {
             <button
               type="button"
               onClick={() => setControlsModalOpen(true)}
-              title={isAr ? 'إعدادات التحكم والتحديثات' : 'Controls & Updates'}
+              title={
+                isAr
+                  ? 'إعدادات اللعبة والدقة والتحكم'
+                  : 'Game, Quality & Controls'
+              }
               className="relative flex items-center gap-1 px-1.5 sm:px-2.5 py-1 rounded-lg bg-slate-800/90 hover:bg-slate-700 border border-slate-700 hover:border-cyan-500/50 text-slate-200 text-[10.5px] sm:text-xs font-semibold cursor-pointer transition-colors"
             >
               <Gamepad2 className="w-3.5 h-3.5 text-amber-300 shrink-0" />
-              <span>{isAr ? 'إعدادات التحكم' : 'Controls'}</span>
+              <span>{isAr ? 'الإعدادات' : 'Settings'}</span>
               {appUpdate.updateAvailable && (
-                <span className="w-2 h-2 rounded-full bg-emerald-400 animate-pulse shrink-0" />
+                <span className="w-2 h-2 rounded-full bg-emerald-400 shrink-0" />
               )}
             </button>
 
@@ -2362,11 +3360,21 @@ export default function App() {
                       {isAr ? 'طفل' : 'Pediatric'}
                     </span>
                   )}
+                  {isUltrasoundExam && (
+                    <span className="px-1.5 py-0.2 rounded bg-teal-500/20 border border-teal-400/60 text-teal-200 text-[9px] font-bold shrink-0">
+                      {isAr ? 'غرفة السونار' : 'Ultrasound Suite'}
+                    </span>
+                  )}
+                  {activePatient.isPregnant && (
+                    <span className="px-1.5 py-0.2 rounded bg-pink-500/20 border border-pink-400/50 text-pink-200 text-[9px] font-bold shrink-0">
+                      {isAr ? 'حامل' : 'Pregnant'}
+                    </span>
+                  )}
                 </div>
                 <span className="font-mono-num font-bold text-emerald-400 shrink-0">
                   $
                   {requestedExam.modality === 'XRAY' && hasDR
-                    ? 25
+                    ? requestedExam.baseFee + 2
                     : requestedExam.baseFee}
                 </span>
               </div>
@@ -2388,7 +3396,15 @@ export default function App() {
                 <span className="font-mono-num text-slate-300">
                   {requestedExam.modality === 'MRI'
                     ? '1.5T · 63.9 MHz RF'
-                    : `${effectiveRanges.kvpRange[0]}–${effectiveRanges.kvpRange[1]} kVp / ${effectiveRanges.masRange[0]}–${effectiveRanges.masRange[1]} mAs`}
+                    : requestedExam.modality === 'ULTRASOUND'
+                      ? (() => {
+                          const usP = getEffectiveUltrasoundProtocol(
+                            requestedExam,
+                            activePatient.age
+                          );
+                          return `${usP.frequencyRangeMhz[0]}–${usP.frequencyRangeMhz[1]} MHz / ${usP.depthRangeCm[0]}–${usP.depthRangeCm[1]} cm`;
+                        })()
+                      : `${effectiveRanges.kvpRange[0]}–${effectiveRanges.kvpRange[1]} kVp / ${effectiveRanges.masRange[0]}–${effectiveRanges.masRange[1]} mAs`}
                 </span>
               </div>
             </div>
@@ -2534,6 +3550,42 @@ export default function App() {
         />
       )}
 
+      {/* SEPARATE ULTRASOUND SUITE CONTROL CONSOLE */}
+      {techLocation === 'ULTRASOUND_ROOM' && usConsoleOpen && !pcOpen && (
+        <UltrasoundConsolePanel
+          selectedTarget={usTargetRegion}
+          onSelectTarget={setUsTargetRegion}
+          probeType={usProbeType}
+          onSelectProbe={setUsProbeType}
+          handTool={usHandTool}
+          onPickUpGel={handlePickUpUltrasoundGel}
+          onApplyGel={handleApplyUltrasoundGel}
+          onPickUpProbe={handlePickUpUltrasoundProbe}
+          onPlaceProbe={handlePlaceUltrasoundProbe}
+          onMoveProbe={handleMoveUltrasoundProbe}
+          gelApplied={usGelApplied}
+          gelUsesRemaining={gelUsesRemaining}
+          probePlaced={usProbePlaced}
+          probePos={usProbePos}
+          onOpenShop={() => {
+            setPcTab('SHOP');
+            setPcOpen(true);
+          }}
+          frequencyMhz={usFrequencyMhz}
+          onChangeFrequency={setUsFrequencyMhz}
+          depthCm={usDepthCm}
+          onChangeDepth={setUsDepthCm}
+          patientAge={activePatient?.age}
+          requestedExam={requestedExam}
+          hasProtocolAssist={hasProtocolAssist}
+          onAutoCalibrate={handleAutoCalibrateUltrasound}
+          onScan={handlePerformUltrasoundScan}
+          isScanning={isExposing}
+          caseApproved={caseApproved}
+          onClose={() => setUsConsoleOpen(false)}
+        />
+      )}
+
       {/* VIRTUAL JOYSTICK CIRCLE (CUSTOMIZABLE POSITION & SIZE) */}
       {!pcOpen && !isRepositioningJoystick && (
         <div
@@ -2566,9 +3618,13 @@ export default function App() {
                 ? isAr
                   ? 'تحريك التقني (التحكم)'
                   : 'Move (Control)'
-                : isAr
-                  ? 'تحريك التقني'
-                  : 'Move Tech'
+                : techLocation === 'ULTRASOUND_ROOM'
+                  ? isAr
+                    ? 'تحريك التقني (السونار)'
+                    : 'Move (Ultrasound)'
+                  : isAr
+                    ? 'تحريك التقني'
+                    : 'Move Tech'
             }
           />
         </div>
@@ -2721,7 +3777,153 @@ export default function App() {
                     : 'Finish Exam — Next Patient'}
               </span>
             </button>
+          ) : techLocation === 'ULTRASOUND_ROOM' ? (
+            <>
+              <button
+                type="button"
+                onClick={() => setUsConsoleOpen((v) => !v)}
+                className="flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-teal-500 hover:bg-teal-400 text-slate-950 font-bold text-xs whitespace-nowrap shrink-0 cursor-pointer transition-colors"
+              >
+                <Waves className="w-4 h-4 shrink-0" />
+                <span>
+                  {usConsoleOpen
+                    ? isAr
+                      ? 'إخفاء لوحة السونار'
+                      : 'Hide Ultrasound'
+                    : isAr
+                      ? 'فتح جهاز السونار'
+                      : 'Open Ultrasound'}
+                </span>
+              </button>
+
+              <button
+                type="button"
+                onClick={() => {
+                  if (!usGelApplied) {
+                    if (usHandTool === 'GEL_BOTTLE') {
+                      handleApplyUltrasoundGel();
+                    } else {
+                      handlePickUpUltrasoundGel();
+                    }
+                  } else if (!usProbePlaced) {
+                    if (usHandTool === 'PROBE') {
+                      handlePlaceUltrasoundProbe();
+                      setUsConsoleOpen(true);
+                    } else {
+                      handlePickUpUltrasoundProbe();
+                    }
+                  } else {
+                    setUsConsoleOpen(true);
+                  }
+                }}
+                className={`flex items-center gap-1.5 px-3 py-2 rounded-xl font-bold text-xs whitespace-nowrap shrink-0 cursor-pointer border transition-colors ${
+                  usProbePlaced &&
+                  isUltrasoundProbeAligned(usProbePos, activeUsGuidedRegion)
+                    ? 'bg-emerald-500/20 border-emerald-400/60 text-emerald-200'
+                    : !usGelApplied && gelUsesRemaining <= 0
+                      ? 'bg-amber-500/20 border-amber-400/70 text-amber-200 hover:bg-amber-500/30'
+                      : usGelApplied
+                        ? 'bg-amber-500/20 border-amber-400/60 text-amber-100 hover:bg-amber-500/30'
+                        : 'bg-sky-500/20 border-sky-400/60 text-sky-100 hover:bg-sky-500/30'
+                }`}
+              >
+                <Droplets className="w-4 h-4 shrink-0" />
+                <span>
+                  {!usGelApplied
+                    ? gelUsesRemaining <= 0
+                      ? isAr
+                        ? `شراء جل ($${GEL_BOTTLE_COST})`
+                        : `Buy Gel ($${GEL_BOTTLE_COST})`
+                      : usHandTool === 'GEL_BOTTLE'
+                        ? isAr
+                          ? 'ضع الجل على المريض'
+                          : 'Apply Gel Now'
+                        : isAr
+                          ? `أمسك علبة الجل (${gelUsesRemaining})`
+                          : `Hold Gel (${gelUsesRemaining})`
+                    : !usProbePlaced
+                      ? usHandTool === 'PROBE'
+                        ? isAr
+                          ? 'ضع البروب على البطن'
+                          : 'Place Probe'
+                        : isAr
+                          ? 'أخذ البروب بيدك'
+                          : 'Pick Up Probe'
+                      : isUltrasoundProbeAligned(
+                            usProbePos,
+                            activeUsGuidedRegion
+                          )
+                        ? isAr
+                          ? 'البروب جاهز ✓'
+                          : 'Probe Ready ✓'
+                        : isAr
+                          ? 'حرّك البروب للدائرة'
+                          : 'Move Probe'}
+                </span>
+              </button>
+
+              <button
+                type="button"
+                onClick={() => {
+                  setPcTab(currentEvaluation ? 'IMAGE' : 'LOG');
+                  setPcOpen(true);
+                }}
+                className="flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-cyan-500/20 hover:bg-cyan-500/30 border border-cyan-500/45 text-cyan-200 font-bold text-xs whitespace-nowrap shrink-0 cursor-pointer transition-colors"
+              >
+                <Monitor className="w-4 h-4 shrink-0" />
+                <span>{isAr ? 'الحاسوب' : 'Clinic PC'}</span>
+              </button>
+
+              <button
+                type="button"
+                onClick={handleToggleUltrasoundRoom}
+                className="flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-slate-800 hover:bg-slate-700 border border-slate-700 text-slate-200 font-semibold text-xs whitespace-nowrap shrink-0 cursor-pointer transition-colors"
+              >
+                <DoorOpen className="w-4 h-4 shrink-0" />
+                <span>
+                  {isAr ? 'العودة لغرفة الأشعة' : 'Return to X-Ray Room'}
+                </span>
+              </button>
+
+              {currentEvaluation && !currentEvaluation.success && (
+                <button
+                  type="button"
+                  onClick={handleFinishExamAndNextPatient}
+                  className="flex items-center gap-1.5 px-3 py-2 rounded-xl bg-slate-900 hover:bg-slate-800 border border-slate-700 text-slate-300 text-xs whitespace-nowrap shrink-0 cursor-pointer transition-colors"
+                >
+                  <ArrowLeftRight className="w-3.5 h-3.5 shrink-0" />
+                  <span>{isAr ? 'المريض التالي' : 'Next Patient'}</span>
+                </button>
+              )}
+            </>
           ) : techLocation === 'ROOM' ? (
+            isUltrasoundExam ? (
+              <>
+                <button
+                  type="button"
+                  onClick={handleToggleUltrasoundRoom}
+                  className="flex items-center gap-2 px-4 sm:px-5 py-2 rounded-xl bg-gradient-to-r from-teal-500 to-emerald-500 hover:from-teal-400 hover:to-emerald-400 text-slate-950 font-extrabold text-xs sm:text-sm whitespace-nowrap shrink-0 cursor-pointer transition-all shadow-lg"
+                >
+                  <Waves className="w-4 h-4 shrink-0" />
+                  <span>
+                    {isAr
+                      ? 'الدخول إلى غرفة السونار المنفصلة ($20)'
+                      : 'Enter Separate Ultrasound Suite ($20)'}
+                  </span>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setPcTab(currentEvaluation ? 'IMAGE' : 'LOG');
+                    setPcOpen(true);
+                  }}
+                  className="flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-slate-800 hover:bg-slate-700 border border-slate-700 text-slate-200 font-semibold text-xs whitespace-nowrap shrink-0 cursor-pointer transition-colors"
+                >
+                  <Monitor className="w-4 h-4 shrink-0" />
+                  <span>{isAr ? 'الحاسوب' : 'Clinic PC'}</span>
+                </button>
+              </>
+            ) : (
             <>
               {!crExposedPending && (
                 <>
@@ -2869,6 +4071,15 @@ export default function App() {
 
               <button
                 type="button"
+                onClick={handleToggleUltrasoundRoom}
+                className="flex items-center gap-1.5 px-3 py-2 rounded-xl bg-teal-950/75 hover:bg-teal-900/80 border border-teal-500/45 text-teal-200 font-semibold text-xs whitespace-nowrap shrink-0 cursor-pointer transition-colors"
+              >
+                <Waves className="w-3.5 h-3.5 shrink-0" />
+                <span>{isAr ? 'غرفة السونار' : 'Ultrasound Room'}</span>
+              </button>
+
+              <button
+                type="button"
                 onClick={handleToggleDoorAndBooth}
                 className={`flex items-center gap-1.5 px-3.5 py-2 rounded-xl font-bold text-xs whitespace-nowrap shrink-0 cursor-pointer transition-colors ${
                   cassetteState === 'EXPOSED_IN_HAND'
@@ -2890,6 +4101,7 @@ export default function App() {
                 </span>
               </button>
             </>
+            )
           ) : (
             <>
               {!hasDR && cassetteState === 'EXPOSED_IN_HAND' && (
@@ -3003,7 +4215,10 @@ export default function App() {
         hasAutoProc={hasAutoProc}
         kvp={kvp}
         mas={mas}
+        usFrequencyMhz={usFrequencyMhz}
+        usDepthCm={usDepthCm}
         filmsRemaining={save.films}
+        gelUses={gelUsesRemaining}
         onApproveAndCollect={handleApproveAndCollect}
         onRetake={() => {
           setCurrentEvaluation(null);
@@ -3012,7 +4227,11 @@ export default function App() {
           setCapturedSide(null);
           pendingCrEvalRef.current = null;
           setCrExposedPending(false);
-          setConsoleOpen(true);
+          if (isUltrasoundExam) {
+            setUsConsoleOpen(true);
+          } else {
+            setConsoleOpen(true);
+          }
         }}
         cash={save.cash}
         filmDebt={save.filmDebt}
@@ -3020,6 +4239,8 @@ export default function App() {
         ownedUpgrades={save.ownedUpgrades}
         onBuyCarton={handleBuyCarton}
         onTakeEmergencyLoan={handleTakeEmergencyLoan}
+        onBuyGelBottle={handleBuyGelBottle}
+        onTakeEmergencyGel={handleTakeEmergencyGel}
         onBuyUpgrade={handleBuyUpgrade}
         completedCases={save.completedCases}
         totalRevenue={save.totalRevenue}
@@ -3057,10 +4278,35 @@ export default function App() {
         onClose={() => setRequisitionOpen(false)}
       />
 
-      {/* CONTROL SETTINGS & JOYSTICK POSITION MODAL */}
+      {/* ONE-TIME 24-HOUR CHALLENGES MODAL */}
+      <ChallengesModal
+        isOpen={challengesModalOpen}
+        onClose={() => setChallengesModalOpen(false)}
+        challenge={challenge100}
+        nowMs={challengeNowMs}
+        onStartChallenge={handleStartChallenge100}
+      />
+
+      {/* STANDALONE ON-SCREEN CHALLENGES BOX (INDEPENDENT HUD CARD) */}
+      <ChallengeHudWidget
+        challenge={challenge100}
+        nowMs={challengeNowMs}
+        onOpen={() => setChallengesModalOpen(true)}
+      />
+
+      {/* PERIODIC CENTER-SCREEN CHALLENGE ANNOUNCEMENT */}
+      <ChallengeCenterAnnouncement
+        isOpen={challengePromoOpen && challenge100.status === 'AVAILABLE'}
+        onStart={handleStartChallenge100}
+        onDismiss={() => setChallengePromoOpen(false)}
+      />
+
+      {/* CONTROL SETTINGS, GRAPHICS QUALITY & JOYSTICK POSITION MODAL */}
       <ControlSettingsModal
         isOpen={controlsModalOpen}
         onClose={() => setControlsModalOpen(false)}
+        graphicsQuality={graphicsQuality}
+        onChangeGraphicsQuality={updateGraphicsQuality}
         joystickConfig={joystickConfig}
         onChangeJoystickConfig={updateJoystickConfig}
         onResetJoystickConfig={() => {
@@ -3125,7 +4371,7 @@ export default function App() {
           });
         }}
         onApplyUpdate={() => {
-          void appUpdate.applyUpdate();
+          void handleApplyAppUpdate();
         }}
       />
 

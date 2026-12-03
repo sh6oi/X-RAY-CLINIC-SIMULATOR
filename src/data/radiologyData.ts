@@ -21,12 +21,15 @@ import {ASSETS} from './assets';
 export const CLINIC_ROOM_IMAGE = ASSETS.clinicRoomImg;
 export const CLINIC_RECEPTION_IMAGE = ASSETS.clinicReceptionImg;
 export const FILM_CARTON_IMAGE = ASSETS.shopFilmCartonImg;
+export const GEL_BOTTLE_IMAGE = ASSETS.shopUltrasoundGelImg;
 
 export const PATIENT_AVATARS = {
   manYoung: ASSETS.patientManYoungImg,
   manSenior: ASSETS.patientManSeniorImg,
   womanYoung: ASSETS.patientWomanYoungImg,
   womanSenior: ASSETS.patientWomanSeniorImg,
+  childBoy: ASSETS.patientChildBoyImg,
+  childGirl: ASSETS.patientChildGirlImg,
 };
 
 export const REGION_SCAN_IMAGES: Record<BodyRegion, string> = {
@@ -40,6 +43,12 @@ export const REGION_SCAN_IMAGES: Record<BodyRegion, string> = {
   chest: ASSETS.xrayChestImg,
   ribs: ASSETS.xrayRibsApImg,
   abdomen: ASSETS.xrayAbdomenKubImg,
+  kidney: ASSETS.usRenalNormalImg,
+  pregnancy_abdomen: ASSETS.usPregnancyAbdomenImg,
+  liver_gallbladder: ASSETS.usLiverGallbladderImg,
+  thyroid: ASSETS.usThyroidDopplerImg,
+  cardiac_echo: ASSETS.usCardiacEchoImg,
+  pelvis_bladder: ASSETS.usPelvisBladderImg,
   shoulder: ASSETS.xrayShoulderApImg,
   clavicle: ASSETS.xrayClavicleApImg,
   humerus: ASSETS.xrayHumerusApImg,
@@ -76,6 +85,32 @@ export function getRadiographImage({
   side?: BodySide;
   hasFracture?: boolean;
 }): {src: string; mirrorX: boolean; usesNativeFractureImage?: boolean} {
+  if (modality === 'ULTRASOUND') {
+    if (region === 'pregnancy_abdomen') {
+      return {src: ASSETS.usPregnancyAbdomenImg, mirrorX: false};
+    }
+    if (region === 'liver_gallbladder') {
+      return {src: ASSETS.usLiverGallbladderImg, mirrorX: false};
+    }
+    if (region === 'thyroid') {
+      return {src: ASSETS.usThyroidDopplerImg, mirrorX: false};
+    }
+    if (region === 'cardiac_echo') {
+      return {src: ASSETS.usCardiacEchoImg, mirrorX: false};
+    }
+    if (region === 'pelvis_bladder') {
+      return {src: ASSETS.usPelvisBladderImg, mirrorX: false};
+    }
+    if (hasFracture) {
+      return {
+        src: ASSETS.usRenalStoneImg,
+        mirrorX: false,
+        usesNativeFractureImage: true,
+      };
+    }
+    return {src: ASSETS.usRenalNormalImg, mirrorX: false};
+  }
+
   if (modality === 'CT') {
     return {
       src:
@@ -362,6 +397,28 @@ export function getRadiographImage({
         return {src: ASSETS.xrayFootLatImg, mirrorX: mirrorLeftToRight};
       }
       return {src: ASSETS.xrayToesApImg, mirrorX: mirrorRightToLeft};
+
+    case 'kidney':
+      return {
+        src: hasFracture ? ASSETS.usRenalStoneImg : ASSETS.usRenalNormalImg,
+        mirrorX: false,
+        usesNativeFractureImage: hasFracture,
+      };
+
+    case 'pregnancy_abdomen':
+      return {src: ASSETS.usPregnancyAbdomenImg, mirrorX: false};
+
+    case 'liver_gallbladder':
+      return {src: ASSETS.usLiverGallbladderImg, mirrorX: false};
+
+    case 'thyroid':
+      return {src: ASSETS.usThyroidDopplerImg, mirrorX: false};
+
+    case 'cardiac_echo':
+      return {src: ASSETS.usCardiacEchoImg, mirrorX: false};
+
+    case 'pelvis_bladder':
+      return {src: ASSETS.usPelvisBladderImg, mirrorX: false};
   }
 }
 
@@ -374,6 +431,8 @@ export const BULK_CARTON_COST = 650;
 export const MEGA_CRATE_SIZE = 200;
 export const MEGA_CRATE_COST = 1200;
 export const EMERGENCY_LOAN_DEBT = 75;
+export const GEL_BOTTLE_USES = 7;
+export const GEL_BOTTLE_COST = 25;
 
 export const REGION_LABELS_AR: Record<BodyRegion, string> = {
   head: 'الجمجمة (Skull)',
@@ -386,6 +445,12 @@ export const REGION_LABELS_AR: Record<BodyRegion, string> = {
   chest: 'الصدر (Chest)',
   ribs: 'الأضلاع (Ribs)',
   abdomen: 'البطن (Abdomen)',
+  kidney: 'الكلى (Kidneys · سونار)',
+  pregnancy_abdomen: 'البطن للحوامل (Obstetric · سونار)',
+  liver_gallbladder: 'الكبد والمرارة (Liver & GB · سونار)',
+  thyroid: 'الغدة الدرقية (Thyroid · سونار)',
+  cardiac_echo: 'إيكو القلب (Cardiac Echo · سونار)',
+  pelvis_bladder: 'الحوض والمثانة (Pelvis & Bladder · سونار)',
   shoulder: 'الكتف (Shoulder)',
   clavicle: 'الترقوة (Clavicle)',
   humerus: 'عظمة العضد (Humerus)',
@@ -411,6 +476,7 @@ export const PROJECTION_LABELS_AR: Record<ProjectionType, string> = {
   OBLIQUE: 'مائل (Oblique 45°)',
   AXIAL: 'مقطعي محوري (Axial)',
   SAGITTAL: 'رنين سهمي (Sagittal)',
+  SONOGRAM: 'سونار بالموجات فوق الصوتية (B-Mode)',
 };
 
 export const POSTURE_LABELS_AR: Record<PatientPosture, string> = {
@@ -1414,6 +1480,141 @@ export const EXAMS: ExamProtocol[] = [
     clinicalTipAr:
       'يعمل بالموجات الراديوية (63.9 MHz RF) والمجال المغناطيسي 1.5T دون kVp أو mAs لتقييم الحبل الشوكي العنقي والانزلاق الغضروفي.',
   },
+  // =========================================================================
+  // ULTRASOUND SUITE EXAMS ($20 EACH — 6 SPECIALIZED SONOGRAPHY PROTOCOLS)
+  // =========================================================================
+  {
+    id: 'us_renal',
+    titleAr: 'سونار الكلى (Renal Ultrasound)',
+    titleEn: 'Renal Ultrasound (Kidneys)',
+    region: 'kidney',
+    regionLabelAr: 'الكلى',
+    modality: 'ULTRASOUND',
+    modalityLabelAr: 'جهاز السونار (US)',
+    recommendedProjection: 'SONOGRAM',
+    projectionLabelAr: 'سونار بالموجات فوق الصوتية (Convex · Color Doppler)',
+    recommendedPosture: 'SUPINE',
+    postureLabelAr: 'استلقاء على سرير السونار (Supine)',
+    kvpRange: [0, 0],
+    masRange: [0, 0],
+    frequencyRangeMhz: [3.5, 4.5],
+    depthRangeCm: [12, 15],
+    probeType: 'Convex 3.5–4.5 MHz',
+    baseFee: 20,
+    imagePath: ASSETS.usRenalNormalImg,
+    clinicalTipAr:
+      'بروتوكول الكلى: ضع الجل على منطقة الخاصرة، ثم خذ البروب وحركه فوق علامة الكلية، اختر المسبار المحدب (Convex)، واضبط التردد (3.5–4.5 MHz للبالغين أو 4.5–5.5 للأطفال) والعمق (12–15 cm أو 9–12 للأطفال).',
+  },
+  {
+    id: 'us_ob_abdomen',
+    titleAr: 'سونار البطن للحوامل (Obstetric Ultrasound)',
+    titleEn: 'Obstetric Abdomen Ultrasound (Pregnancy)',
+    region: 'pregnancy_abdomen',
+    regionLabelAr: 'البطن للحوامل',
+    modality: 'ULTRASOUND',
+    modalityLabelAr: 'جهاز السونار (US)',
+    recommendedProjection: 'SONOGRAM',
+    projectionLabelAr: 'سونار بالموجات فوق الصوتية (Convex)',
+    recommendedPosture: 'SUPINE',
+    postureLabelAr: 'استلقاء على سرير السونار (Supine)',
+    kvpRange: [0, 0],
+    masRange: [0, 0],
+    frequencyRangeMhz: [3.0, 4.0],
+    depthRangeCm: [15, 19],
+    probeType: 'Convex 3.0–4.0 MHz',
+    baseFee: 20,
+    imagePath: ASSETS.usPregnancyAbdomenImg,
+    clinicalTipAr:
+      'بروتوكول الحمل: ضع الجل في منتصف البطن، ثم حرك البروب فوق علامة الرحم، اختر المسبار المحدب (Convex)، واضبط التردد (3.0–4.0 MHz) والعمق (15–19 cm).',
+  },
+  {
+    id: 'us_liver_gb',
+    titleAr: 'سونار الكبد والمرارة (Liver & Gallbladder US)',
+    titleEn: 'Liver & Gallbladder Ultrasound',
+    region: 'liver_gallbladder',
+    regionLabelAr: 'الكبد والمرارة',
+    modality: 'ULTRASOUND',
+    modalityLabelAr: 'جهاز السونار (US)',
+    recommendedProjection: 'SONOGRAM',
+    projectionLabelAr: 'سونار بالموجات فوق الصوتية (Convex)',
+    recommendedPosture: 'SUPINE',
+    postureLabelAr: 'استلقاء على سرير السونار (Supine)',
+    kvpRange: [0, 0],
+    masRange: [0, 0],
+    frequencyRangeMhz: [3.0, 4.5],
+    depthRangeCm: [13, 17],
+    probeType: 'Convex 3.0–4.5 MHz',
+    baseFee: 20,
+    imagePath: ASSETS.usLiverGallbladderImg,
+    clinicalTipAr:
+      'بروتوكول الكبد والمرارة: ضع الجل أعلى يمين البطن، وحرك البروب فوق العلامة، اختر المسبار المحدب (Convex)، واضبط التردد (3.0–4.5 MHz للبالغين أو 4.0–5.0 للأطفال) والعمق (13–17 cm أو 10–13 للأطفال).',
+  },
+  {
+    id: 'us_thyroid',
+    titleAr: 'سونار الغدة الدرقية (Thyroid Ultrasound)',
+    titleEn: 'Thyroid Gland Ultrasound',
+    region: 'thyroid',
+    regionLabelAr: 'الغدة الدرقية',
+    modality: 'ULTRASOUND',
+    modalityLabelAr: 'جهاز السونار (US)',
+    recommendedProjection: 'SONOGRAM',
+    projectionLabelAr: 'سونار خطي سطحي (Linear)',
+    recommendedPosture: 'SUPINE',
+    postureLabelAr: 'استلقاء على سرير السونار (Supine)',
+    kvpRange: [0, 0],
+    masRange: [0, 0],
+    frequencyRangeMhz: [6.0, 7.0],
+    depthRangeCm: [8, 10],
+    probeType: 'Linear 6.0–7.0 MHz',
+    baseFee: 20,
+    imagePath: ASSETS.usThyroidDopplerImg,
+    clinicalTipAr:
+      'بروتوكول الغدة الدرقية: ضع الجل أسفل مقدمة العنق، وحرك البروب فوق العلامة، اختر المسبار الخطي السطحي (Linear)، واضبط التردد (6.0–7.0 MHz) والعمق السطحي (8–10 cm).',
+  },
+  {
+    id: 'us_cardiac_echo',
+    titleAr: 'إيكو القلب (Cardiac Echocardiogram)',
+    titleEn: 'Transthoracic Cardiac Echo',
+    region: 'cardiac_echo',
+    regionLabelAr: 'القلب (إيكو)',
+    modality: 'ULTRASOUND',
+    modalityLabelAr: 'جهاز السونار (US)',
+    recommendedProjection: 'SONOGRAM',
+    projectionLabelAr: 'إيكو قلبي (Phased Array)',
+    recommendedPosture: 'SUPINE',
+    postureLabelAr: 'استلقاء على سرير السونار (Supine)',
+    kvpRange: [0, 0],
+    masRange: [0, 0],
+    frequencyRangeMhz: [2.5, 3.5],
+    depthRangeCm: [14, 18],
+    probeType: 'Phased Array 2.5–3.5 MHz',
+    baseFee: 20,
+    imagePath: ASSETS.usCardiacEchoImg,
+    clinicalTipAr:
+      'بروتوكول إيكو القلب: ضع الجل يسار الصدر، وحرك البروب فوق علامة القلب، اختر المسبار القلبي (Phased Array)، واضبط التردد (2.5–3.5 MHz للبالغين أو 3.5–4.5 للأطفال) والعمق (14–18 cm أو 11–14 للأطفال).',
+  },
+  {
+    id: 'us_pelvis_bladder',
+    titleAr: 'سونار الحوض والمثانة (Pelvis & Bladder US)',
+    titleEn: 'Pelvis & Urinary Bladder Ultrasound',
+    region: 'pelvis_bladder',
+    regionLabelAr: 'الحوض والمثانة',
+    modality: 'ULTRASOUND',
+    modalityLabelAr: 'جهاز السونار (US)',
+    recommendedProjection: 'SONOGRAM',
+    projectionLabelAr: 'سونار حوضي (Convex)',
+    recommendedPosture: 'SUPINE',
+    postureLabelAr: 'استلقاء على سرير السونار (Supine)',
+    kvpRange: [0, 0],
+    masRange: [0, 0],
+    frequencyRangeMhz: [3.5, 5.0],
+    depthRangeCm: [12, 16],
+    probeType: 'Convex 3.5–5.0 MHz',
+    baseFee: 20,
+    imagePath: ASSETS.usPelvisBladderImg,
+    clinicalTipAr:
+      'بروتوكول الحوض والمثانة: ضع الجل أسفل البطن فوق المثانة، وحرك البروب فوق العلامة، اختر المسبار المحدب (Convex)، واضبط التردد (3.5–5.0 MHz للبالغين أو 4.5–5.5 للأطفال) والعمق (12–16 cm أو 9–12 للأطفال).',
+  },
 ];
 
 export const UPGRADES: UpgradeItem[] = [
@@ -1422,10 +1623,11 @@ export const UPGRADES: UpgradeItem[] = [
     titleAr: 'درع رصاصي للحماية الإشعاعية',
     subtitleAr: 'Lead Apron & Gonadal Shield',
     descriptionAr:
-      'توفير دروع الرصاص الواقية للمرضى أثناء التصوير يرفع التقييم الطبي ويضيف $0.5 مكافأة أمان لكل فحص.',
+      'توفير دروع الرصاص الواقية للمرضى أثناء التصوير يرفع التقييم الطبي ويضيف $1 مكافأة أمان لكل فحص + $60 منحة تركيب فورية.',
     cost: 360,
+    installReward: 60,
     category: 'safety',
-    benefitSummaryAr: '+$0.5 مكافأة أمان لكل مريض',
+    benefitSummaryAr: '+$1 مكافأة أمان لكل فحص · منحة $60',
     imagePath: ASSETS.shopLeadApronImg,
   },
   {
@@ -1433,10 +1635,11 @@ export const UPGRADES: UpgradeItem[] = [
     titleAr: 'جهاز رصد وإنذار الإشعاع الجداري',
     subtitleAr: 'Wall Radiation Area Monitor',
     descriptionAr:
-      'كاشف رقمي يراقب مستوى الإشعاع في الغرفة باستمرار ويرفع التزام السلامة المهنية بمكافأة $0.5 لكل فحص.',
+      'كاشف رقمي يراقب مستوى الإشعاع في الغرفة باستمرار ويرفع التزام السلامة المهنية بمكافأة $1 لكل فحص + $85 مكافأة شراء.',
     cost: 520,
+    installReward: 85,
     category: 'safety',
-    benefitSummaryAr: 'مراقبة مستمرة للإشعاع + $0.5 أمان',
+    benefitSummaryAr: 'مراقبة مستمرة + $1 لكل فحص · منحة $85',
     imagePath: ASSETS.shopAreaMonitorImg,
   },
   {
@@ -1444,10 +1647,11 @@ export const UPGRADES: UpgradeItem[] = [
     titleAr: 'مقياس الجرعة الشخصي الذكي',
     subtitleAr: 'Digital Personal Dosimeter',
     descriptionAr:
-      'يعرض لك مؤشر توافق الجرعة الفوري في لوحة التحكم قبل إطلاق الأشعة لتجنب تلف الأفلام ويضيف $0.5 أمان.',
+      'يعرض لك مؤشر توافق الجرعة الفوري في لوحة التحكم قبل إطلاق الأشعة لتجنب تلف الأفلام ويضيف $1 أمان لكل فحص + $100 مكافأة شراء.',
     cost: 640,
+    installReward: 100,
     category: 'safety',
-    benefitSummaryAr: 'مؤشر توافق kVp/mAs + $0.5 أمان',
+    benefitSummaryAr: 'مؤشر kVp/mAs + $1 لكل فحص · منحة $100',
     imagePath: ASSETS.shopDosimeterBadgeImg,
   },
   {
@@ -1455,10 +1659,11 @@ export const UPGRADES: UpgradeItem[] = [
     titleAr: 'طوق الغدة الدرقية ونظارة الرصاص',
     subtitleAr: 'Thyroid Collar & Lead Eyewear',
     descriptionAr:
-      'حماية تخصصية إضافية للرقبة والعينين من الإشعاع المشتت ترفع معايير السلامة وتضيف $1 لكل فحص.',
+      'حماية تخصصية إضافية للرقبة والعينين من الإشعاع المشتت ترفع معايير السلامة وتضيف $1 لكل فحص + $130 مكافأة تركيب.',
     cost: 840,
+    installReward: 130,
     category: 'safety',
-    benefitSummaryAr: '+$1 مكافأة سلامة إشعاعية',
+    benefitSummaryAr: '+$1 مكافأة سلامة لكل فحص · منحة $130',
     imagePath: ASSETS.shopDosimeterBadgeImg,
   },
   {
@@ -1466,10 +1671,11 @@ export const UPGRADES: UpgradeItem[] = [
     titleAr: 'زجاج رصاصي مُعزّز لغرفة التحكم',
     subtitleAr: 'Heavy Lead-Glass Control Shield',
     descriptionAr:
-      'نافذة مراقبة سميكة مُطعّمة بالرصاص تعزل غرفة التحكم تماماً عن التشتت الإشعاعي وتضيف $1 أمان.',
+      'نافذة مراقبة سميكة مُطعّمة بالرصاص تعزل غرفة التحكم تماماً عن التشتت الإشعاعي وتضيف $2 أمان لكل فحص + $160 مكافأة تركيب.',
     cost: 1040,
+    installReward: 160,
     category: 'safety',
-    benefitSummaryAr: '+$1 مكافأة عزل وسلامة التحكم',
+    benefitSummaryAr: '+$2 مكافأة عزل لكل فحص · منحة $160',
     imagePath: ASSETS.shopLeadGlassImg,
   },
   {
@@ -1477,10 +1683,11 @@ export const UPGRADES: UpgradeItem[] = [
     titleAr: 'ماكينة تحميض أفلام آلية',
     subtitleAr: 'Automatic Film Processor',
     descriptionAr:
-      'يسرّع قراءة الكاسيت في جهاز CR ويحسن التباين التشخيصي مع إضافة $1 مكافأة دقة لكل مريض.',
+      'يسرّع قراءة الكاسيت في جهاز CR ويحسن التباين التشخيصي مع إضافة $1 مكافأة دقة لكل فحص + $180 مكافأة شراء.',
     cost: 1100,
+    installReward: 180,
     category: 'efficiency',
-    benefitSummaryAr: 'قراءة أسرع للكاسيت + $1 مكافأة دقة',
+    benefitSummaryAr: 'قراءة أسرع + $1 لكل فحص · منحة $180',
     imagePath: ASSETS.shopAutoProcessorImg,
   },
   {
@@ -1488,10 +1695,11 @@ export const UPGRADES: UpgradeItem[] = [
     titleAr: 'طقم وسائد وأحزمة تثبيت المريض',
     subtitleAr: 'Positioning Wedges & Pads',
     descriptionAr:
-      'يمنع اهتزاز المريض ويوسّع هامش التسامح في قيم kVp و mAs لتقليل إعادة التصوير مع $1 جودة.',
+      'يمنع اهتزاز المريض ويوسّع هامش التسامح في قيم kVp و mAs لتقليل إعادة التصوير مع $1 جودة لكل فحص + $210 مكافأة شراء.',
     cost: 1360,
+    installReward: 210,
     category: 'efficiency',
-    benefitSummaryAr: 'توسيع هامش kVp/mAs + $1 جودة',
+    benefitSummaryAr: 'توسيع هامش الجرعة + $1 لكل فحص · منحة $210',
     imagePath: ASSETS.shopImmobilizationKitImg,
   },
   {
@@ -1499,10 +1707,11 @@ export const UPGRADES: UpgradeItem[] = [
     titleAr: 'شبكة تقليل التشتت الإشعاعي (Bucky Grid)',
     subtitleAr: 'Anti-Scatter Carbon Bucky Grid',
     descriptionAr:
-      'شبكة دقيقة من ألياف الكربون تمتص الأشعة المشتتة لإبراز تفاصيل العظام بوضوح وتوسيع هامش التعريض مع $1 جودة.',
+      'شبكة دقيقة من ألياف الكربون تمتص الأشعة المشتتة لإبراز تفاصيل العظام بوضوح وتوسيع هامش التعريض مع $1 جودة لكل فحص + $230 مكافأة.',
     cost: 1480,
+    installReward: 230,
     category: 'efficiency',
-    benefitSummaryAr: 'تباين أدق + توسيع هامش التعريض + $1 جودة',
+    benefitSummaryAr: 'تباين أدق + $1 لكل فحص · منحة $230',
     imagePath: ASSETS.shopBuckyGridImg,
   },
   {
@@ -1510,10 +1719,11 @@ export const UPGRADES: UpgradeItem[] = [
     titleAr: 'موجّه الليزر والمُحدِّد الدقيق',
     subtitleAr: 'Precision Laser Collimator',
     descriptionAr:
-      'تحديد ليزري متقاطع لحقل الأشعة يقلل التشتت الإشعاعي ويرفع التقييم التشخيصي بمقدار $1 لكل مريض.',
+      'تحديد ليزري متقاطع لحقل الأشعة يقلل التشتت الإشعاعي ويرفع التقييم التشخيصي بمقدار $1 لكل فحص + $260 مكافأة تركيب.',
     cost: 1640,
+    installReward: 260,
     category: 'efficiency',
-    benefitSummaryAr: 'تحديد ليزري دقيق + $1 جودة',
+    benefitSummaryAr: 'تحديد ليزري + $1 لكل فحص · منحة $260',
     imagePath: ASSETS.shopLaserCollimatorImg,
   },
   {
@@ -1521,10 +1731,11 @@ export const UPGRADES: UpgradeItem[] = [
     titleAr: 'مساعد البروتوكول الذكي',
     subtitleAr: 'Protocol Auto-Calibration',
     descriptionAr:
-      'يُضيف زر ضبط تلقائي لقيم kVp و mAs والوضعية الصحيحة بنقرة واحدة لتقليل هدر الأفلام.',
+      'يُضيف زر ضبط تلقائي للأشعة والسونار بنقرة واحدة لمنع هدر الأفلام والأخطاء مع $1 مكافأة دقة لكل فحص + $300 مكافأة تركيب.',
     cost: 1900,
+    installReward: 300,
     category: 'efficiency',
-    benefitSummaryAr: 'زر ضبط تلقائي يمنع تلف الأفلام',
+    benefitSummaryAr: 'ضبط تلقائي + $1 لكل فحص · منحة $300',
     imagePath: ASSETS.shopDrSystemImg,
   },
   {
@@ -1532,10 +1743,11 @@ export const UPGRADES: UpgradeItem[] = [
     titleAr: 'مستشعر التعريض التلقائي (AEC)',
     subtitleAr: 'Automatic Exposure Control (AEC)',
     descriptionAr:
-      'غرفة تأين ثلاثية الحقول تضبط التعريض تلقائياً لمنع احتراق أو بهتان الأفلام وتضيف $1.5 مكافأة دقة.',
+      'غرفة تأين ثلاثية الحقول تضبط التعريض تلقائياً لمنع احتراق أو بهتان الأفلام وتضيف $2 مكافأة دقة لكل فحص + $350 مكافأة تركيب.',
     cost: 2200,
+    installReward: 350,
     category: 'efficiency',
-    benefitSummaryAr: 'حماية ذكية ضد حرق/بهتان الفيلم + $1.5 جودة',
+    benefitSummaryAr: 'حماية AEC ذكية + $2 لكل فحص · منحة $350',
     imagePath: ASSETS.shopAecSensorImg,
   },
   {
@@ -1543,10 +1755,11 @@ export const UPGRADES: UpgradeItem[] = [
     titleAr: 'توسعة صالة استقبال المرضى',
     subtitleAr: 'Waiting Room Expansion',
     descriptionAr:
-      'زيادة سعة صالة الانتظار إلى 6 مرضى مع رفع عدد المراجعين اليومي للعيادة من 10–15 إلى 20–25 مريضاً في اليوم.',
+      'زيادة سعة صالة الانتظار إلى 6 مرضى مع رفع عدد المراجعين اليومي للعيادة إلى 20–25 مريضاً + $400 مكافأة توسعة فورية.',
     cost: 2400,
+    installReward: 400,
     category: 'efficiency',
-    benefitSummaryAr: '20–25 مريضاً يومياً · سعة 6 مقاعد',
+    benefitSummaryAr: '20–25 مريضاً يومياً · منحة $400',
     imagePath: ASSETS.clinicReceptionImg,
   },
   {
@@ -1554,10 +1767,11 @@ export const UPGRADES: UpgradeItem[] = [
     titleAr: 'مرتبة طبية مريحة لطاولة الأشعة',
     subtitleAr: 'Radiolucent Memory-Foam Table Pad',
     descriptionAr:
-      'حشوة طبية شفافة للأشعة تثبّت العمود الفقري والحوض براحة للمريض وتضيف $1.5 مكافأة راحة وجودة.',
+      'حشوة طبية شفافة للأشعة تثبّت العمود الفقري والحوض براحة للمريض وتضيف $2 مكافأة راحة وجودة لكل فحص + $420 مكافأة تركيب.',
     cost: 2700,
+    installReward: 420,
     category: 'efficiency',
-    benefitSummaryAr: 'ثبات وراحة المريض + $1.5 جودة',
+    benefitSummaryAr: 'ثبات وراحة + $2 لكل فحص · منحة $420',
     imagePath: ASSETS.shopTablePadImg,
   },
   {
@@ -1565,10 +1779,11 @@ export const UPGRADES: UpgradeItem[] = [
     titleAr: 'نظام تبريد أنبوب الأشعة الفائق',
     subtitleAr: 'High-Capacity Tube Cooling',
     descriptionAr:
-      'يخفض حرارة أنبوب الأشعة ويسرّع دورة التعريض وقراءة CR بنسبة 40% مع $1.5 كفاءة لكل مريض.',
+      'يخفض حرارة أنبوب الأشعة ويسرّع دورة التعريض وقراءة CR بنسبة 40% مع $2 كفاءة لكل فحص + $460 مكافأة تركيب.',
     cost: 2900,
+    installReward: 460,
     category: 'efficiency',
-    benefitSummaryAr: 'سرعة تصوير مضاعفة + $1.5 كفاءة',
+    benefitSummaryAr: 'سرعة مضاعفة + $2 لكل فحص · منحة $460',
     imagePath: ASSETS.shopLaserCollimatorImg,
   },
   {
@@ -1576,10 +1791,11 @@ export const UPGRADES: UpgradeItem[] = [
     titleAr: 'منظومة تعقيم وتنقية الهواء الطبي (HEPA)',
     subtitleAr: 'Medical HEPA & UV-C Air Sterilizer',
     descriptionAr:
-      'جهاز تنقية وتعقيم متطور بالهواء النقي والأشعة فوق البنفسجية يرفع تصنيف النظافة الطبية للعيادة بمقدار $1.5 لكل مريض.',
+      'جهاز تنقية وتعقيم متطور بالهواء النقي والأشعة فوق البنفسجية يرفع تصنيف النظافة للأشعة والسونار بمقدار $2 لكل فحص + $520 مكافأة.',
     cost: 3300,
+    installReward: 520,
     category: 'staff',
-    benefitSummaryAr: '+$1.5 تقييم تعقيم وجودة بيئة العيادة',
+    benefitSummaryAr: '+$2 تعقيم وجودة لكل فحص · منحة $520',
     imagePath: ASSETS.shopHepaSterilizerImg,
   },
   {
@@ -1587,10 +1803,11 @@ export const UPGRADES: UpgradeItem[] = [
     titleAr: 'طابعة أفلام ليزرية جافة (DryView)',
     subtitleAr: 'Dry Laser Medical Imager',
     descriptionAr:
-      'طباعة طبية فائقة التباين للنتائج والأقراص للمرضى ترفع عائد كل فحص بمقدار $1.5 لكل مريض.',
+      'طباعة طبية فائقة التباين للنتائج والأقراص للمرضى ترفع عائد كل فحص أشعة وسونار بمقدار $2 لكل فحص + $600 مكافأة تركيب.',
     cost: 3700,
+    installReward: 600,
     category: 'efficiency',
-    benefitSummaryAr: '+$1.5 رسوم طباعة وتقرير لكل مريض',
+    benefitSummaryAr: '+$2 رسوم طباعة لكل فحص · منحة $600',
     imagePath: ASSETS.shopDryPrinterImg,
   },
   {
@@ -1598,10 +1815,11 @@ export const UPGRADES: UpgradeItem[] = [
     titleAr: 'منظومة PACS الذكية لتحليل الصور',
     subtitleAr: 'Dual-Monitor AI PACS Suite',
     descriptionAr:
-      'محطة قراءة طبية مزدوجة تساعدك على ضبط التباين والتشخيص بدقة عالية وتضيف $2 لكل مريض.',
+      'محطة قراءة طبية مزدوجة تساعدك على ضبط التباين والتشخيص بدقة عالية وتضيف $2 لكل فحص + $780 مكافأة تركيب.',
     cost: 4800,
+    installReward: 780,
     category: 'efficiency',
-    benefitSummaryAr: '+$2 مكافأة دقة تشخيصية متقدمة',
+    benefitSummaryAr: '+$2 دقة تشخيصية لكل فحص · منحة $780',
     imagePath: ASSETS.shopAiPacsImg,
   },
   {
@@ -1609,10 +1827,11 @@ export const UPGRADES: UpgradeItem[] = [
     titleAr: 'نظام استشارات الأشعة عن بُعد (Teleradiology)',
     subtitleAr: 'Encrypted Teleradiology Hub',
     descriptionAr:
-      'ربط مباشر ومشفّر مع استشاريي الأشعة لإصدار تقارير فورية متخصصة، يضيف $2 عائد استشارة لكل مريض.',
+      'ربط مباشر ومشفّر مع استشاريي الأشعة لإصدار تقارير فورية متخصصة، يضيف $2 عائد استشارة لكل فحص + $920 مكافأة تركيب.',
     cost: 5700,
+    installReward: 920,
     category: 'modality',
-    benefitSummaryAr: '+$2 مكافأة تقرير استشاري عن بُعد',
+    benefitSummaryAr: '+$2 تقرير استشاري لكل فحص · منحة $920',
     imagePath: ASSETS.shopTeleradiologyImg,
   },
   {
@@ -1620,10 +1839,11 @@ export const UPGRADES: UpgradeItem[] = [
     titleAr: 'جهاز الأشعة الرقمي (DR)',
     subtitleAr: 'Digital Radiography Flat-Panel',
     descriptionAr:
-      'التحول من نظام CR إلى التصوير الرقمي المباشر DR! لا حاجة لقارئ الكاسيت بعد الآن ولا استهلاك للأفلام — تنتقل الصورة مباشرة للحاسوب ويرتفع سعر الفحص إلى $25.',
+      'التحول من نظام CR إلى التصوير الرقمي المباشر DR! بدون استهلاك أفلام أو قارئ CR، مع مكافأة +$2 لكل فحص أشعة + $1,050 مكافأة تركيب!',
     cost: 6400,
+    installReward: 1050,
     category: 'modality',
-    benefitSummaryAr: 'إرسال فوري للحاسوب بدون قارئ CR + $25',
+    benefitSummaryAr: 'تصوير فوري بدون أفلام · +$2/فحص · منحة $1,050',
     imagePath: ASSETS.shopDrSystemImg,
   },
   {
@@ -1631,10 +1851,11 @@ export const UPGRADES: UpgradeItem[] = [
     titleAr: 'جناح وصالة انتظار VIP الفاخرة',
     subtitleAr: 'VIP Patient Comfort Lounge',
     descriptionAr:
-      'تجهيز صالة راحة فاخرة للمراجعين بإضاءة هادئة وضيافة طبية ترفع دخل العيادة بمقدار $2 لكل مريض.',
+      'تجهيز صالة راحة فاخرة للمراجعين بإضاءة هادئة وضيافة طبية ترفع دخل العيادة بمقدار $2 لكل فحص + $1,250 مكافأة افتتاح!',
     cost: 7600,
+    installReward: 1250,
     category: 'modality',
-    benefitSummaryAr: '+$2 عائد ضيافة وجودة VIP لكل مريض',
+    benefitSummaryAr: '+$2 عائد VIP لكل فحص · منحة $1,250',
     imagePath: ASSETS.shopVipLoungeImg,
   },
   {
@@ -1644,6 +1865,7 @@ export const UPGRADES: UpgradeItem[] = [
     descriptionAr:
       'جهاز التصوير المقطعي الحلزوني (64 شريحة) لغرفة السيتي — هذا الجهاز غير متوفر للشراء حالياً وسيتوفر قريباً.',
     cost: 50000,
+    installReward: 5000,
     category: 'modality',
     benefitSummaryAr: 'غير متوفر حالياً — سيتوفر قريباً',
     imagePath: ASSETS.shopCtScannerImg,
@@ -1656,6 +1878,7 @@ export const UPGRADES: UpgradeItem[] = [
     descriptionAr:
       'منظومة الرنين المغناطيسي لغرفة الـ MRI — هذا الجهاز غير متوفر للشراء حالياً وسيتوفر قريباً.',
     cost: 150000,
+    installReward: 15000,
     category: 'modality',
     benefitSummaryAr: 'غير متوفر حالياً — سيتوفر قريباً',
     imagePath: ASSETS.shopMriSuiteImg,
@@ -1668,6 +1891,7 @@ export const UPGRADES: UpgradeItem[] = [
     descriptionAr:
       'خيار توظيف تقني أشعة مساعد لإدارة حالات إضافية — هذا الخيار غير متوفر للشراء حالياً وسيتوفر قريباً.',
     cost: 9000,
+    installReward: 1000,
     category: 'staff',
     benefitSummaryAr: 'غير متوفر حالياً — قريباً',
     imagePath: ASSETS.shopAssistantTechImg,
@@ -2483,6 +2707,99 @@ const EXAM_SCENARIOS: Record<string, ExamScenarioPool> = {
     ],
     supportsFracture: false,
   },
+  us_renal: {
+    complaints: [
+      'ألم حاد في الخاصرة يمتد إلى أسفل البطن مع اشتباه بحصوة في الكلى',
+      'فحص سونار روتيني للاطمئنان على سلامة الكليتين والمسالك البولية',
+      'حرقة عند التبول وألم جانبي يتطلب تقييم الكلى بجهاز السونار',
+    ],
+    normalFindings: [
+      'الكليتان بحجم وشكل وسماكة قشرية طبيعية، دون حصوات أو توسع في حوض الكلى (No Hydronephrosis)',
+      'نسيج الكلى متجانس والحدود القشرية اللبية واضحة وسليمة تماماً',
+    ],
+    fractureFindings: [
+      'حصوة كلوية واضحة بقطر 6 ملم داخل حوض الكلية مع ظل صوتي خلفي (Acoustic Shadow)',
+      'حصوة كلوية عاكسة للموجات (Renal Calculus) مع توسع خفيف في الكؤيسات الكلوية',
+    ],
+    supportsFracture: true,
+  },
+  us_ob_abdomen: {
+    complaints: [
+      'متابعة حمل روتينية بالسونار للاطمئنان على نبض الجنين ونموه',
+      'فحص سونار البطن للحامل في الثلث الثاني لتقييم السائل الأمنيوسي وحركة الجنين',
+      'مراجعة دورية للحمل للتأكد من سلامة الجنين وموضع المشيمة بالسونار',
+    ],
+    normalFindings: [
+      'جنين واحد حي داخل الرحم بنبض قلب منتظم (146 نبضة/دقيقة)، السائل الأمنيوسي طبيعي، والمشيمة بموضع سليم',
+      'قياسات نمو الجنين متوافقة مع عمر الحمل مع حركة نشطة ونبض سليم وسائل أمنيوسي كافٍ',
+    ],
+    fractureFindings: [],
+    supportsFracture: false,
+  },
+  us_liver_gb: {
+    complaints: [
+      'ألم متكرر في الربع العلوي الأيمن للبطن بعد الوجبات مع اشتباه بحصوات المرارة',
+      'فحص سونار للكبد والمرارة لتقييم إنزيمات الكبد ونسيج الكبد الدهني',
+      'غثيان ومغص مراري يتطلب تقييم القنوات الصفراوية والمرارة بالسونار',
+    ],
+    normalFindings: [
+      'الكبد بحجم طبيعي ونسيج متجانس دون بؤر مرضية، والمرارة رقيقة الجدار وخالية من الحصوات',
+      'القنوات الصفراوية داخل وخارج الكبد غير متوسعة مع سلامة الوريد البابي',
+    ],
+    fractureFindings: [
+      'حصوة مرارية واضحة داخل المرارة مع ظل صوتي خلفي (Cholelithiasis) دون تسمك حاد بالجدار',
+      'تراكم دهني متوسط في نسيج الكبد (Fatty Liver) مع زيادة خفيفة في الصدوية الصوتية',
+    ],
+    supportsFracture: false,
+  },
+  us_thyroid: {
+    complaints: [
+      'تضخم خفيف في مقدمة العنق مع اضطراب في تحاليل هرمونات الغدة الدرقية',
+      'فحص سونار دقيق للغدة الدرقية لتقييم الفصين والتروية الدموية بالدوبلر',
+      'شعور بكتلة سطحية في العنق تتطلب فحصاً خطياً عالي الدقة للغدة الدرقية',
+    ],
+    normalFindings: [
+      'فصا الغدة الدرقية والبرزخ بأبعاد طبيعية ونسيج متجانس وتروية دموية متوازنة بالدوبلر الملون',
+      'عدم وجود عقيدات مشتبهة أو تضخم في العقد اللمفاوية العنقية المجاورة',
+    ],
+    fractureFindings: [
+      'عقيدة درقية حميدة محددة الحواف في الفص الأيمن بقطر 9 ملم مع تروية محيطية منتظمة',
+      'تضخم متجانس خفيف بالغدة الدرقية مع فرط تروية وعائية بالدوبلر الملون',
+    ],
+    supportsFracture: false,
+  },
+  us_cardiac_echo: {
+    complaints: [
+      'خفقان وضيق نفس خفيف عند المجهود يتطلب تقييم صمامات وكفاءة ضخ القلب بالإيكو',
+      'فحص إيكو دوري للقلب للاطمئنان على البطين الأيسر وحركة الجدران القلبية',
+      'تقييم نفخة قلبية مسموعة بالسماعة باستخدام المسبار القلبي ووضع M-Mode',
+    ],
+    normalFindings: [
+      'حجرات القلب الأربع بأبعاد طبيعية وكفاءة ضخ البطين الأيسر ممتازة (EF 62%) دون ارتجاع صمامي مهم',
+      'حركة الصمام التاجي والأبهري منتظمة في وضع M-Mode ولا يوجد انصباب حول التامور',
+    ],
+    fractureFindings: [
+      'ارتجاع بسيط في الصمام التاجي (Mild Mitral Regurgitation) مع احتفاظ البطين الأيسر بكفاءة جيدة',
+      'تسمك طفيف في جدار البطين الأيسر متوافق مع ارتفاع ضغط الدم المزمن',
+    ],
+    supportsFracture: false,
+  },
+  us_pelvis_bladder: {
+    complaints: [
+      'تكرار التبول وشعور بعدم إفراغ المثانة بالكامل يتطلب فحص الحوض والمثانة بالسونار',
+      'ألم في أسفل البطن والحوض لتقييم جدار المثانة وحجم البول المتبقي',
+      'متابعة روتينية بالسونار لسلامة المثانة البولية وأعضاء الحوض',
+    ],
+    normalFindings: [
+      'المثانة البولية ممتلئة بانتظام، جدارها رقيق وأملس وخالية من الحصوات أو الكتل الداخلية',
+      'لا يوجد تجمع سوائل حرة في الحوض وحجم البول المتبقي بعد التبول ضمن الحد الطبيعي',
+    ],
+    fractureFindings: [
+      'تسمك خفيف في جدار المثانة متوافق مع التهاب مزمن مع زيادة طفيفة في البول المتبقي',
+      'رسوبيات خفيفة داخل المثانة البولية تستدعي الإكثار من السوائل والمتابعة',
+    ],
+    supportsFracture: false,
+  },
 };
 
 export function isPediatricPatientAge(age?: number): boolean {
@@ -2555,7 +2872,7 @@ export function getEffectiveExamRanges(
   masRange: [number, number];
   isPediatric: boolean;
 } {
-  if (exam.modality === 'MRI') {
+  if (exam.modality === 'MRI' || exam.modality === 'ULTRASOUND') {
     return {
       kvpRange: [0, 0],
       masRange: [0, 0],
@@ -2633,6 +2950,9 @@ export function pickAvatarForPatient(
   gender: 'M' | 'F',
   age: number
 ): string {
+  if (age < 14) {
+    return gender === 'F' ? PATIENT_AVATARS.childGirl : PATIENT_AVATARS.childBoy;
+  }
   if (gender === 'F') {
     return age >= 42 ? PATIENT_AVATARS.womanSenior : PATIENT_AVATARS.womanYoung;
   }
@@ -2641,7 +2961,11 @@ export function pickAvatarForPatient(
 
 export function generatePatient(
   ownedUpgrades: UpgradeId[],
-  options?: {forcedExamId?: string; forcePediatric?: boolean}
+  options?: {
+    forcedExamId?: string;
+    forcePediatric?: boolean;
+    modalityGroup?: 'ULTRASOUND' | 'RADIOLOGY';
+  }
 ): PatientCase {
   const availableExams = EXAMS.filter((exam) => {
     if (exam.modality === 'CT') return ownedUpgrades.includes('ct_scanner');
@@ -2652,14 +2976,37 @@ export function generatePatient(
   const forcedExam = options?.forcedExamId
     ? availableExams.find((e) => e.id === options.forcedExamId)
     : undefined;
-  const exam =
-    forcedExam ||
-    availableExams[Math.floor(Math.random() * availableExams.length)];
-  const isFemale = Math.random() > 0.5;
-  const isPediatric =
-    typeof options?.forcePediatric === 'boolean'
+
+  let exam: ExamProtocol;
+  if (forcedExam) {
+    exam = forcedExam;
+  } else {
+    const usExams = availableExams.filter((e) => e.modality === 'ULTRASOUND');
+    const nonUsExams = availableExams.filter(
+      (e) => e.modality !== 'ULTRASOUND'
+    );
+    if (options?.modalityGroup === 'ULTRASOUND' && usExams.length > 0) {
+      exam = usExams[Math.floor(Math.random() * usExams.length)];
+    } else if (
+      options?.modalityGroup === 'RADIOLOGY' &&
+      nonUsExams.length > 0
+    ) {
+      exam = nonUsExams[Math.floor(Math.random() * nonUsExams.length)];
+    } else if (usExams.length > 0 && Math.random() < 0.5) {
+      exam = usExams[Math.floor(Math.random() * usExams.length)];
+    } else {
+      const pool = nonUsExams.length > 0 ? nonUsExams : availableExams;
+      exam = pool[Math.floor(Math.random() * pool.length)];
+    }
+  }
+
+  const isObstetricExam = exam.id === 'us_ob_abdomen';
+  const isFemale = isObstetricExam ? true : Math.random() < 0.48;
+  const isPediatric = isObstetricExam
+    ? false
+    : typeof options?.forcePediatric === 'boolean'
       ? options.forcePediatric
-      : Math.random() < 0.35;
+      : Math.random() < 0.28;
   const namesPool = isPediatric
     ? isFemale
       ? PEDIATRIC_FEMALE_NAMES
@@ -2668,9 +3015,11 @@ export function generatePatient(
       ? FEMALE_NAMES
       : MALE_NAMES;
   const nameAr = namesPool[Math.floor(Math.random() * namesPool.length)];
-  const age = isPediatric
-    ? Math.floor(Math.random() * 10) + 4 // 4 to 13 years
-    : Math.floor(Math.random() * 52) + 18; // 18 to 69 years
+  const age = isObstetricExam
+    ? Math.floor(Math.random() * 17) + 22 // 22 to 38 years
+    : isPediatric
+      ? Math.floor(Math.random() * 9) + 4 // 4 to 12 years
+      : Math.floor(Math.random() * 48) + 19; // 19 to 66 years
   const avatarPath = pickAvatarForPatient(isFemale ? 'F' : 'M', age);
   const scenario = EXAM_SCENARIOS[exam.id] || EXAM_SCENARIOS.chest_pa;
   const complaintAr =
@@ -2680,7 +3029,9 @@ export function generatePatient(
 
   const isFractureExam = Boolean(scenario.supportsFracture);
   // Roughly 55% fracture / 45% normal across bone/trauma studies; 50/50 normal/abnormal otherwise
-  const isPathological = Math.random() < (isFractureExam ? 0.55 : 0.45);
+  const isPathological =
+    scenario.fractureFindings.length > 0 &&
+    Math.random() < (isFractureExam ? 0.55 : 0.45);
   const hasFracture = isFractureExam && isPathological;
   const findingsPool =
     isPathological && scenario.fractureFindings.length > 0
@@ -2701,6 +3052,7 @@ export function generatePatient(
     nameAr,
     age,
     isPediatric,
+    isPregnant: isObstetricExam,
     gender: isFemale ? 'F' : 'M',
     avatarPath,
     complaintAr,
@@ -2708,7 +3060,7 @@ export function generatePatient(
     requestedSide,
     hasFracture,
     findingAr,
-    isUrgent: hasFracture || Math.random() < 0.22,
+    isUrgent: !isObstetricExam && (hasFracture || Math.random() < 0.22),
     arrivedAt: Date.now(),
   };
 }
@@ -2918,24 +3270,28 @@ export function evaluateExposure(params: {
     }
   }
 
-  const baseEarned = exam.modality === 'XRAY' && hasDR ? 25 : exam.baseFee;
+  const hasProtocolAssist = ownedUpgrades.includes('protocol_assist');
+  // Every shop device grants at most +$2 per exam (DR adds +$2 to X-Ray base fee)
+  const baseEarned =
+    exam.modality === 'XRAY' && hasDR ? exam.baseFee + 2 : exam.baseFee;
   const safetyBonus =
-    (hasShieldUpgrade && shieldUsed ? 0.5 : 0) +
-    (hasAreaMonitor ? 0.5 : 0) +
-    (hasDosimeter ? 0.5 : 0) +
+    (hasShieldUpgrade && shieldUsed ? 1 : 0) +
+    (hasAreaMonitor ? 1 : 0) +
+    (hasDosimeter ? 1 : 0) +
     (hasThyroidCollar ? 1 : 0) +
-    (hasLeadGlass ? 1 : 0);
+    (hasLeadGlass ? 2 : 0);
   const qualityBonus =
     (hasAutoProc ? 1 : 0) +
     (patientPrepped ? 2 : 0) +
     (hasImmobilization ? 1 : 0) +
     (hasBuckyGrid ? 1 : 0) +
     (hasLaserCollimator ? 1 : 0) +
-    (hasAecSensor ? 1.5 : 0) +
-    (hasTablePad ? 1.5 : 0) +
-    (hasTubeCooler ? 1.5 : 0) +
-    (hasHepaSterilizer ? 1.5 : 0) +
-    (hasDryPrinter ? 1.5 : 0) +
+    (hasProtocolAssist ? 1 : 0) +
+    (hasAecSensor ? 2 : 0) +
+    (hasTablePad ? 2 : 0) +
+    (hasTubeCooler ? 2 : 0) +
+    (hasHepaSterilizer ? 2 : 0) +
+    (hasDryPrinter ? 2 : 0) +
     (hasAiPacs ? 2 : 0) +
     (hasTeleradiology ? 2 : 0) +
     (hasVipLounge ? 2 : 0);
@@ -2956,5 +3312,396 @@ export function evaluateExposure(params: {
     qualityBonus,
     totalEarned,
     filmConsumed,
+  };
+}
+
+export function getEffectiveUltrasoundProtocol(
+  exam: ExamProtocol,
+  patientAge?: number
+): {
+  requiredProbe: 'CONVEX' | 'LINEAR' | 'PHASED';
+  requiredPlane: 'LONGITUDINAL' | 'TRANSVERSE' | 'OBLIQUE';
+  requiredMode: 'B_MODE' | 'COLOR_DOPPLER' | 'M_MODE';
+  frequencyRangeMhz: [number, number];
+  depthRangeCm: [number, number];
+  focusRangeCm: [number, number];
+  gainRangePct: [number, number];
+  isPediatric: boolean;
+} {
+  const isPediatric = isPediatricPatientAge(patientAge);
+  switch (exam.region) {
+    case 'pregnancy_abdomen':
+      return {
+        requiredProbe: 'CONVEX',
+        requiredPlane: 'TRANSVERSE',
+        requiredMode: 'M_MODE',
+        frequencyRangeMhz: [3.0, 4.0],
+        depthRangeCm: [15, 19],
+        focusRangeCm: [9, 14],
+        gainRangePct: [50, 72],
+        isPediatric: false,
+      };
+    case 'liver_gallbladder':
+      return isPediatric
+        ? {
+            requiredProbe: 'CONVEX',
+            requiredPlane: 'OBLIQUE',
+            requiredMode: 'B_MODE',
+            frequencyRangeMhz: [4.0, 5.0],
+            depthRangeCm: [10, 13],
+            focusRangeCm: [6, 9],
+            gainRangePct: [50, 72],
+            isPediatric: true,
+          }
+        : {
+            requiredProbe: 'CONVEX',
+            requiredPlane: 'OBLIQUE',
+            requiredMode: 'B_MODE',
+            frequencyRangeMhz: [3.0, 4.5],
+            depthRangeCm: [13, 17],
+            focusRangeCm: [8, 12],
+            gainRangePct: [50, 72],
+            isPediatric: false,
+          };
+    case 'thyroid':
+      return {
+        requiredProbe: 'LINEAR',
+        requiredPlane: 'TRANSVERSE',
+        requiredMode: 'COLOR_DOPPLER',
+        frequencyRangeMhz: [6.0, 7.0],
+        depthRangeCm: [8, 10],
+        focusRangeCm: [4, 6],
+        gainRangePct: [50, 72],
+        isPediatric,
+      };
+    case 'cardiac_echo':
+      return isPediatric
+        ? {
+            requiredProbe: 'PHASED',
+            requiredPlane: 'OBLIQUE',
+            requiredMode: 'M_MODE',
+            frequencyRangeMhz: [3.5, 4.5],
+            depthRangeCm: [11, 14],
+            focusRangeCm: [6, 9],
+            gainRangePct: [50, 72],
+            isPediatric: true,
+          }
+        : {
+            requiredProbe: 'PHASED',
+            requiredPlane: 'OBLIQUE',
+            requiredMode: 'M_MODE',
+            frequencyRangeMhz: [2.5, 3.5],
+            depthRangeCm: [14, 18],
+            focusRangeCm: [8, 12],
+            gainRangePct: [50, 72],
+            isPediatric: false,
+          };
+    case 'pelvis_bladder':
+      return isPediatric
+        ? {
+            requiredProbe: 'CONVEX',
+            requiredPlane: 'LONGITUDINAL',
+            requiredMode: 'B_MODE',
+            frequencyRangeMhz: [4.5, 5.5],
+            depthRangeCm: [9, 12],
+            focusRangeCm: [5, 8],
+            gainRangePct: [50, 72],
+            isPediatric: true,
+          }
+        : {
+            requiredProbe: 'CONVEX',
+            requiredPlane: 'LONGITUDINAL',
+            requiredMode: 'B_MODE',
+            frequencyRangeMhz: [3.5, 5.0],
+            depthRangeCm: [12, 16],
+            focusRangeCm: [7, 11],
+            gainRangePct: [50, 72],
+            isPediatric: false,
+          };
+    case 'kidney':
+    default:
+      if (isPediatric) {
+        return {
+          requiredProbe: 'CONVEX',
+          requiredPlane: 'LONGITUDINAL',
+          requiredMode: 'COLOR_DOPPLER',
+          frequencyRangeMhz: [4.5, 5.5],
+          depthRangeCm: [9, 12],
+          focusRangeCm: [5, 9],
+          gainRangePct: [50, 72],
+          isPediatric: true,
+        };
+      }
+      return {
+        requiredProbe: 'CONVEX',
+        requiredPlane: 'LONGITUDINAL',
+        requiredMode: 'COLOR_DOPPLER',
+        frequencyRangeMhz: [3.5, 4.5],
+        depthRangeCm: [12, 15],
+        focusRangeCm: [7, 11],
+        gainRangePct: [50, 72],
+        isPediatric: false,
+      };
+  }
+}
+
+export const ULTRASOUND_TARGET_SPOTS: Record<
+  | 'kidney'
+  | 'pregnancy_abdomen'
+  | 'liver_gallbladder'
+  | 'thyroid'
+  | 'cardiac_echo'
+  | 'pelvis_bladder',
+  {x: number; y: number; zoneAr: string; zoneEn: string}
+> = {
+  kidney: {
+    x: 0.65,
+    y: -0.26,
+    zoneAr: 'الخاصرة (منطقة الكلية)',
+    zoneEn: 'Flank (Renal Area)',
+  },
+  pregnancy_abdomen: {
+    x: 0.0,
+    y: -0.34,
+    zoneAr: 'منتصف البطن (الرحم)',
+    zoneEn: 'Mid Belly (Obstetric)',
+  },
+  liver_gallbladder: {
+    x: -0.58,
+    y: -0.02,
+    zoneAr: 'أعلى يمين البطن (الكبد والمرارة)',
+    zoneEn: 'Upper-Right Belly (Liver & GB)',
+  },
+  thyroid: {
+    x: 0.0,
+    y: 0.88,
+    zoneAr: 'أسفل مقدمة العنق (الغدة الدرقية)',
+    zoneEn: 'Lower Front Neck (Thyroid)',
+  },
+  cardiac_echo: {
+    x: 0.42,
+    y: 0.36,
+    zoneAr: 'يسار الصدر (فوق القلب)',
+    zoneEn: 'Left Chest (Cardiac Apex)',
+  },
+  pelvis_bladder: {
+    x: 0.0,
+    y: -0.68,
+    zoneAr: 'أسفل البطن (فوق المثانة)',
+    zoneEn: 'Lower Abdomen (Bladder)',
+  },
+};
+
+export function isUltrasoundProbeAligned(
+  probePos: {x: number; y: number},
+  region: keyof typeof ULTRASOUND_TARGET_SPOTS
+): boolean {
+  const spot = ULTRASOUND_TARGET_SPOTS[region];
+  return Math.hypot(probePos.x - spot.x, probePos.y - spot.y) <= 0.28;
+}
+
+export function evaluateUltrasoundScan(params: {
+  exam: ExamProtocol;
+  selectedTarget:
+    | 'kidney'
+    | 'pregnancy_abdomen'
+    | 'liver_gallbladder'
+    | 'thyroid'
+    | 'cardiac_echo'
+    | 'pelvis_bladder';
+  probeType: 'CONVEX' | 'LINEAR' | 'PHASED';
+  frequencyMhz: number;
+  depthCm: number;
+  gelApplied: boolean;
+  probePlaced: boolean;
+  probeAligned: boolean;
+  patientAge?: number;
+  ownedUpgrades: UpgradeId[];
+}): ScanEvaluation {
+  const {
+    exam,
+    selectedTarget,
+    probeType,
+    frequencyMhz,
+    depthCm,
+    gelApplied,
+    probePlaced,
+    probeAligned,
+    patientAge,
+    ownedUpgrades,
+  } = params;
+
+  if (selectedTarget !== exam.region) {
+    return {
+      success: false,
+      reasonCode: 'WRONG_REGION',
+      titleAr: 'اختيار فحص سونار خاطئ!',
+      feedbackAr: `المريض يطلب ${exam.titleAr}، لكنك ضبطت جهاز السونار على ${REGION_LABELS_AR[selectedTarget]}. اختر الفحص المطابق في لوحة السونار وأعد المسح.`,
+      targetRegionScanned: selectedTarget,
+      targetSideScanned: 'NONE',
+      exposureDelta: 0,
+      baseEarned: 0,
+      safetyBonus: 0,
+      qualityBonus: 0,
+      totalEarned: 0,
+      filmConsumed: 0,
+    };
+  }
+
+  const targetSpot = ULTRASOUND_TARGET_SPOTS[selectedTarget];
+
+  if (!gelApplied) {
+    return {
+      success: false,
+      reasonCode: 'WRONG_POSTURE',
+      titleAr: 'لم يتم وضع جل السونار!',
+      feedbackAr: `امسك علبة الجل أولاً وضع الجل الصوتي على ${targetSpot.zoneAr} ثم أعد المسح.`,
+      targetRegionScanned: selectedTarget,
+      targetSideScanned: 'NONE',
+      exposureDelta: -1,
+      baseEarned: 0,
+      safetyBonus: 0,
+      qualityBonus: 0,
+      totalEarned: 0,
+      filmConsumed: 0,
+    };
+  }
+
+  if (!probePlaced || !probeAligned) {
+    return {
+      success: false,
+      reasonCode: 'WRONG_POSTURE',
+      titleAr: !probePlaced
+        ? 'لم يتم وضع البروب على المريض!'
+        : 'موضع البروب بعيد عن منطقة الفحص!',
+      feedbackAr: !probePlaced
+        ? `خذ بروب السونار بيدك وضعه على ${targetSpot.zoneAr} قبل بدء المسح.`
+        : `حرّك بروب السونار فوق الدائرة المضيئة عند ${targetSpot.zoneAr} حتى يتطابق باللون الأخضر ثم ابدأ الفحص.`,
+      targetRegionScanned: selectedTarget,
+      targetSideScanned: 'NONE',
+      exposureDelta: 0,
+      baseEarned: 0,
+      safetyBonus: 0,
+      qualityBonus: 0,
+      totalEarned: 0,
+      filmConsumed: 0,
+    };
+  }
+
+  const proto = getEffectiveUltrasoundProtocol(exam, patientAge);
+
+  const probeLabelsAr: Record<'CONVEX' | 'LINEAR' | 'PHASED', string> = {
+    CONVEX: 'المسبار المحدب (Convex)',
+    LINEAR: 'المسبار الخطي السطحي (Linear)',
+    PHASED: 'المسبار القلبي (Phased Array)',
+  };
+
+  if (probeType !== proto.requiredProbe) {
+    return {
+      success: false,
+      reasonCode: 'WRONG_PROJECTION',
+      titleAr: 'نوع المسبار غير مناسب للفحص!',
+      feedbackAr: `استخدمت ${probeLabelsAr[probeType]}، بينما فحص ${exam.regionLabelAr} يتطلب ${probeLabelsAr[proto.requiredProbe]}.`,
+      targetRegionScanned: selectedTarget,
+      targetSideScanned: 'NONE',
+      exposureDelta: 0,
+      baseEarned: 0,
+      safetyBonus: 0,
+      qualityBonus: 0,
+      totalEarned: 0,
+      filmConsumed: 0,
+    };
+  }
+
+  const [minFreq, maxFreq] = proto.frequencyRangeMhz;
+  const [minDepth, maxDepth] = proto.depthRangeCm;
+
+  if (frequencyMhz < minFreq - 0.8 || frequencyMhz > maxFreq + 0.8) {
+    const tooHigh = frequencyMhz > maxFreq + 0.8;
+    return {
+      success: false,
+      reasonCode: tooHigh ? 'UNDEREXPOSED' : 'OVEREXPOSED',
+      titleAr: tooHigh
+        ? 'تردد المسبار مرتفع جداً (اختراق ضعيف)'
+        : 'تردد المسبار منخفض جداً (تشويش التفاصيل)',
+      feedbackAr: proto.isPediatric
+        ? `المريض طفل ويتطلب تردداً مناسباً (${minFreq.toFixed(1)}–${maxFreq.toFixed(1)} MHz)، بينما القيمة الحالية ${frequencyMhz.toFixed(1)} MHz.`
+        : `التردد المستخدم (${frequencyMhz.toFixed(1)} MHz) خارج النطاق المناسب (${minFreq.toFixed(1)}–${maxFreq.toFixed(1)} MHz). عدّل التردد وأعد المسح.`,
+      targetRegionScanned: selectedTarget,
+      targetSideScanned: 'NONE',
+      exposureDelta: tooHigh ? -1 : 1,
+      baseEarned: 0,
+      safetyBonus: 0,
+      qualityBonus: 0,
+      totalEarned: 0,
+      filmConsumed: 0,
+    };
+  }
+
+  if (depthCm < minDepth - 2 || depthCm > maxDepth + 2) {
+    const tooShallow = depthCm < minDepth - 2;
+    return {
+      success: false,
+      reasonCode: tooShallow ? 'UNDEREXPOSED' : 'OVEREXPOSED',
+      titleAr: tooShallow
+        ? 'عمق التصوير سطحي جداً (العضو مقصوص)'
+        : 'عمق التصوير مبالغ فيه (تفاصيل صغيرة)',
+      feedbackAr: `عمق التصوير (${depthCm} cm) خارج النطاق المناسب (${minDepth}–${maxDepth} cm${proto.isPediatric ? ' للأطفال' : ''}). اضبط العمق لاحتواء العضو بالكامل.`,
+      targetRegionScanned: selectedTarget,
+      targetSideScanned: 'NONE',
+      exposureDelta: tooShallow ? -1 : 1,
+      baseEarned: 0,
+      safetyBonus: 0,
+      qualityBonus: 0,
+      totalEarned: 0,
+      filmConsumed: 0,
+    };
+  }
+
+  const baseEarned = exam.baseFee; // $20 per Ultrasound exam
+  const hasProtocolAssist = ownedUpgrades.includes('protocol_assist');
+  const hasHepaSterilizer = ownedUpgrades.includes('hepa_sterilizer');
+  const hasDryPrinter = ownedUpgrades.includes('dry_laser_printer');
+  const hasAiPacs = ownedUpgrades.includes('ai_pacs');
+  const hasTeleradiology = ownedUpgrades.includes('teleradiology_link');
+  const hasVipLounge = ownedUpgrades.includes('vip_lounge');
+
+  // Cap every shop device reward at $2 max per exam
+  const qualityBonus =
+    (hasProtocolAssist ? 1 : 0) +
+    (hasHepaSterilizer ? 2 : 0) +
+    (hasDryPrinter ? 2 : 0) +
+    (hasAiPacs ? 2 : 0) +
+    (hasTeleradiology ? 2 : 0) +
+    (hasVipLounge ? 2 : 0);
+
+  const successFeedbackMap: Record<string, string> = {
+    us_ob_abdomen:
+      'تموضع ممتاز للجل والبروب على منتصف البطن — نبض الجنين والسائل الأمنيوسي واضحان بدقة عالية.',
+    us_liver_gb:
+      'تموضع دقيق للبروب أعلى يمين البطن — نسيج الكبد والمرارة واضحان بدقة ممتازة.',
+    us_thyroid:
+      'مسح خطي دقيق للغدة الدرقية أسفل العنق — الفصان والتروية الدموية واضحة بحدة تشخيصية عالية.',
+    us_cardiac_echo:
+      'إيكو قلبي متقن بالمسبار القلبي يسار الصدر — حجرات القلب وحركة الصمامات ظاهرة بوضوح.',
+    us_pelvis_bladder:
+      'مسح واضح للحوض والمثانة أسفل البطن — جدار المثانة والتفاصيل الداخلية واضحة تماماً.',
+    us_renal:
+      'تموضع مثالي للجل والبروب على منطقة الخاصرة — تروية الكلى والأنسجة واضحة بدقة تشخيصية ممتازة.',
+  };
+
+  return {
+    success: true,
+    reasonCode: 'OPTIMAL',
+    titleAr: 'صورة سونار واضحة ومعتمدة',
+    feedbackAr: `${successFeedbackMap[exam.id] || successFeedbackMap.us_renal} يمكنك الآن اعتماد النتيجة وتحصيل الرسوم.`,
+    targetRegionScanned: selectedTarget,
+    targetSideScanned: 'NONE',
+    exposureDelta: 0,
+    baseEarned,
+    safetyBonus: 0,
+    qualityBonus,
+    totalEarned: baseEarned + qualityBonus,
+    filmConsumed: 0,
   };
 }

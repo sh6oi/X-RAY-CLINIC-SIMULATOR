@@ -12,7 +12,11 @@ import {
   type User,
 } from 'firebase/auth';
 import {getDatabase, get, onValue, ref, set} from 'firebase/database';
-import type {ClinicSaveState} from './types/radiology';
+import type {
+  Challenge100State,
+  ClinicSaveState,
+  UpgradeId,
+} from './types/radiology';
 
 const firebaseConfig = {
   apiKey: 'AIzaSyAalmn8YA_1pYiUGCCD19SZjwQ5OOeXzpU',
@@ -94,13 +98,239 @@ function sanitizeImagePathForRtdb(raw: unknown): string | undefined {
   return trimmed;
 }
 
+const CH100_TOKEN_PREFIX = '__ch100:';
+const GEL_TOKEN_PREFIX = '__gel:';
+
+const CHALLENGE_STATUS_RANK: Record<Challenge100State['status'], number> = {
+  AVAILABLE: 0,
+  ACTIVE: 1,
+  EXPIRED: 2,
+  COMPLETED: 3,
+};
+
+function sanitizeChallengeForCloud(
+  raw?: Partial<Challenge100State> | null
+): Challenge100State {
+  if (!raw || typeof raw !== 'object') {
+    return {status: 'AVAILABLE', patientsCompleted: 0, rewardClaimed: false};
+  }
+  const status: Challenge100State['status'] =
+    raw.status === 'ACTIVE' ||
+    raw.status === 'COMPLETED' ||
+    raw.status === 'EXPIRED'
+      ? raw.status
+      : 'AVAILABLE';
+  const startedAt =
+    typeof raw.startedAt === 'number' && raw.startedAt > 0
+      ? Math.round(raw.startedAt)
+      : undefined;
+  const expiresAt =
+    typeof raw.expiresAt === 'number' && raw.expiresAt > 0
+      ? Math.round(raw.expiresAt)
+      : undefined;
+  const completedAt =
+    typeof raw.completedAt === 'number' && raw.completedAt > 0
+      ? Math.round(raw.completedAt)
+      : undefined;
+  const patientsCompleted =
+    typeof raw.patientsCompleted === 'number' && raw.patientsCompleted >= 0
+      ? Math.min(100, Math.round(raw.patientsCompleted))
+      : 0;
+  return stripUndefined({
+    status,
+    ...(startedAt ? {startedAt} : {}),
+    ...(expiresAt ? {expiresAt} : {}),
+    patientsCompleted,
+    rewardClaimed: Boolean(raw.rewardClaimed),
+    ...(completedAt ? {completedAt} : {}),
+  });
+}
+
+function encodeChallenge100Token(ch?: Challenge100State | null): string | null {
+  if (!ch || ch.status === 'AVAILABLE') return null;
+  const code =
+    ch.status === 'COMPLETED' ? 'C' : ch.status === 'EXPIRED' ? 'E' : 'A';
+  const startSec = ch.startedAt
+    ? Math.floor(ch.startedAt / 1000).toString(36)
+    : '0';
+  const expSec = ch.expiresAt
+    ? Math.floor(ch.expiresAt / 1000).toString(36)
+    : '0';
+  const count = Math.max(
+    0,
+    Math.min(100, Math.round(ch.patientsCompleted || 0))
+  );
+  const claimed = ch.rewardClaimed ? '1' : '0';
+  const compSec = ch.completedAt
+    ? Math.floor(ch.completedAt / 1000).toString(36)
+    : '0';
+  const token = `${CH100_TOKEN_PREFIX}${code}:${startSec}:${expSec}:${count}:${claimed}:${compSec}`;
+  return token.length <= 40 ? token : null;
+}
+
+function decodeChallenge100Token(token: string): Challenge100State | null {
+  if (!token.startsWith(CH100_TOKEN_PREFIX)) return null;
+  const parts = token.slice(CH100_TOKEN_PREFIX.length).split(':');
+  if (parts.length < 5) return null;
+  const [code, start36, exp36, countStr, claimedStr, comp36] = parts;
+  const status: Challenge100State['status'] =
+    code === 'C'
+      ? 'COMPLETED'
+      : code === 'E'
+        ? 'EXPIRED'
+        : code === 'A'
+          ? 'ACTIVE'
+          : 'AVAILABLE';
+  const startSec = parseInt(start36, 36);
+  const expSec = parseInt(exp36, 36);
+  const compSec = comp36 ? parseInt(comp36, 36) : 0;
+  const count = parseInt(countStr, 10);
+  return sanitizeChallengeForCloud({
+    status,
+    startedAt: Number.isFinite(startSec) && startSec > 0 ? startSec * 1000 : undefined,
+    expiresAt: Number.isFinite(expSec) && expSec > 0 ? expSec * 1000 : undefined,
+    patientsCompleted: Number.isFinite(count) ? count : 0,
+    rewardClaimed: claimedStr === '1',
+    completedAt: Number.isFinite(compSec) && compSec > 0 ? compSec * 1000 : undefined,
+  });
+}
+
+function encodeGelToken(gelUses?: number): string | null {
+  if (typeof gelUses !== 'number' || !Number.isFinite(gelUses)) return null;
+  const clamped = Math.max(0, Math.min(9999, Math.round(gelUses)));
+  return `${GEL_TOKEN_PREFIX}${clamped}`;
+}
+
+function decodeGelToken(token: string): number | null {
+  if (!token.startsWith(GEL_TOKEN_PREFIX)) return null;
+  const parsed = parseInt(token.slice(GEL_TOKEN_PREFIX.length), 10);
+  return Number.isFinite(parsed) && parsed >= 0 ? parsed : null;
+}
+
+export function mergeChallenge100(
+  a?: Challenge100State | null,
+  b?: Challenge100State | null
+): Challenge100State | undefined {
+  if (!a && !b) return undefined;
+  const cleanA = a ? sanitizeChallengeForCloud(a) : null;
+  const cleanB = b ? sanitizeChallengeForCloud(b) : null;
+  if (!cleanA) return cleanB ?? undefined;
+  if (!cleanB) return cleanA;
+
+  const rankA = CHALLENGE_STATUS_RANK[cleanA.status] ?? 0;
+  const rankB = CHALLENGE_STATUS_RANK[cleanB.status] ?? 0;
+  if (rankA > rankB) return cleanA;
+  if (rankB > rankA) return cleanB;
+
+  if (cleanA.status === 'ACTIVE') {
+    const startedAt =
+      cleanA.startedAt && cleanB.startedAt
+        ? Math.min(cleanA.startedAt, cleanB.startedAt)
+        : cleanA.startedAt || cleanB.startedAt;
+    const expiresAt =
+      cleanA.expiresAt && cleanB.expiresAt
+        ? Math.min(cleanA.expiresAt, cleanB.expiresAt)
+        : cleanA.expiresAt || cleanB.expiresAt;
+    return sanitizeChallengeForCloud({
+      status: 'ACTIVE',
+      startedAt,
+      expiresAt,
+      patientsCompleted: Math.max(
+        cleanA.patientsCompleted || 0,
+        cleanB.patientsCompleted || 0
+      ),
+      rewardClaimed: Boolean(cleanA.rewardClaimed || cleanB.rewardClaimed),
+    });
+  }
+
+  return sanitizeChallengeForCloud({
+    ...cleanA,
+    patientsCompleted: Math.max(
+      cleanA.patientsCompleted || 0,
+      cleanB.patientsCompleted || 0
+    ),
+    rewardClaimed: Boolean(cleanA.rewardClaimed || cleanB.rewardClaimed),
+    completedAt: cleanA.completedAt || cleanB.completedAt,
+  });
+}
+
+function stripMetaTokens(upgrades: unknown): UpgradeId[] {
+  if (!Array.isArray(upgrades)) return [];
+  return upgrades.filter(
+    (u): u is UpgradeId =>
+      typeof u === 'string' &&
+      !u.startsWith(CH100_TOKEN_PREFIX) &&
+      !u.startsWith(GEL_TOKEN_PREFIX)
+  );
+}
+
+function attachMetaTokens(save: ClinicSaveState): string[] {
+  const clean = stripMetaTokens(save.ownedUpgrades);
+  const out: string[] = [...clean];
+  const chToken = encodeChallenge100Token(save.challenge100);
+  if (chToken) out.push(chToken);
+  const gelToken = encodeGelToken(save.gelUses);
+  if (gelToken) out.push(gelToken);
+  return out;
+}
+
+export function hydrateSaveFromRtdb(
+  raw: ClinicSaveState | null | undefined
+): ClinicSaveState | null {
+  if (!raw || typeof raw !== 'object') return null;
+  const rawUpgrades = Array.isArray(raw.ownedUpgrades)
+    ? (raw.ownedUpgrades as unknown[])
+    : [];
+
+  let decodedChallenge: Challenge100State | null = null;
+  let decodedGel: number | null = null;
+  const cleanUpgrades: UpgradeId[] = [];
+
+  for (const item of rawUpgrades) {
+    if (typeof item !== 'string') continue;
+    if (item.startsWith(CH100_TOKEN_PREFIX)) {
+      const parsed = decodeChallenge100Token(item);
+      if (parsed) {
+        decodedChallenge = mergeChallenge100(decodedChallenge, parsed) ?? parsed;
+      }
+      continue;
+    }
+    if (item.startsWith(GEL_TOKEN_PREFIX)) {
+      const parsed = decodeGelToken(item);
+      if (parsed !== null) decodedGel = parsed;
+      continue;
+    }
+    cleanUpgrades.push(item as UpgradeId);
+  }
+
+  const mergedChallenge = mergeChallenge100(raw.challenge100, decodedChallenge);
+  const resolvedGel =
+    typeof raw.gelUses === 'number' && Number.isFinite(raw.gelUses)
+      ? raw.gelUses
+      : decodedGel !== null
+        ? decodedGel
+        : undefined;
+
+  return stripUndefined({
+    ...raw,
+    ownedUpgrades: cleanUpgrades,
+    ...(mergedChallenge ? {challenge100: mergedChallenge} : {}),
+    ...(typeof resolvedGel === 'number' ? {gelUses: resolvedGel} : {}),
+  });
+}
+
 function buildRtdbCases(
   cases: ClinicSaveState['completedCases'] | undefined,
-  includeExtended: boolean
+  includeExtended: boolean,
+  legacyModalityCompat = false
 ) {
   return (Array.isArray(cases) ? cases : []).slice(0, 60).map((c) => {
     const avatar = sanitizeImagePathForRtdb(c.patientAvatarPath);
     const examImg = sanitizeImagePathForRtdb(c.examImagePath);
+    const safeModality =
+      legacyModalityCompat && c.modality === 'ULTRASOUND'
+        ? 'XRAY'
+        : c.modality || 'XRAY';
     return stripUndefined({
       id: String(c.id || `case-${Date.now()}`),
       patientNameAr: String(c.patientNameAr || '').slice(0, 118),
@@ -110,7 +340,7 @@ function buildRtdbCases(
         : {}),
       examTitleAr: String(c.examTitleAr || '').slice(0, 198),
       ...(examImg ? {examImagePath: examImg} : {}),
-      modality: c.modality || 'XRAY',
+      modality: safeModality,
       ...(includeExtended && c.sideUsed ? {sideUsed: c.sideUsed} : {}),
       ...(includeExtended && typeof c.hasFracture === 'boolean'
         ? {hasFracture: c.hasFracture}
@@ -130,20 +360,28 @@ function buildRtdbCases(
 
 function buildSanitizedSavePayload(
   save: ClinicSaveState,
-  includeExtendedCaseFields: boolean
+  includeExtendedCaseFields: boolean,
+  includeModernTopLevelFields = true
 ): ClinicSaveState {
+  const cleanChallenge = sanitizeChallengeForCloud(save.challenge100);
   return stripUndefined({
     cash: Math.max(0, Number(save.cash) || 0),
     totalRevenue: Math.max(0, Number(save.totalRevenue) || 0),
     films: Math.max(0, Number(save.films) || 0),
+    ...(includeModernTopLevelFields && typeof save.gelUses === 'number'
+      ? {gelUses: Math.max(0, Math.min(10000, Math.round(save.gelUses)))}
+      : {}),
     cartonsBought: Math.max(0, Number(save.cartonsBought) || 0),
     patientsServed: Math.max(0, Number(save.patientsServed) || 0),
     retakesCount: Math.max(0, Number(save.retakesCount) || 0),
     filmDebt: Math.max(0, Number(save.filmDebt) || 0),
-    ownedUpgrades: Array.isArray(save.ownedUpgrades) ? save.ownedUpgrades : [],
+    ownedUpgrades: (includeModernTopLevelFields
+      ? stripMetaTokens(save.ownedUpgrades)
+      : attachMetaTokens(save)) as ClinicSaveState['ownedUpgrades'],
     completedCases: buildRtdbCases(
       save.completedCases,
-      includeExtendedCaseFields
+      includeExtendedCaseFields,
+      !includeModernTopLevelFields
     ) as ClinicSaveState['completedCases'],
     soundEnabled: Boolean(save.soundEnabled),
     updatedAt: Number(save.updatedAt) || Date.now(),
@@ -160,13 +398,15 @@ function buildSanitizedSavePayload(
     dailyFilmsUsed: Math.max(0, Number(save.dailyFilmsUsed) || 0),
     dayCompletedAwaitingNext: Boolean(save.dayCompletedAwaitingNext),
     dayHistory: Array.isArray(save.dayHistory) ? save.dayHistory.slice(0, 30) : [],
+    ...(includeModernTopLevelFields ? {challenge100: cleanChallenge} : {}),
   });
 }
 
 /**
  * Legacy-compatible subset matching older database.rules.json schemas
- * (before daily shift fields were added), used only as final fallback if
- * live RTDB rules reject daily fields with PERMISSION_DENIED.
+ * (before daily shift / challenge100 fields were added), embedding compact
+ * challenge100 & gelUses tokens inside ownedUpgrades (<= 40 chars each) so
+ * one-time challenge progress still persists across devices immediately.
  */
 function toLegacyRtdbSavePayload(save: ClinicSaveState): ClinicSaveState {
   return stripUndefined({
@@ -177,10 +417,11 @@ function toLegacyRtdbSavePayload(save: ClinicSaveState): ClinicSaveState {
     patientsServed: Math.max(0, Number(save.patientsServed) || 0),
     retakesCount: Math.max(0, Number(save.retakesCount) || 0),
     filmDebt: Math.max(0, Number(save.filmDebt) || 0),
-    ownedUpgrades: Array.isArray(save.ownedUpgrades) ? save.ownedUpgrades : [],
+    ownedUpgrades: attachMetaTokens(save) as ClinicSaveState['ownedUpgrades'],
     completedCases: buildRtdbCases(
       save.completedCases,
-      false
+      false,
+      true
     ) as ClinicSaveState['completedCases'],
     soundEnabled: Boolean(save.soundEnabled),
     updatedAt: Number(save.updatedAt) || Date.now(),
@@ -243,13 +484,24 @@ export function getProgressScore(
   s: Partial<ClinicSaveState> | null | undefined
 ): number {
   if (!s) return -1;
+  const ch = s.challenge100;
+  const challengeScore =
+    ch?.status === 'COMPLETED'
+      ? 800000
+      : ch?.status === 'EXPIRED'
+        ? 600000
+        : ch?.status === 'ACTIVE'
+          ? 50000 + (ch.patientsCompleted || 0) * 5000
+          : 0;
+  const realUpgradeCount = stripMetaTokens(s.ownedUpgrades).length;
   return (
     (s.patientsServed || 0) * 1000000 +
     ((s.currentDay || 1) - 1) * 500000 +
     (s.dailyPatientsHandled || 0) * 100000 +
     (s.totalRevenue || 0) * 1000 +
-    (s.ownedUpgrades?.length || 0) * 250000 +
+    realUpgradeCount * 250000 +
     (s.dayHistory?.length || 0) * 100000 +
+    challengeScore +
     (s.cartonsBought || 0) * 10000 +
     (s.retakesCount || 0) * 1000 +
     (s.dailyFilmsUsed || 0) * 500 +
@@ -278,7 +530,7 @@ async function writeRtdbSave(
   uid: string,
   stamped: ClinicSaveState
 ): Promise<{ok: boolean; permissionDenied: boolean}> {
-  const tier1Payload = buildSanitizedSavePayload(stamped, true);
+  const tier1Payload = buildSanitizedSavePayload(stamped, true, true);
   try {
     await set(ref(rtdb, `clinics/${uid}/save`), tier1Payload);
     return {ok: true, permissionDenied: false};
@@ -287,12 +539,12 @@ async function writeRtdbSave(
       return {ok: false, permissionDenied: false};
     }
 
-    // Tier 2: Keep ALL daily fields (currentDay, dailyPatientsHandled, dayHistory, etc.)
-    // while omitting only newly added CompletedCase keys if live rules don't allow them yet.
+    // Tier 2: Keep ALL daily fields while encoding challenge100 & gelUses inside ownedUpgrades
+    // (compatible with already-deployed strict RTDB database.rules.json).
     try {
       await set(
         ref(rtdb, `clinics/${uid}/save`),
-        buildSanitizedSavePayload(stamped, false)
+        buildSanitizedSavePayload(stamped, true, false)
       );
       return {ok: true, permissionDenied: false};
     } catch (tier2Err) {
@@ -300,18 +552,31 @@ async function writeRtdbSave(
         return {ok: false, permissionDenied: false};
       }
 
-      // Tier 3: Minimal legacy payload if live RTDB rules lack daily shift fields
+      // Tier 2b: Same as Tier 2 without newer extended CompletedCase fields
       try {
         await set(
           ref(rtdb, `clinics/${uid}/save`),
-          toLegacyRtdbSavePayload(stamped)
+          buildSanitizedSavePayload(stamped, false, false)
         );
         return {ok: true, permissionDenied: false};
-      } catch (fallbackErr) {
-        return {
-          ok: false,
-          permissionDenied: isPermissionDeniedError(fallbackErr),
-        };
+      } catch (tier2bErr) {
+        if (!isPermissionDeniedError(tier2bErr)) {
+          return {ok: false, permissionDenied: false};
+        }
+
+        // Tier 3: Minimal legacy payload (still preserves challenge100 & gelUses tokens)
+        try {
+          await set(
+            ref(rtdb, `clinics/${uid}/save`),
+            toLegacyRtdbSavePayload(stamped)
+          );
+          return {ok: true, permissionDenied: false};
+        } catch (fallbackErr) {
+          return {
+            ok: false,
+            permissionDenied: isPermissionDeniedError(fallbackErr),
+          };
+        }
       }
     }
   }
@@ -354,33 +619,67 @@ export async function loadClinicProgressFromCloud(
     const snap = await get(ref(rtdb, `clinics/${uid}/save`));
     cloudReachable = true;
     if (snap.exists()) {
-      const cloudData = snap.val() as ClinicSaveState;
+      const cloudData =
+        hydrateSaveFromRtdb(snap.val() as ClinicSaveState) ??
+        (snap.val() as ClinicSaveState);
+      const cleanLocal = localData
+        ? hydrateSaveFromRtdb(localData) ?? localData
+        : null;
+      const mergedChallenge = mergeChallenge100(
+        cloudData.challenge100,
+        cleanLocal?.challenge100
+      );
       const cloudTime = cloudData.updatedAt || 0;
-      const localTime = localData?.updatedAt || 0;
+      const localTime = cleanLocal?.updatedAt || 0;
       const cloudScore = getProgressScore(cloudData);
-      const localScore = getProgressScore(localData);
+      const localScore = getProgressScore(cleanLocal);
 
       // Keep whichever snapshot holds greater cumulative clinic progress (monotonic score),
-      // breaking ties by newest updatedAt so an older/idle device never overwrites newer progress.
+      // while ALWAYS preserving the most advanced one-time challenge100 state across devices.
       if (
-        localData &&
+        cleanLocal &&
         localScore > 0 &&
         (cloudScore <= 0 ||
           localScore > cloudScore ||
           (localScore === cloudScore && localTime > cloudTime))
       ) {
-        void writeRtdbSave(uid, stripUndefined(localData));
+        const mergedLocal: ClinicSaveState = stripUndefined({
+          ...cleanLocal,
+          ...(mergedChallenge ? {challenge100: mergedChallenge} : {}),
+        });
+        void writeRtdbSave(uid, mergedLocal);
+        saveClinicProgressLocal(uid, mergedLocal);
         return {
-          saveState: localData,
+          saveState: mergedLocal,
           synced: true,
           cloudReachable: true,
           permissionDenied: false,
         };
       }
 
-      saveClinicProgressLocal(uid, cloudData);
+      const mergedCloud: ClinicSaveState = stripUndefined({
+        ...cloudData,
+        ...(mergedChallenge ? {challenge100: mergedChallenge} : {}),
+      });
+      // If local device had a started/more advanced challenge than cloud, immediately sync it up
+      const cloudChRank =
+        CHALLENGE_STATUS_RANK[cloudData.challenge100?.status ?? 'AVAILABLE'] ??
+        0;
+      const mergedChRank =
+        CHALLENGE_STATUS_RANK[mergedChallenge?.status ?? 'AVAILABLE'] ?? 0;
+      if (
+        mergedChRank > cloudChRank ||
+        (mergedChallenge?.patientsCompleted || 0) >
+          (cloudData.challenge100?.patientsCompleted || 0)
+      ) {
+        void writeRtdbSave(uid, {
+          ...mergedCloud,
+          updatedAt: Math.max(mergedCloud.updatedAt || 0, Date.now()),
+        });
+      }
+      saveClinicProgressLocal(uid, mergedCloud);
       return {
-        saveState: cloudData,
+        saveState: mergedCloud,
         synced: true,
         cloudReachable: true,
         permissionDenied: false,
@@ -393,11 +692,12 @@ export async function loadClinicProgressFromCloud(
   }
 
   if (localData) {
-    if (cloudReachable && getProgressScore(localData) > 0) {
-      void writeRtdbSave(uid, stripUndefined(localData));
+    const cleanLocal = hydrateSaveFromRtdb(localData) ?? localData;
+    if (cloudReachable && getProgressScore(cleanLocal) > 0) {
+      void writeRtdbSave(uid, stripUndefined(cleanLocal));
     }
     return {
-      saveState: localData,
+      saveState: cleanLocal,
       synced: cloudReachable,
       cloudReachable,
       permissionDenied,
@@ -421,7 +721,7 @@ export function subscribeToClinicProgress(
     saveRef,
     (snapshot) => {
       if (!snapshot.exists()) return;
-      const cloudData = snapshot.val() as ClinicSaveState;
+      const cloudData = hydrateSaveFromRtdb(snapshot.val() as ClinicSaveState);
       if (cloudData && typeof cloudData === 'object') {
         onCloudUpdate(cloudData);
       }
@@ -473,7 +773,7 @@ export async function registerTechAccount(params: {
     try {
       await set(ref(rtdb, `clinics/${cred.user.uid}`), {
         profile: profilePayload,
-        save: buildSanitizedSavePayload(stampedInit, true),
+        save: buildSanitizedSavePayload(stampedInit, true, true),
       });
       cloudReachable = true;
     } catch (err) {
@@ -481,7 +781,7 @@ export async function registerTechAccount(params: {
         try {
           await set(ref(rtdb, `clinics/${cred.user.uid}`), {
             profile: profilePayload,
-            save: buildSanitizedSavePayload(stampedInit, false),
+            save: buildSanitizedSavePayload(stampedInit, true, false),
           });
           cloudReachable = true;
         } catch (tier2Err) {

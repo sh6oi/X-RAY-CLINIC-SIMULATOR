@@ -6,19 +6,32 @@ import type {
   BodySide,
   CassetteState,
   ExamProtocol,
+  GraphicsQuality,
   Language,
   PatientCase,
   PatientPosture,
   TechLocation,
+  UltrasoundBodyPos,
+  UltrasoundHandTool,
+  UltrasoundTargetRegion,
   UpgradeId,
 } from '../types/radiology';
-import {CLINIC_ROOM_IMAGE} from '../data/radiologyData';
+import {
+  CLINIC_ROOM_IMAGE,
+  ULTRASOUND_TARGET_SPOTS,
+  isUltrasoundProbeAligned,
+} from '../data/radiologyData';
 import {
   POSTURE_SHORT_I18N,
   formatRegionWithSide,
   isBilateralRegion,
 } from '../i18n/translations';
 import {getElementStageRect, toStagePoint} from '../utils/stageViewport';
+import {
+  getRealisticPatientTextures,
+  getSharedAnatomyMaps,
+  resolvePatientVisualProfile,
+} from '../utils/realisticPatientTextures';
 
 export type SceneTargetAction =
   | {type: 'REGION'; region: BodyRegion; side?: BodySide}
@@ -33,6 +46,11 @@ export type SceneTargetAction =
   | {type: 'WAITING_DOOR'}
   | {type: 'CT_DOOR'}
   | {type: 'MRI_DOOR'}
+  | {type: 'ULTRASOUND_DOOR'}
+  | {type: 'ULTRASOUND_MACHINE'}
+  | {type: 'US_GEL_BOTTLE'}
+  | {type: 'US_PROBE_HOLSTER'}
+  | {type: 'US_TARGET_SPOT'}
   | {type: 'CONSOLE'}
   | {type: 'PC'};
 
@@ -47,6 +65,12 @@ interface RadiologyRoom3DProps {
   doorClosed: boolean;
   ctDoorOpen: boolean;
   mriDoorOpen: boolean;
+  usDoorOpen: boolean;
+  usGelApplied?: boolean;
+  usHandTool?: UltrasoundHandTool;
+  usProbePlaced?: boolean;
+  usProbePos?: UltrasoundBodyPos;
+  usTargetRegion?: UltrasoundTargetRegion;
   cassetteState: CassetteState;
   crExposedPending: boolean;
   isDeveloping: boolean;
@@ -57,6 +81,7 @@ interface RadiologyRoom3DProps {
   patientSpeech: string | null;
   language: Language;
   brightness?: number;
+  graphicsQuality?: GraphicsQuality;
   paused?: boolean;
   ownedUpgrades: UpgradeId[];
   joystickRef: React.MutableRefObject<{x: number; y: number}>;
@@ -86,6 +111,12 @@ const ANATOMY_SPOTS: HotspotLocalMeta[] = [
   {id: 'elbow', erectWorldY: 1.12, tableWorldX: -0.14, lateralOffset: 0.28},
   {id: 'lumbar', erectWorldY: 1.04, tableWorldX: -0.08, lateralOffset: 0},
   {id: 'abdomen', erectWorldY: 1.04, tableWorldX: -0.08, lateralOffset: 0},
+  {id: 'kidney', erectWorldY: 1.04, tableWorldX: -0.08, lateralOffset: 0},
+  {id: 'pregnancy_abdomen', erectWorldY: 0.98, tableWorldX: -0.02, lateralOffset: 0},
+  {id: 'liver_gallbladder', erectWorldY: 1.12, tableWorldX: -0.16, lateralOffset: 0.08},
+  {id: 'thyroid', erectWorldY: 1.48, tableWorldX: -0.52, lateralOffset: 0},
+  {id: 'cardiac_echo', erectWorldY: 1.26, tableWorldX: -0.3, lateralOffset: -0.06},
+  {id: 'pelvis_bladder', erectWorldY: 0.88, tableWorldX: 0.08, lateralOffset: 0},
   {id: 'forearm', erectWorldY: 1.0, tableWorldX: -0.02, lateralOffset: 0.3},
   {id: 'wrist', erectWorldY: 0.9, tableWorldX: 0.12, lateralOffset: 0.32},
   {id: 'hand', erectWorldY: 0.84, tableWorldX: 0.18, lateralOffset: 0.34},
@@ -103,6 +134,8 @@ const ANATOMY_SPOTS: HotspotLocalMeta[] = [
 const ERECT_STAND_X = 2.65;
 const ERECT_PATIENT_X = 2.18;
 const ERECT_Z = -0.35;
+const US_BED_X = 5.1;
+const US_BED_Z = -7.45;
 
 // Reusable math helpers outside animation loop (zero GC)
 const _camGoalPos = new THREE.Vector3();
@@ -113,25 +146,28 @@ const _right = new THREE.Vector3();
 const _headWorldPos = new THREE.Vector3();
 const _headProj = new THREE.Vector3();
 
-function hashPatientSeed(id: string): number {
-  let h = 2166136261;
-  for (let i = 0; i < id.length; i++) {
-    h ^= id.charCodeAt(i);
-    h = Math.imul(h, 16777619);
-  }
-  return h >>> 0;
-}
-
 function canStandAt(
   x: number,
   z: number,
   doorClosed: boolean,
   canEnterCt: boolean,
   canEnterMri: boolean,
-  canEnterWaiting: boolean
+  canEnterWaiting: boolean,
+  canEnterUs: boolean
 ): boolean {
-  // Patient Waiting Room (north of waiting glass wall, z < -5.0)
+  // North Wing Rooms (z < -5.0): Waiting Room (west) & Separate Ultrasound Suite (east)
   if (z < -5.0) {
+    // Separate Ultrasound Suite (x: +1.50 .. +7.10, z: -8.90 .. -5.00)
+    if (x >= 1.25) {
+      if (x < 1.5 || x > 7.1 || z < -8.9) return false;
+      // Avoid Ultrasound Examination Bed (centered at 5.10, -7.45)
+      if (x >= 3.9 && x <= 6.3 && z >= -8.02 && z <= -6.86) return false;
+      // Avoid Ultrasound Machine Cart (centered at 3.45, -7.12)
+      if (x >= 2.95 && x <= 3.95 && z >= -7.62 && z <= -6.62) return false;
+      return true;
+    }
+
+    // Patient Waiting Room (north of waiting glass wall, x < 1.25)
     if (!canEnterWaiting) return false;
     if (x < -4.95 || x > 0.9 || z < -8.42) return false;
     // Avoid waiting room bench & reception desk
@@ -140,10 +176,13 @@ function canStandAt(
     return true;
   }
 
-  // North Waiting Room door threshold (z = -5.0 .. -4.60)
+  // North Wall Door Thresholds (z = -5.0 .. -4.60): Waiting Room Door | Ultrasound Suite Door
   if (z >= -5.0 && z < -4.6) {
     if (x >= -2.72 && x <= -1.52) {
       return canEnterWaiting;
+    }
+    if (x >= 1.78 && x <= 2.84) {
+      return canEnterUs;
     }
     return false;
   }
@@ -1695,6 +1734,12 @@ export const RadiologyRoom3D: React.FC<RadiologyRoom3DProps> = ({
   doorClosed,
   ctDoorOpen,
   mriDoorOpen,
+  usDoorOpen,
+  usGelApplied = false,
+  usHandTool = 'NONE',
+  usProbePlaced = false,
+  usProbePos = {x: 0, y: -0.15},
+  usTargetRegion = 'kidney',
   cassetteState,
   crExposedPending,
   isDeveloping,
@@ -1705,6 +1750,7 @@ export const RadiologyRoom3D: React.FC<RadiologyRoom3DProps> = ({
   patientSpeech,
   language,
   brightness = 2.0,
+  graphicsQuality = 'high',
   paused = false,
   ownedUpgrades,
   joystickRef,
@@ -1726,6 +1772,12 @@ export const RadiologyRoom3D: React.FC<RadiologyRoom3DProps> = ({
   const waitingDoorOpenRef = useRef<boolean>(false);
   const ctDoorOpenRef = useRef<boolean>(ctDoorOpen);
   const mriDoorOpenRef = useRef<boolean>(mriDoorOpen);
+  const usDoorOpenRef = useRef<boolean>(usDoorOpen);
+  const usGelAppliedRef = useRef<boolean>(usGelApplied);
+  const usHandToolRef = useRef<UltrasoundHandTool>(usHandTool);
+  const usProbePlacedRef = useRef<boolean>(usProbePlaced);
+  const usProbePosRef = useRef<UltrasoundBodyPos>(usProbePos);
+  const usTargetRegionRef = useRef<UltrasoundTargetRegion>(usTargetRegion);
   const cassetteStateRef = useRef<CassetteState>(cassetteState);
   const crExposedPendingRef = useRef<boolean>(crExposedPending);
   const isDevelopingRef = useRef<boolean>(isDeveloping);
@@ -1737,6 +1789,10 @@ export const RadiologyRoom3D: React.FC<RadiologyRoom3DProps> = ({
   const languageRef = useRef<Language>(language);
   const brightnessRef = useRef<number>(brightness);
   const applyBrightnessRef = useRef<((val: number) => void) | null>(null);
+  const graphicsQualityRef = useRef<GraphicsQuality>(graphicsQuality);
+  const applyGraphicsQualityRef = useRef<((q: GraphicsQuality) => void) | null>(
+    null
+  );
   const pausedRef = useRef<boolean>(paused);
   const modalityRef = useRef(requestedExam.modality);
   const ownedUpgradesRef = useRef<UpgradeId[]>(ownedUpgrades);
@@ -1749,27 +1805,45 @@ export const RadiologyRoom3D: React.FC<RadiologyRoom3DProps> = ({
   const handReachImpulseRef = useRef<number>(0);
   const patientAppearanceRef = useRef<{
     id: string;
+    characterId?: string;
     gender: 'M' | 'F';
     age: number;
     hasPatient: boolean;
+    isPregnant: boolean;
+    isUltrasound: boolean;
     examTitleEn: string;
     postureLabel: string;
     requestedSide: BodySide;
     isUrgent: boolean;
   }>({
     id: patient?.id ?? 'default-m',
+    characterId: patient?.characterId,
     gender: patient?.gender ?? 'M',
     age: patient?.age ?? 32,
     hasPatient: Boolean(patient),
+    isPregnant: Boolean(patient?.isPregnant),
+    isUltrasound: requestedExam.modality === 'ULTRASOUND',
     examTitleEn: requestedExam.titleEn,
     postureLabel: POSTURE_SHORT_I18N.en[requestedExam.recommendedPosture],
     requestedSide: patient?.requestedSide ?? 'NONE',
     isUrgent: Boolean(patient?.isUrgent),
   });
   const waitingPatientsRef = useRef<
-    {id: string; gender: 'M' | 'F'; age: number}[]
+    {
+      id: string;
+      characterId?: string;
+      gender: 'M' | 'F';
+      age: number;
+      isPregnant?: boolean;
+    }[]
   >(
-    waitingPatients.map((p) => ({id: p.id, gender: p.gender, age: p.age}))
+    waitingPatients.map((p) => ({
+      id: p.id,
+      characterId: p.characterId,
+      gender: p.gender,
+      age: p.age,
+      isPregnant: p.isPregnant,
+    }))
   );
   const applyPatientAppearanceRef = useRef<(() => void) | null>(null);
   const applyWaitingPatientsRef = useRef<(() => void) | null>(null);
@@ -1817,6 +1891,42 @@ export const RadiologyRoom3D: React.FC<RadiologyRoom3DProps> = ({
       handReachImpulseRef.current = 1.0;
     }
   }, [mriDoorOpen]);
+
+  useEffect(() => {
+    if (usDoorOpenRef.current !== usDoorOpen) {
+      usDoorOpenRef.current = usDoorOpen;
+      handReachImpulseRef.current = 1.0;
+    }
+  }, [usDoorOpen]);
+
+  useEffect(() => {
+    if (usGelAppliedRef.current !== usGelApplied) {
+      usGelAppliedRef.current = usGelApplied;
+      if (usGelApplied) handReachImpulseRef.current = 1.0;
+    }
+  }, [usGelApplied]);
+
+  useEffect(() => {
+    if (usHandToolRef.current !== usHandTool) {
+      usHandToolRef.current = usHandTool;
+      handReachImpulseRef.current = 1.0;
+    }
+  }, [usHandTool]);
+
+  useEffect(() => {
+    if (usProbePlacedRef.current !== usProbePlaced) {
+      usProbePlacedRef.current = usProbePlaced;
+      handReachImpulseRef.current = 1.0;
+    }
+  }, [usProbePlaced]);
+
+  useEffect(() => {
+    usProbePosRef.current = usProbePos;
+  }, [usProbePos]);
+
+  useEffect(() => {
+    usTargetRegionRef.current = usTargetRegion;
+  }, [usTargetRegion]);
 
   useEffect(() => {
     if (cassetteStateRef.current !== cassetteState) {
@@ -1869,6 +1979,10 @@ export const RadiologyRoom3D: React.FC<RadiologyRoom3DProps> = ({
     applyBrightnessRef.current?.(brightness);
   }, [brightness]);
   useEffect(() => {
+    graphicsQualityRef.current = graphicsQuality;
+    applyGraphicsQualityRef.current?.(graphicsQuality);
+  }, [graphicsQuality]);
+  useEffect(() => {
     pausedRef.current = paused;
     if (!paused) {
       resumeLoopRef.current?.();
@@ -1878,9 +1992,12 @@ export const RadiologyRoom3D: React.FC<RadiologyRoom3DProps> = ({
   useEffect(() => {
     patientAppearanceRef.current = {
       id: patient?.id ?? 'default-m',
+      characterId: patient?.characterId,
       gender: patient?.gender ?? 'M',
       age: patient?.age ?? 32,
       hasPatient: Boolean(patient),
+      isPregnant: Boolean(patient?.isPregnant),
+      isUltrasound: requestedExam.modality === 'ULTRASOUND',
       examTitleEn: requestedExam.titleEn,
       postureLabel: POSTURE_SHORT_I18N.en[requestedExam.recommendedPosture],
       requestedSide: patient?.requestedSide ?? 'NONE',
@@ -1891,20 +2008,27 @@ export const RadiologyRoom3D: React.FC<RadiologyRoom3DProps> = ({
     cameraMoveActiveRef.current = true;
   }, [
     patient?.id,
+    patient?.characterId,
     patient?.gender,
     patient?.age,
+    patient?.isPregnant,
     patient?.requestedSide,
     patient?.isUrgent,
+    requestedExam.modality,
     requestedExam.titleEn,
     requestedExam.recommendedPosture,
   ]);
 
-  const waitingSignature = waitingPatients.map((p) => p.id).join('|');
+  const waitingSignature = waitingPatients
+    .map((p) => `${p.id}:${p.characterId ?? ''}`)
+    .join('|');
   useEffect(() => {
     waitingPatientsRef.current = waitingPatients.map((p) => ({
       id: p.id,
+      characterId: p.characterId,
       gender: p.gender,
       age: p.age,
+      isPregnant: p.isPregnant,
     }));
     applyWaitingPatientsRef.current?.();
   }, [waitingSignature]);
@@ -1995,12 +2119,19 @@ export const RadiologyRoom3D: React.FC<RadiologyRoom3DProps> = ({
     const initWidth = container.clientWidth || 1200;
     const initHeight = container.clientHeight || 720;
 
-    // Lightweight DPR cap so every device (including older hardware) stays fast & sharp
-    const getOptimalPixelRatio = (): number => {
-      if (isSoftwareGl || isVeryLowEnd || runtimeLowSpec) {
-        return isSoftwareGl || isVeryLowEnd ? 1 : Math.min(window.devicePixelRatio || 1, 1.25);
-      }
+    // DPR computed from selected GraphicsQuality tier (low / medium / high / ultra)
+    const getOptimalPixelRatio = (
+      q: GraphicsQuality = graphicsQualityRef.current
+    ): number => {
       const dpr = window.devicePixelRatio || 1;
+      if (isSoftwareGl) {
+        return q === 'low' ? 0.75 : 1;
+      }
+      if (q === 'low') return 0.75;
+      if (q === 'medium') return Math.min(dpr, 1.0);
+      if (q === 'ultra') return Math.min(Math.max(dpr, 2.0), 2.5);
+      // 'high'
+      if (runtimeLowSpec) return Math.min(dpr, 1.2);
       return Math.min(dpr, 1.5);
     };
 
@@ -2012,12 +2143,16 @@ export const RadiologyRoom3D: React.FC<RadiologyRoom3DProps> = ({
       return 0.95 + (clamped - 1.0) * 1.95;
     };
 
+    const initQuality = graphicsQualityRef.current;
+    const initShadows =
+      !isSoftwareGl && (initQuality === 'high' || initQuality === 'ultra');
+
     renderer.outputColorSpace = THREE.SRGBColorSpace;
     renderer.toneMapping = THREE.NeutralToneMapping;
     renderer.toneMappingExposure = mapBrightnessToExposure(brightnessRef.current);
-    renderer.setPixelRatio(getOptimalPixelRatio());
+    renderer.setPixelRatio(getOptimalPixelRatio(initQuality));
     renderer.setSize(initWidth, initHeight);
-    renderer.shadowMap.enabled = !isLowPower;
+    renderer.shadowMap.enabled = initShadows;
     renderer.shadowMap.type = THREE.PCFShadowMap;
     renderer.domElement.style.touchAction = 'none';
     container.appendChild(renderer.domElement);
@@ -2070,13 +2205,19 @@ export const RadiologyRoom3D: React.FC<RadiologyRoom3DProps> = ({
 
     // Lightweight Prefiltered Studio IBL (zero extra runtime shader lights)
     let envRenderTarget: THREE.WebGLRenderTarget | null = null;
-    const hasEnvMap = !isVeryLowEnd && !isSoftwareGl;
+    const hasEnvMap = !isSoftwareGl;
     if (hasEnvMap) {
       const pmremGenerator = new THREE.PMREMGenerator(renderer);
       pmremGenerator.compileEquirectangularShader();
       envRenderTarget = pmremGenerator.fromScene(new RoomEnvironment(), 0.04);
-      scene.environment = envRenderTarget.texture;
-      scene.environmentIntensity = 0.42;
+      scene.environment =
+        initQuality === 'low' ? null : envRenderTarget.texture;
+      scene.environmentIntensity =
+        initQuality === 'ultra'
+          ? 0.56
+          : initQuality === 'high'
+            ? 0.42
+            : 0.26;
       pmremGenerator.dispose();
     }
 
@@ -2088,17 +2229,16 @@ export const RadiologyRoom3D: React.FC<RadiologyRoom3DProps> = ({
 
     const keyLight = new THREE.DirectionalLight(0xfff9f0, 1.18);
     keyLight.position.set(2.4, 5.4, 3.4);
-    if (!isLowPower) {
-      keyLight.castShadow = true;
-      keyLight.shadow.mapSize.width = 1024;
-      keyLight.shadow.mapSize.height = 1024;
-      keyLight.shadow.camera.left = -5.5;
-      keyLight.shadow.camera.right = 7.2;
-      keyLight.shadow.camera.top = 6.5;
-      keyLight.shadow.camera.bottom = -5.5;
-      keyLight.shadow.bias = -0.0006;
-      keyLight.shadow.normalBias = 0.025;
-    }
+    keyLight.shadow.camera.left = -5.5;
+    keyLight.shadow.camera.right = 7.2;
+    keyLight.shadow.camera.top = 6.5;
+    keyLight.shadow.camera.bottom = -5.5;
+    keyLight.shadow.bias = -0.0006;
+    keyLight.shadow.normalBias = 0.025;
+    keyLight.castShadow = initShadows;
+    const initShadowRes = initQuality === 'ultra' ? 2048 : 1024;
+    keyLight.shadow.mapSize.width = initShadowRes;
+    keyLight.shadow.mapSize.height = initShadowRes;
     scene.add(keyLight);
 
     const rimLight = new THREE.DirectionalLight(0x9bd6ff, 0.48);
@@ -2550,6 +2690,85 @@ export const RadiologyRoom3D: React.FC<RadiologyRoom3DProps> = ({
     handheldCassette.visible = false;
     handsGroup.add(handheldCassette);
 
+    // 3D Acoustic Ultrasound Gel Bottle Held in Technician's Right Hand
+    const matHandGelTip = track(
+      new THREE.MeshStandardMaterial({
+        color: 0x7dd3fc,
+        emissive: 0x0284c7,
+        emissiveIntensity: 0.45,
+        roughness: 0.12,
+        transparent: true,
+        opacity: 0.85,
+      })
+    );
+    const matHandProbeAccent = track(
+      new THREE.MeshStandardMaterial({
+        color: 0x14b8a6,
+        emissive: 0x0f766e,
+        emissiveIntensity: 0.35,
+        roughness: 0.3,
+      })
+    );
+    const handheldGelBottle = new THREE.Group();
+    const hhGelBody = new THREE.Mesh(
+      track(new THREE.CylinderGeometry(0.032, 0.034, 0.145, 16)),
+      matVibrantBlue
+    );
+    handheldGelBottle.add(hhGelBody);
+    const hhGelLabel = new THREE.Mesh(
+      track(new THREE.CylinderGeometry(0.0332, 0.0342, 0.056, 16)),
+      matClinicalWhite
+    );
+    hhGelLabel.position.y = -0.008;
+    handheldGelBottle.add(hhGelLabel);
+    const hhGelNozzle = new THREE.Mesh(
+      track(new THREE.ConeGeometry(0.02, 0.052, 14)),
+      matClinicalWhite
+    );
+    hhGelNozzle.position.y = 0.098;
+    handheldGelBottle.add(hhGelNozzle);
+    const hhGelDrop = new THREE.Mesh(
+      track(new THREE.SphereGeometry(0.0085, 10, 8)),
+      matHandGelTip
+    );
+    hhGelDrop.position.y = 0.125;
+    handheldGelBottle.add(hhGelDrop);
+    handheldGelBottle.position.set(0.004, 0.052, -0.056);
+    handheldGelBottle.rotation.set(-0.46, 0.12, 0.16);
+    handheldGelBottle.visible = false;
+    rightTechHand.add(handheldGelBottle);
+
+    // 3D Ultrasound Transducer Probe Held in Technician's Right Hand
+    const handheldUsProbe = new THREE.Group();
+    const hhProbeShaft = new THREE.Mesh(
+      track(new THREE.CapsuleGeometry(0.02, 0.1, 8, 12)),
+      matClinicalWhite
+    );
+    handheldUsProbe.add(hhProbeShaft);
+    const hhProbeCollar = new THREE.Mesh(
+      track(new THREE.TorusGeometry(0.022, 0.005, 8, 16)),
+      matHandProbeAccent
+    );
+    hhProbeCollar.rotation.x = Math.PI / 2;
+    hhProbeCollar.position.y = 0.052;
+    handheldUsProbe.add(hhProbeCollar);
+    const hhProbeHead = new THREE.Mesh(
+      track(createRoundedBoxGeo(0.07, 0.034, 0.032, 0.01, 0.004)),
+      matDarkPad
+    );
+    hhProbeHead.position.y = 0.078;
+    handheldUsProbe.add(hhProbeHead);
+    const hhProbeCord = new THREE.Mesh(
+      track(new THREE.CylinderGeometry(0.0065, 0.0065, 0.12, 8)),
+      matDarkPad
+    );
+    hhProbeCord.position.y = -0.105;
+    handheldUsProbe.add(hhProbeCord);
+    handheldUsProbe.position.set(-0.006, 0.048, -0.068);
+    handheldUsProbe.rotation.set(-0.92, 0.15, 0.12);
+    handheldUsProbe.visible = false;
+    rightTechHand.add(handheldUsProbe);
+
     // =========================================================================
     // 2. CLINIC ARCHITECTURE, LEAD PARTITION WALL & SWINGING LEAD DOOR
     // =========================================================================
@@ -2622,52 +2841,136 @@ export const RadiologyRoom3D: React.FC<RadiologyRoom3DProps> = ({
     leftBaseboard.position.set(-5.28, 0.06, -3.41);
     scene.add(leftBaseboard);
 
-    // North-East Equipment Back Wall (x: +1.25 .. +7.40 at z = -4.80)
-    const backWall = new THREE.Mesh(
-      track(new THREE.BoxGeometry(6.35, 4.3, 0.18)),
+    // North-East Partition Wall Separating X-Ray Room from Dedicated Ultrasound Suite (z = -4.80)
+    // Doorway opening: x = 1.70 .. 2.90 (height 2.40m) | Observation window: x = 3.25 .. 5.25 (y: 1.15 .. 2.50)
+    const usPartLeftPillar = new THREE.Mesh(
+      track(new THREE.BoxGeometry(0.48, 4.3, 0.18)),
       matWall
     );
-    backWall.position.set(4.32, 2.15, -4.8);
-    backWall.receiveShadow = true;
-    scene.add(backWall);
+    usPartLeftPillar.position.set(1.46, 2.15, -4.8);
+    scene.add(usPartLeftPillar);
 
+    const usPartDoorHeader = new THREE.Mesh(
+      track(new THREE.BoxGeometry(1.24, 1.9, 0.18)),
+      matWall
+    );
+    usPartDoorHeader.position.set(2.3, 3.35, -4.8);
+    scene.add(usPartDoorHeader);
+
+    const usPartMidPillar = new THREE.Mesh(
+      track(new THREE.BoxGeometry(0.38, 4.3, 0.18)),
+      matWall
+    );
+    usPartMidPillar.position.set(3.08, 2.15, -4.8);
+    scene.add(usPartMidPillar);
+
+    const usPartWindowSill = new THREE.Mesh(
+      track(new THREE.BoxGeometry(2.04, 1.15, 0.18)),
+      matWall
+    );
+    usPartWindowSill.position.set(4.25, 0.575, -4.8);
+    scene.add(usPartWindowSill);
+
+    const usPartWindowHeader = new THREE.Mesh(
+      track(new THREE.BoxGeometry(2.04, 1.8, 0.18)),
+      matWall
+    );
+    usPartWindowHeader.position.set(4.25, 3.4, -4.8);
+    scene.add(usPartWindowHeader);
+
+    const usPartRightWall = new THREE.Mesh(
+      track(new THREE.BoxGeometry(2.2, 4.3, 0.18)),
+      matWall
+    );
+    usPartRightWall.position.set(6.35, 2.15, -4.8);
+    usPartRightWall.receiveShadow = true;
+    scene.add(usPartRightWall);
+
+    // Panoramic Observation Glass into Ultrasound Suite (x: 3.25 .. 5.25, y: 1.15 .. 2.50)
+    const usObsGlass = new THREE.Mesh(
+      track(new THREE.PlaneGeometry(1.98, 1.32)),
+      track(
+        new THREE.MeshStandardMaterial({
+          color: 0xa5f3fc,
+          transparent: true,
+          opacity: 0.24,
+          roughness: 0.08,
+          metalness: 0.18,
+          side: THREE.DoubleSide,
+          depthWrite: false,
+        })
+      )
+    );
+    usObsGlass.position.set(4.25, 1.825, -4.8);
+    scene.add(usObsGlass);
+
+    // Frosted Medical Privacy Band across observation glass
+    const usPrivacyStripe = new THREE.Mesh(
+      track(new THREE.PlaneGeometry(1.96, 0.26)),
+      track(
+        new THREE.MeshBasicMaterial({
+          color: 0xe2e8f0,
+          transparent: true,
+          opacity: 0.42,
+          side: THREE.DoubleSide,
+          depthWrite: false,
+        })
+      )
+    );
+    usPrivacyStripe.position.set(4.25, 1.62, -4.79);
+    scene.add(usPrivacyStripe);
+
+    // Brushed Aluminum Window Frame Trim
+    [
+      [4.25, 1.15, 2.04, 0.06],
+      [4.25, 2.5, 2.04, 0.06],
+    ].forEach(([fx, fy, fw, fh]) => {
+      const bar = new THREE.Mesh(
+        track(new THREE.BoxGeometry(fw, fh, 0.22)),
+        matChrome
+      );
+      bar.position.set(fx, fy, -4.8);
+      scene.add(bar);
+    });
+    [3.26, 5.24].forEach((fx) => {
+      const bar = new THREE.Mesh(
+        track(new THREE.BoxGeometry(0.06, 1.4, 0.22)),
+        matChrome
+      );
+      bar.position.set(fx, 1.825, -4.8);
+      scene.add(bar);
+    });
+
+    // Wainscot, Baseboard, Dado & LED trim along right section of North-East partition
     const backWainscot = new THREE.Mesh(
-      track(new THREE.BoxGeometry(6.25, 1.05, 0.04)),
+      track(new THREE.BoxGeometry(4.48, 1.05, 0.04)),
       matWallLower
     );
-    backWainscot.position.set(4.32, 0.525, -4.69);
+    backWainscot.position.set(5.16, 0.525, -4.69);
     scene.add(backWainscot);
 
     const backBaseboard = new THREE.Mesh(
-      track(new THREE.BoxGeometry(6.26, 0.12, 0.06)),
+      track(new THREE.BoxGeometry(4.48, 0.12, 0.06)),
       matBaseboard
     );
-    backBaseboard.position.set(4.32, 0.06, -4.68);
+    backBaseboard.position.set(5.16, 0.06, -4.68);
     scene.add(backBaseboard);
 
     const backLed = new THREE.Mesh(
-      track(new THREE.BoxGeometry(6.0, 0.055, 0.04)),
+      track(new THREE.BoxGeometry(5.9, 0.055, 0.04)),
       matLedStrip
     );
-    backLed.position.set(4.32, 3.35, -4.68);
+    backLed.position.set(4.32, 3.65, -4.68);
     scene.add(backLed);
 
     const backDado = new THREE.Mesh(
-      track(new THREE.BoxGeometry(6.2, 0.055, 0.06)),
+      track(new THREE.BoxGeometry(4.48, 0.055, 0.06)),
       matChrome
     );
-    backDado.position.set(4.32, 1.07, -4.68);
+    backDado.position.set(5.16, 1.07, -4.68);
     scene.add(backDado);
 
-    // Warm Architectural Acoustic Wood Slats on Back Wall & Right Wall
-    [5.85, 6.01, 6.17, 6.33].forEach((sx) => {
-      const slat = new THREE.Mesh(
-        track(new THREE.BoxGeometry(0.05, 2.6, 0.04)),
-        matWarmWood
-      );
-      slat.position.set(sx, 2.38, -4.69);
-      scene.add(slat);
-    });
+    // Warm Architectural Acoustic Wood Slats on Right Wall
     [-2.8, -2.64, -2.48, 0.85, 1.01, 1.17].forEach((sz) => {
       const slat = new THREE.Mesh(
         track(new THREE.BoxGeometry(0.04, 2.6, 0.05)),
@@ -2714,13 +3017,13 @@ export const RadiologyRoom3D: React.FC<RadiologyRoom3DProps> = ({
     });
     scene.add(headwallGroup);
 
-    // Modern Hospital Wall Clock above Back Wall (x = 4.35, y = 2.95)
+    // Modern Hospital Wall Clock above Ultrasound Observation Window (x = 4.25, y = 3.16)
     const clockBezel = new THREE.Mesh(
       track(new THREE.CylinderGeometry(0.22, 0.22, 0.05, 24)),
       matTrim
     );
     clockBezel.rotation.x = Math.PI / 2;
-    clockBezel.position.set(4.15, 2.96, -4.69);
+    clockBezel.position.set(4.25, 3.16, -4.69);
     scene.add(clockBezel);
     const clockFace = new THREE.Mesh(
       track(new THREE.CircleGeometry(0.19, 24)),
@@ -2734,7 +3037,7 @@ export const RadiologyRoom3D: React.FC<RadiologyRoom3DProps> = ({
         })
       )
     );
-    clockFace.position.set(4.15, 2.96, -4.66);
+    clockFace.position.set(4.25, 3.16, -4.66);
     scene.add(clockFace);
 
     // Architectural High Ceiling (4.20m) & Recessed LED Skylight Coffers
@@ -2767,6 +3070,8 @@ export const RadiologyRoom3D: React.FC<RadiologyRoom3DProps> = ({
       [-5.4, 6.0],
       [-2.5, 6.0],
       [-2.1, -6.7],
+      [2.85, -7.0],
+      [5.45, -7.0],
       [1.48, 3.9],
       [1.48, 6.1],
       [5.42, 3.9],
@@ -2885,7 +3190,7 @@ export const RadiologyRoom3D: React.FC<RadiologyRoom3DProps> = ({
     safetyThresholdStrip.position.set(-1.04, 0.014, 1.94);
     scene.add(safetyThresholdStrip);
 
-    // Wall Lightbox on Enlarged North Wall (x = 2.75, z = -4.67)
+    // Wall Lightbox Relocated Cleanly to Left Wall (x = -5.27, z = -3.25)
     const lightboxGroup = new THREE.Group();
     const lightboxOuter = new THREE.Mesh(
       track(createRoundedBoxGeo(2.44, 1.3, 0.065, 0.045, 0.012)),
@@ -2910,12 +3215,13 @@ export const RadiologyRoom3D: React.FC<RadiologyRoom3DProps> = ({
     );
     lightboxScreen.position.z = 0.045;
     lightboxGroup.add(lightboxScreen);
-    lightboxGroup.position.set(2.75, 1.98, -4.67);
+    lightboxGroup.rotation.y = Math.PI / 2;
+    lightboxGroup.position.set(-5.27, 2.02, -3.25);
     scene.add(lightboxGroup);
 
-    // Back-Wall Clinical Cabinetry, Countertop, Sanitizer & Biohazard Bin (x = 5.05, z = -4.50)
+    // Back-Wall Clinical Cabinetry, Countertop, Sanitizer & Biohazard Bin (x = 6.24, z = -4.50)
     const cabinetGroup = new THREE.Group();
-    cabinetGroup.position.set(5.05, 0, -4.5);
+    cabinetGroup.position.set(6.24, 0, -4.5);
 
     const cabinetToeKick = new THREE.Mesh(
       track(createRoundedSlabGeo(1.5, 0.1, 0.36, 0.025, 0.006)),
@@ -3079,10 +3385,10 @@ export const RadiologyRoom3D: React.FC<RadiologyRoom3DProps> = ({
     leftPosterFace.position.set(-5.26, 2.02, -1.15);
     scene.add(leftPosterFace);
 
-    // Rolling Multi-Drawer Colored Medical Supply & Emergency Crash Cart (x = 5.95, z = -3.65)
+    // Rolling Multi-Drawer Colored Medical Supply & Emergency Crash Cart (x = 6.62, z = -2.65)
     const crashCartGroup = new THREE.Group();
-    crashCartGroup.position.set(5.95, 0, -3.65);
-    crashCartGroup.rotation.y = -0.35;
+    crashCartGroup.position.set(6.62, 0, -2.65);
+    crashCartGroup.rotation.y = -Math.PI / 2 - 0.15;
     const cartFrame = new THREE.Mesh(
       track(createRoundedBoxGeo(0.68, 0.84, 0.48, 0.035, 0.012)),
       matClinicalWhite
@@ -3217,14 +3523,14 @@ export const RadiologyRoom3D: React.FC<RadiologyRoom3DProps> = ({
       matVibrantBlue
     );
     wedgeBlue.rotation.z = Math.PI / 2;
-    wedgeBlue.position.set(5.48, 0.96, -4.46);
+    wedgeBlue.position.set(6.62, 0.96, -4.46);
     scene.add(wedgeBlue);
     const wedgeEmerald = new THREE.Mesh(
       track(new THREE.CylinderGeometry(0.09, 0.09, 0.22, 3)),
       matVibrantEmerald
     );
     wedgeEmerald.rotation.z = Math.PI / 2;
-    wedgeEmerald.position.set(5.16, 0.95, -4.46);
+    wedgeEmerald.position.set(6.3, 0.95, -4.46);
     scene.add(wedgeEmerald);
 
     // Non-Slip Surgical Step Stool Beside Examination Table (x = -0.92, z = 0.84)
@@ -3251,7 +3557,7 @@ export const RadiologyRoom3D: React.FC<RadiologyRoom3DProps> = ({
     });
     scene.add(stepStoolGroup);
 
-    // Sculpted Ceramic Botanical Planter (x = 6.72, z = -4.25)
+    // Sculpted Ceramic Botanical Planter (x = 6.72, z = -1.55)
     const planterGroup = buildBotanicalPlanter(
       track,
       matClinicalWhite,
@@ -3262,8 +3568,662 @@ export const RadiologyRoom3D: React.FC<RadiologyRoom3DProps> = ({
       sharedLeafGeo,
       1.0
     );
-    planterGroup.position.set(6.72, 0, -4.25);
+    planterGroup.position.set(6.72, 0, -1.55);
     scene.add(planterGroup);
+
+    // =========================================================================
+    // 2B. SEPARATE ULTRASOUND SUITE ROOM (غرفة السونار) — x: +1.25..+7.40, z: -9.20..-4.80
+    // =========================================================================
+    const usRoomGroup = new THREE.Group();
+    scene.add(usRoomGroup);
+
+    // Enclosed Ultrasound Suite Perimeter Walls (separate from X-Ray & Waiting rooms)
+    const usWestWall = new THREE.Mesh(
+      track(new THREE.BoxGeometry(0.18, 4.3, 4.58)),
+      matWall
+    );
+    usWestWall.position.set(1.25, 2.15, -7.0);
+    usRoomGroup.add(usWestWall);
+
+    const usNorthWall = new THREE.Mesh(
+      track(new THREE.BoxGeometry(6.35, 4.3, 0.18)),
+      matWall
+    );
+    usNorthWall.position.set(4.32, 2.15, -9.2);
+    usNorthWall.receiveShadow = true;
+    usRoomGroup.add(usNorthWall);
+
+    const usEastWall = new THREE.Mesh(
+      track(new THREE.BoxGeometry(0.18, 4.3, 4.58)),
+      matWall
+    );
+    usEastWall.position.set(7.4, 2.15, -7.0);
+    usEastWall.receiveShadow = true;
+    usRoomGroup.add(usEastWall);
+
+    // Calm Clinical Slate-Teal Vinyl Floor Inlay inside Ultrasound Room
+    const usFloorInlay = new THREE.Mesh(
+      track(new THREE.PlaneGeometry(5.96, 4.22)),
+      track(
+        new THREE.MeshStandardMaterial({
+          color: 0x1e3240,
+          roughness: 0.42,
+          metalness: 0.06,
+          polygonOffset: true,
+          polygonOffsetFactor: -1,
+          polygonOffsetUnits: -1,
+        })
+      )
+    );
+    usFloorInlay.rotation.x = -Math.PI / 2;
+    usFloorInlay.position.set(4.32, 0.008, -7.0);
+    usFloorInlay.receiveShadow = true;
+    usRoomGroup.add(usFloorInlay);
+
+    // Calming Teal Clinical Accent Strip & Dado on Ultrasound North Wall
+    const usNorthWainscot = new THREE.Mesh(
+      track(new THREE.BoxGeometry(6.1, 1.05, 0.04)),
+      track(new THREE.MeshStandardMaterial({color: 0x0f766e, roughness: 0.55}))
+    );
+    usNorthWainscot.position.set(4.32, 0.525, -9.09);
+    usRoomGroup.add(usNorthWainscot);
+
+    const usNorthDado = new THREE.Mesh(
+      track(new THREE.BoxGeometry(6.1, 0.055, 0.06)),
+      matChrome
+    );
+    usNorthDado.position.set(4.32, 1.07, -9.08);
+    usRoomGroup.add(usNorthDado);
+
+    const usNorthLed = new THREE.Mesh(
+      track(new THREE.BoxGeometry(5.6, 0.055, 0.04)),
+      track(
+        new THREE.MeshStandardMaterial({
+          color: 0x5eead4,
+          emissive: 0x14b8a6,
+          emissiveIntensity: 0.9,
+        })
+      )
+    );
+    usNorthLed.position.set(4.32, 3.45, -9.08);
+    usRoomGroup.add(usNorthLed);
+
+    // Soft Dedicated Illumination inside Ultrasound Suite
+    if (!isSoftwareGl && !isVeryLowEnd) {
+      const usRoomLight = new THREE.PointLight(0xdffbf8, 2.2, 10, 1.5);
+      usRoomLight.position.set(4.3, 3.4, -7.0);
+      usRoomGroup.add(usRoomLight);
+    }
+
+    // Illuminated Overhead Door Plaque: "غرفة السونار · ULTRASOUND SUITE"
+    const usSignCanvas = document.createElement('canvas');
+    usSignCanvas.width = 512;
+    usSignCanvas.height = 128;
+    const usSignCtx = usSignCanvas.getContext('2d');
+    if (usSignCtx) {
+      usSignCtx.fillStyle = '#082f49';
+      usSignCtx.fillRect(0, 0, 512, 128);
+      usSignCtx.strokeStyle = '#14b8a6';
+      usSignCtx.lineWidth = 8;
+      usSignCtx.strokeRect(6, 6, 500, 116);
+      usSignCtx.fillStyle = '#2dd4bf';
+      usSignCtx.font = 'bold 34px system-ui, -apple-system, sans-serif';
+      usSignCtx.textAlign = 'center';
+      usSignCtx.fillText('غرفة السونار · ULTRASOUND', 256, 56);
+      usSignCtx.fillStyle = '#e2e8f0';
+      usSignCtx.font = 'bold 22px system-ui, -apple-system, sans-serif';
+      usSignCtx.fillText('MULTI-EXAM SONOGRAPHY · $20', 256, 98);
+    }
+    const usSignTex = track(new THREE.CanvasTexture(usSignCanvas));
+    usSignTex.colorSpace = THREE.SRGBColorSpace;
+    const usSignMesh = new THREE.Mesh(
+      track(new THREE.BoxGeometry(1.48, 0.34, 0.06)),
+      track(
+        new THREE.MeshStandardMaterial({
+          map: usSignTex,
+          emissiveMap: usSignTex,
+          emissive: new THREE.Color(0xffffff),
+          emissiveIntensity: 0.72,
+          roughness: 0.25,
+        })
+      )
+    );
+    usSignMesh.position.set(2.3, 2.68, -4.68);
+    usRoomGroup.add(usSignMesh);
+
+    // Swinging Medical Door for Ultrasound Suite (x: 1.70 .. 2.90, z = -4.80)
+    const usDoorFrameMat = track(
+      new THREE.MeshStandardMaterial({
+        color: 0x0f766e,
+        roughness: 0.36,
+        metalness: 0.32,
+      })
+    );
+    [1.7, 2.9].forEach((dx) => {
+      const jamb = new THREE.Mesh(
+        track(new THREE.BoxGeometry(0.07, 2.44, 0.22)),
+        usDoorFrameMat
+      );
+      jamb.position.set(dx, 1.22, -4.8);
+      usRoomGroup.add(jamb);
+    });
+    const usDoorLintel = new THREE.Mesh(
+      track(new THREE.BoxGeometry(1.27, 0.08, 0.22)),
+      usDoorFrameMat
+    );
+    usDoorLintel.position.set(2.3, 2.42, -4.8);
+    usRoomGroup.add(usDoorLintel);
+
+    const usDoorPivot = new THREE.Group();
+    usDoorPivot.position.set(1.73, 0, -4.8);
+    usRoomGroup.add(usDoorPivot);
+
+    const usDoorLeaf = new THREE.Mesh(
+      track(new THREE.BoxGeometry(1.14, 2.34, 0.065)),
+      track(
+        new THREE.MeshStandardMaterial({
+          color: 0xe2e8f0,
+          roughness: 0.34,
+          metalness: 0.08,
+        })
+      )
+    );
+    usDoorLeaf.position.set(0.57, 1.17, 0);
+    usDoorLeaf.castShadow = !isSoftwareGl;
+    usDoorLeaf.layers.enable(1);
+    usDoorLeaf.userData.action = {
+      type: 'ULTRASOUND_DOOR',
+    } satisfies SceneTargetAction;
+    interactiveMeshes.push(usDoorLeaf);
+    usDoorPivot.add(usDoorLeaf);
+
+    const usDoorAccentStripe = new THREE.Mesh(
+      track(new THREE.BoxGeometry(1.1, 0.14, 0.075)),
+      track(new THREE.MeshStandardMaterial({color: 0x0d9488, roughness: 0.32}))
+    );
+    usDoorAccentStripe.position.set(0.57, 1.02, 0);
+    usDoorPivot.add(usDoorAccentStripe);
+
+    const usDoorWindow = new THREE.Mesh(
+      track(new THREE.BoxGeometry(0.36, 0.88, 0.074)),
+      track(
+        new THREE.MeshStandardMaterial({
+          color: 0x99f6e4,
+          transparent: true,
+          opacity: 0.48,
+          roughness: 0.12,
+          metalness: 0.15,
+        })
+      )
+    );
+    usDoorWindow.position.set(0.68, 1.66, 0);
+    usDoorPivot.add(usDoorWindow);
+
+    const usDoorHandleFront = new THREE.Mesh(
+      track(new THREE.CapsuleGeometry(0.014, 0.24, 6, 10)),
+      matChrome
+    );
+    usDoorHandleFront.position.set(0.98, 1.06, 0.06);
+    usDoorPivot.add(usDoorHandleFront);
+
+    const usDoorHandleBack = new THREE.Mesh(
+      track(new THREE.CapsuleGeometry(0.014, 0.24, 6, 10)),
+      matChrome
+    );
+    usDoorHandleBack.position.set(0.98, 1.06, -0.06);
+    usDoorPivot.add(usDoorHandleBack);
+
+    // Ultrasound Examination Bed (Centered at US_BED_X = 5.10, US_BED_Z = -7.45)
+    const usBedGroup = new THREE.Group();
+    usBedGroup.position.set(US_BED_X, 0, US_BED_Z);
+    usRoomGroup.add(usBedGroup);
+
+    const usBedPedestal = new THREE.Mesh(
+      track(createRoundedBoxGeo(1.18, 0.66, 0.52, 0.05, 0.014)),
+      matClinicalWhite
+    );
+    usBedPedestal.position.y = 0.34;
+    usBedPedestal.castShadow = !isSoftwareGl;
+    usBedGroup.add(usBedPedestal);
+
+    const usBedBaseSkirt = new THREE.Mesh(
+      track(createRoundedSlabGeo(1.36, 0.07, 0.64, 0.04, 0.01)),
+      matTrim
+    );
+    usBedBaseSkirt.position.y = 0.04;
+    usBedGroup.add(usBedBaseSkirt);
+
+    const usBedDeck = new THREE.Mesh(
+      track(createRoundedSlabGeo(2.08, 0.08, 0.82, 0.05, 0.012)),
+      matTrim
+    );
+    usBedDeck.position.y = 0.71;
+    usBedGroup.add(usBedDeck);
+
+    const usMattressMat = track(
+      new THREE.MeshStandardMaterial({
+        color: 0x0f766e,
+        roughness: 0.56,
+        metalness: 0.04,
+      })
+    );
+    const usMattress = new THREE.Mesh(
+      track(createRoundedSlabGeo(2.02, 0.13, 0.78, 0.055, 0.018)),
+      usMattressMat
+    );
+    usMattress.position.y = 0.815;
+    usMattress.receiveShadow = true;
+    usBedGroup.add(usMattress);
+
+    // Crisp White Medical Paper Sheet across mattress + Head Pillow (head at -X)
+    const usPaperSheet = new THREE.Mesh(
+      track(createRoundedSlabGeo(1.72, 0.014, 0.66, 0.02, 0.004)),
+      track(new THREE.MeshStandardMaterial({color: 0xf8fafc, roughness: 0.85}))
+    );
+    usPaperSheet.position.set(0.08, 0.885, 0);
+    usBedGroup.add(usPaperSheet);
+
+    const usPillow = new THREE.Mesh(
+      track(createRoundedSlabGeo(0.36, 0.11, 0.52, 0.05, 0.02)),
+      matClinicalWhite
+    );
+    usPillow.position.set(-0.76, 0.92, 0);
+    usBedGroup.add(usPillow);
+
+    // Disposable Paper Roll Holder at Bed Head (-X end)
+    const usPaperRoll = new THREE.Mesh(
+      track(new THREE.CylinderGeometry(0.048, 0.048, 0.64, 16)),
+      matClinicalWhite
+    );
+    usPaperRoll.rotation.x = Math.PI / 2;
+    usPaperRoll.position.set(-1.04, 0.76, 0);
+    usBedGroup.add(usPaperRoll);
+
+    // =========================================================================
+    // 2C. COMPOSITE 3D ULTRASOUND MACHINE CART (جهاز السونار)
+    // =========================================================================
+    const usMachineGroup = new THREE.Group();
+    usMachineGroup.position.set(3.45, 0, -7.12);
+    usMachineGroup.rotation.y = 0.42;
+    usRoomGroup.add(usMachineGroup);
+
+    const registerUsMachineHit = (mesh: THREE.Mesh) => {
+      mesh.layers.enable(1);
+      mesh.userData.action = {
+        type: 'ULTRASOUND_MACHINE',
+      } satisfies SceneTargetAction;
+      interactiveMeshes.push(mesh);
+    };
+
+    // Wheeled Mobile Base + 4 Medical Casters
+    const usCartBase = new THREE.Mesh(
+      track(createRoundedSlabGeo(0.68, 0.09, 0.76, 0.06, 0.015)),
+      matTrim
+    );
+    usCartBase.position.y = 0.11;
+    usCartBase.castShadow = !isSoftwareGl;
+    registerUsMachineHit(usCartBase);
+    usMachineGroup.add(usCartBase);
+
+    [
+      [-0.25, -0.28],
+      [0.25, -0.28],
+      [-0.25, 0.28],
+      [0.25, 0.28],
+    ].forEach(([wx, wz]) => {
+      const caster = new THREE.Mesh(
+        track(new THREE.CylinderGeometry(0.052, 0.052, 0.036, 16)),
+        matDarkPad
+      );
+      caster.rotation.z = Math.PI / 2;
+      caster.position.set(wx, 0.052, wz);
+      usMachineGroup.add(caster);
+    });
+
+    // Sculpted Main Ultrasound Processor Tower
+    const usTowerBody = new THREE.Mesh(
+      track(createRoundedBoxGeo(0.48, 0.72, 0.56, 0.045, 0.014)),
+      matClinicalWhite
+    );
+    usTowerBody.position.set(0, 0.52, -0.04);
+    usTowerBody.castShadow = !isSoftwareGl;
+    registerUsMachineHit(usTowerBody);
+    usMachineGroup.add(usTowerBody);
+
+    // Teal Trim Accent + Thermal Sonogram Printer Bay on Front Face
+    const usFrontAccent = new THREE.Mesh(
+      track(new THREE.BoxGeometry(0.42, 0.05, 0.03)),
+      track(new THREE.MeshStandardMaterial({color: 0x0d9488, roughness: 0.3}))
+    );
+    usFrontAccent.position.set(0, 0.76, 0.245);
+    usMachineGroup.add(usFrontAccent);
+
+    const usPrinterSlot = new THREE.Mesh(
+      track(new THREE.BoxGeometry(0.32, 0.14, 0.04)),
+      matDarkPad
+    );
+    usPrinterSlot.position.set(0, 0.56, 0.24);
+    usMachineGroup.add(usPrinterSlot);
+
+    // Ergonomic Slanted Control Deck with Illuminated Keys, TGC Sliders & Glowing Trackball
+    const usDeckPivot = new THREE.Group();
+    usDeckPivot.position.set(0, 0.94, 0.1);
+    usDeckPivot.rotation.x = 0.18;
+    usMachineGroup.add(usDeckPivot);
+
+    const usDeckBase = new THREE.Mesh(
+      track(createRoundedSlabGeo(0.66, 0.09, 0.52, 0.045, 0.012)),
+      matClinicalWhite
+    );
+    registerUsMachineHit(usDeckBase);
+    usDeckPivot.add(usDeckBase);
+
+    // Procedural Ultrasound Keyboard & Controls Texture
+    const usKeysCanvas = document.createElement('canvas');
+    usKeysCanvas.width = 256;
+    usKeysCanvas.height = 192;
+    const ukCtx = usKeysCanvas.getContext('2d');
+    if (ukCtx) {
+      ukCtx.fillStyle = '#0f172a';
+      ukCtx.fillRect(0, 0, 256, 192);
+      // TGC slider grooves on right
+      for (let i = 0; i < 6; i++) {
+        ukCtx.fillStyle = '#334155';
+        ukCtx.fillRect(178, 18 + i * 22, 62, 6);
+        ukCtx.fillStyle = '#2dd4bf';
+        ukCtx.fillRect(198 + ((i * 7) % 24), 15 + i * 22, 12, 12);
+      }
+      // Illuminated mode buttons
+      ['B-MODE', 'FREEZE', 'GAIN', 'DEPTH'].forEach((lbl, idx) => {
+        ukCtx.fillStyle = idx === 0 ? '#0d9488' : '#1e293b';
+        ukCtx.fillRect(14 + idx * 38, 16, 32, 24);
+        ukCtx.strokeStyle = '#38bdf8';
+        ukCtx.lineWidth = 1.5;
+        ukCtx.strokeRect(14 + idx * 38, 16, 32, 24);
+        ukCtx.fillStyle = '#e2e8f0';
+        ukCtx.font = 'bold 7px monospace';
+        ukCtx.textAlign = 'center';
+        ukCtx.fillText(lbl, 30 + idx * 38, 31);
+      });
+      // QWERTY backlit mini keys at bottom
+      for (let r = 0; r < 3; r++) {
+        for (let c = 0; c < 10; c++) {
+          ukCtx.fillStyle = '#1e293b';
+          ukCtx.fillRect(14 + c * 15, 118 + r * 18, 12, 13);
+        }
+      }
+    }
+    const usKeysTex = track(new THREE.CanvasTexture(usKeysCanvas));
+    usKeysTex.colorSpace = THREE.SRGBColorSpace;
+    const usDeckPanel = new THREE.Mesh(
+      track(new THREE.PlaneGeometry(0.58, 0.42)),
+      track(
+        new THREE.MeshStandardMaterial({
+          map: usKeysTex,
+          emissiveMap: usKeysTex,
+          emissive: new THREE.Color(0xffffff),
+          emissiveIntensity: 0.45,
+          roughness: 0.35,
+        })
+      )
+    );
+    usDeckPanel.rotation.x = -Math.PI / 2;
+    usDeckPanel.position.y = 0.048;
+    usDeckPivot.add(usDeckPanel);
+
+    // Central Backlit Trackball Sphere
+    const usTrackball = new THREE.Mesh(
+      track(new THREE.SphereGeometry(0.036, 16, 12)),
+      track(
+        new THREE.MeshStandardMaterial({
+          color: 0x38bdf8,
+          emissive: 0x0ea5e9,
+          emissiveIntensity: 0.65,
+          roughness: 0.18,
+          metalness: 0.2,
+        })
+      )
+    );
+    usTrackball.position.set(-0.04, 0.056, 0.02);
+    usDeckPivot.add(usTrackball);
+
+    // Articulated Monitor Arm + Widescreen Live B-Mode Sonogram Display
+    const usArmPost = new THREE.Mesh(
+      track(new THREE.CylinderGeometry(0.034, 0.04, 0.44, 14)),
+      matChrome
+    );
+    usArmPost.position.set(0, 1.18, -0.14);
+    usMachineGroup.add(usArmPost);
+
+    const usMonitorBezel = new THREE.Mesh(
+      track(createRoundedBoxGeo(0.72, 0.48, 0.055, 0.03, 0.008)),
+      matDarkPad
+    );
+    usMonitorBezel.position.set(0, 1.5, -0.08);
+    usMonitorBezel.rotation.x = -0.08;
+    registerUsMachineHit(usMonitorBezel);
+    usMachineGroup.add(usMonitorBezel);
+
+    // Procedural Live B-Mode Ultrasound Sonogram Texture for 3D Monitor
+    const usScreenCanvas = document.createElement('canvas');
+    usScreenCanvas.width = 512;
+    usScreenCanvas.height = 360;
+    const usCtx = usScreenCanvas.getContext('2d');
+    if (usCtx) {
+      usCtx.fillStyle = '#020617';
+      usCtx.fillRect(0, 0, 512, 360);
+      // Top clinical bar
+      usCtx.fillStyle = '#0f172a';
+      usCtx.fillRect(0, 0, 512, 34);
+      usCtx.fillStyle = '#2dd4bf';
+      usCtx.font = 'bold 16px monospace';
+      usCtx.fillText('US B-MODE  |  CONVEX 4.0 MHz  |  DEPTH 15cm', 18, 22);
+      // Curved curvilinear sector fan
+      usCtx.save();
+      usCtx.beginPath();
+      usCtx.moveTo(256, 48);
+      usCtx.arc(256, 48, 270, Math.PI * 0.24, Math.PI * 0.76);
+      usCtx.closePath();
+      usCtx.clip();
+      const grad = usCtx.createRadialGradient(256, 80, 20, 256, 190, 250);
+      grad.addColorStop(0, '#64748b');
+      grad.addColorStop(0.35, '#334155');
+      grad.addColorStop(0.65, '#1e293b');
+      grad.addColorStop(1, '#020617');
+      usCtx.fillStyle = grad;
+      usCtx.fillRect(40, 48, 432, 300);
+      // Subtle anatomical oval silhouette in B-mode sector
+      usCtx.fillStyle = 'rgba(148,163,184,0.34)';
+      usCtx.beginPath();
+      usCtx.ellipse(256, 192, 92, 54, -0.08, 0, Math.PI * 2);
+      usCtx.fill();
+      usCtx.fillStyle = 'rgba(15,23,42,0.72)';
+      usCtx.beginPath();
+      usCtx.ellipse(256, 192, 52, 28, -0.08, 0, Math.PI * 2);
+      usCtx.fill();
+      usCtx.fillStyle = 'rgba(226,232,240,0.65)';
+      usCtx.beginPath();
+      usCtx.ellipse(256, 192, 24, 12, -0.08, 0, Math.PI * 2);
+      usCtx.fill();
+      usCtx.restore();
+      // Depth scale ticks on right edge
+      usCtx.fillStyle = '#38bdf8';
+      for (let t = 0; t < 8; t++) {
+        usCtx.fillRect(468, 60 + t * 34, 14, 2);
+      }
+      usCtx.fillStyle = '#94a3b8';
+      usCtx.font = '12px monospace';
+      usCtx.fillText('GAIN 65%   DR 60dB   RENAL / OB', 18, 344);
+    }
+    const usMonitorTex = track(new THREE.CanvasTexture(usScreenCanvas));
+    usMonitorTex.colorSpace = THREE.SRGBColorSpace;
+    const usMonitorMat = track(
+      new THREE.MeshStandardMaterial({
+        map: usMonitorTex,
+        emissiveMap: usMonitorTex,
+        emissive: new THREE.Color(0xffffff),
+        emissiveIntensity: 0.85,
+        roughness: 0.16,
+      })
+    );
+    const usMonitorScreen = new THREE.Mesh(
+      track(new THREE.PlaneGeometry(0.66, 0.42)),
+      usMonitorMat
+    );
+    usMonitorScreen.position.set(0, 1.5, -0.048);
+    usMonitorScreen.rotation.x = -0.08;
+    registerUsMachineHit(usMonitorScreen);
+    usMachineGroup.add(usMonitorScreen);
+
+    // Side Holster + Curvilinear Convex Transducer Probe + Curved Cable + Blue Gel Bottle
+    const registerUsToolHit = (
+      mesh: THREE.Mesh,
+      action: SceneTargetAction
+    ) => {
+      mesh.layers.enable(1);
+      mesh.userData.action = action;
+      interactiveMeshes.push(mesh);
+    };
+
+    const usHolster = new THREE.Mesh(
+      track(new THREE.CylinderGeometry(0.042, 0.036, 0.12, 14)),
+      matTrim
+    );
+    usHolster.position.set(0.35, 0.92, 0.08);
+    registerUsToolHit(usHolster, {type: 'US_PROBE_HOLSTER'});
+    usMachineGroup.add(usHolster);
+
+    const usProbeHandle = new THREE.Mesh(
+      track(new THREE.CapsuleGeometry(0.022, 0.11, 8, 12)),
+      matClinicalWhite
+    );
+    usProbeHandle.position.set(0.35, 1.02, 0.08);
+    registerUsToolHit(usProbeHandle, {type: 'US_PROBE_HOLSTER'});
+    usMachineGroup.add(usProbeHandle);
+
+    const usProbeHead = new THREE.Mesh(
+      track(createRoundedBoxGeo(0.075, 0.04, 0.034, 0.012, 0.005)),
+      matDarkPad
+    );
+    usProbeHead.position.set(0.35, 1.09, 0.08);
+    registerUsToolHit(usProbeHead, {type: 'US_PROBE_HOLSTER'});
+    usMachineGroup.add(usProbeHead);
+
+    const usProbeGlowMat = track(
+      new THREE.MeshBasicMaterial({
+        color: 0x2dd4bf,
+        transparent: true,
+        opacity: 0,
+        side: THREE.DoubleSide,
+        depthWrite: false,
+      })
+    );
+    const usProbeGlowRing = new THREE.Mesh(
+      track(new THREE.RingGeometry(0.055, 0.076, 22)),
+      usProbeGlowMat
+    );
+    usProbeGlowRing.rotation.x = -Math.PI / 2;
+    usProbeGlowRing.position.set(0.35, 0.98, 0.08);
+    usMachineGroup.add(usProbeGlowRing);
+
+    const usProbeCableCurve = new THREE.CatmullRomCurve3([
+      new THREE.Vector3(0.35, 0.9, 0.08),
+      new THREE.Vector3(0.38, 0.62, 0.16),
+      new THREE.Vector3(0.3, 0.42, 0.14),
+      new THREE.Vector3(0.24, 0.58, 0.12),
+    ]);
+    const usProbeCable = new THREE.Mesh(
+      track(new THREE.TubeGeometry(usProbeCableCurve, 16, 0.008, 8, false)),
+      matDarkPad
+    );
+    usMachineGroup.add(usProbeCable);
+
+    // Upright Blue Acoustic Ultrasound Gel Bottle on Side Tray
+    const usGelBottle = new THREE.Mesh(
+      track(new THREE.CylinderGeometry(0.036, 0.038, 0.16, 14)),
+      matVibrantBlue
+    );
+    usGelBottle.position.set(-0.34, 0.98, 0.08);
+    registerUsToolHit(usGelBottle, {type: 'US_GEL_BOTTLE'});
+    usMachineGroup.add(usGelBottle);
+
+    const usGelCap = new THREE.Mesh(
+      track(new THREE.ConeGeometry(0.022, 0.055, 12)),
+      matClinicalWhite
+    );
+    usGelCap.position.set(-0.34, 1.085, 0.08);
+    registerUsToolHit(usGelCap, {type: 'US_GEL_BOTTLE'});
+    usMachineGroup.add(usGelCap);
+
+    const usGelHitBox = new THREE.Mesh(
+      track(new THREE.CylinderGeometry(0.08, 0.08, 0.25, 10)),
+      track(new THREE.MeshBasicMaterial({visible: false}))
+    );
+    usGelHitBox.position.set(-0.34, 1.01, 0.08);
+    registerUsToolHit(usGelHitBox, {type: 'US_GEL_BOTTLE'});
+    usMachineGroup.add(usGelHitBox);
+
+    const usGelGlowMat = track(
+      new THREE.MeshBasicMaterial({
+        color: 0x38bdf8,
+        transparent: true,
+        opacity: 0,
+        side: THREE.DoubleSide,
+        depthWrite: false,
+      })
+    );
+    const usGelGlowRing = new THREE.Mesh(
+      track(new THREE.RingGeometry(0.055, 0.076, 22)),
+      usGelGlowMat
+    );
+    usGelGlowRing.rotation.x = -Math.PI / 2;
+    usGelGlowRing.position.set(-0.34, 0.905, 0.08);
+    usMachineGroup.add(usGelGlowRing);
+
+    // Rolling Clinician Stool in Ultrasound Room (x = 4.25, z = -6.28)
+    const usStoolGroup = new THREE.Group();
+    usStoolGroup.position.set(4.25, 0, -6.28);
+    const usStoolBase = new THREE.Mesh(
+      track(new THREE.CylinderGeometry(0.22, 0.25, 0.04, 16)),
+      matChrome
+    );
+    usStoolBase.position.y = 0.05;
+    usStoolGroup.add(usStoolBase);
+    const usStoolPost = new THREE.Mesh(
+      track(new THREE.CylinderGeometry(0.028, 0.032, 0.44, 12)),
+      matChrome
+    );
+    usStoolPost.position.y = 0.29;
+    usStoolGroup.add(usStoolPost);
+    const usStoolSeat = new THREE.Mesh(
+      track(new THREE.CylinderGeometry(0.2, 0.19, 0.075, 18)),
+      usMattressMat
+    );
+    usStoolSeat.position.y = 0.53;
+    usStoolGroup.add(usStoolSeat);
+    usRoomGroup.add(usStoolGroup);
+
+    // Framed Ultrasound Clinical Reference Chart on Ultrasound North Wall (x = 4.95, y = 2.02, z = -9.08)
+    const usChartFrame = new THREE.Mesh(
+      track(new THREE.BoxGeometry(1.38, 0.94, 0.05)),
+      matTrim
+    );
+    usChartFrame.position.set(4.95, 2.02, -9.08);
+    usRoomGroup.add(usChartFrame);
+    const usChartFace = new THREE.Mesh(
+      track(new THREE.PlaneGeometry(1.28, 0.84)),
+      track(
+        new THREE.MeshStandardMaterial({
+          map: usMonitorTex,
+          emissiveMap: usMonitorTex,
+          emissive: new THREE.Color(0xffffff),
+          emissiveIntensity: 0.35,
+          roughness: 0.3,
+        })
+      )
+    );
+    usChartFace.position.set(4.95, 2.02, -9.05);
+    usRoomGroup.add(usChartFace);
 
     // =========================================================================
     // 2A. PATIENT WAITING ROOM (VISIBLE THROUGH CLEAR GLASS DOOR & WINDOWS)
@@ -6006,90 +6966,247 @@ export const RadiologyRoom3D: React.FC<RadiologyRoom3DProps> = ({
     scene.add(wallBuckyGroup);
 
     // =========================================================================
-    // 7. DETAILED ARTICULATED 3D PATIENT RIG (GENDER / AGE / WARDROBE)
+    // 7. DETAILED ARTICULATED 3D PATIENT RIG (REALISTIC MEN / WOMEN / CHILDREN)
     // =========================================================================
+    const sharedAnatomyMaps = getSharedAnatomyMaps(texAniso);
     const matPatientSkin = track(
-      new THREE.MeshStandardMaterial({
+      new THREE.MeshPhysicalMaterial({
         color: 0xdba88a,
-        roughness: 0.52,
-        metalness: 0.02,
+        roughness: 0.56,
+        metalness: 0.0,
+        sheen: 0.3,
+        sheenRoughness: 0.72,
+        sheenColor: new THREE.Color(0xf6b89e),
+        bumpMap: sharedAnatomyMaps.skinBump,
+        bumpScale: 0.0022,
+      })
+    );
+    const matPatientHeadFace = track(
+      new THREE.MeshPhysicalMaterial({
+        color: 0xffffff,
+        roughness: 0.56,
+        metalness: 0.0,
+        sheen: 0.28,
+        sheenRoughness: 0.72,
+        sheenColor: new THREE.Color(0xf6b89e),
+        bumpMap: sharedAnatomyMaps.skinBump,
+        bumpScale: 0.002,
       })
     );
     const matPatientTop = track(
-      new THREE.MeshStandardMaterial({
-        color: 0x2563eb,
-        roughness: 0.66,
-        metalness: 0.05,
+      new THREE.MeshPhysicalMaterial({
+        color: 0xffffff,
+        roughness: 0.84,
+        metalness: 0.0,
+        sheen: 0.42,
+        sheenRoughness: 0.85,
+        sheenColor: new THREE.Color(0xdbe4ef),
+        bumpMap: sharedAnatomyMaps.fabricBump,
+        bumpScale: 0.0038,
+      })
+    );
+    const matPatientTopSolid = track(
+      new THREE.MeshPhysicalMaterial({
+        color: 0xffffff,
+        roughness: 0.85,
+        metalness: 0.0,
+        sheen: 0.4,
+        sheenRoughness: 0.86,
+        sheenColor: new THREE.Color(0xdbe4ef),
+        bumpMap: sharedAnatomyMaps.fabricBump,
+        bumpScale: 0.0036,
+      })
+    );
+    const matPatientSleeve = track(
+      new THREE.MeshPhysicalMaterial({
+        color: 0xffffff,
+        roughness: 0.85,
+        metalness: 0.0,
+        sheen: 0.4,
+        sheenRoughness: 0.86,
+        sheenColor: new THREE.Color(0xdbe4ef),
+        bumpMap: sharedAnatomyMaps.fabricBump,
+        bumpScale: 0.0036,
+      })
+    );
+    const matPatientForearmSleeve = track(
+      new THREE.MeshPhysicalMaterial({
+        color: 0xffffff,
+        roughness: 0.85,
+        metalness: 0.0,
+        sheen: 0.4,
+        sheenRoughness: 0.86,
+        sheenColor: new THREE.Color(0xdbe4ef),
+        bumpMap: sharedAnatomyMaps.fabricBump,
+        bumpScale: 0.0036,
       })
     );
     const matPatientAccent = track(
-      new THREE.MeshStandardMaterial({
+      new THREE.MeshPhysicalMaterial({
         color: 0x93c5fd,
-        roughness: 0.54,
-        metalness: 0.06,
+        roughness: 0.78,
+        metalness: 0.02,
+        sheen: 0.32,
+        sheenRoughness: 0.82,
+        bumpMap: sharedAnatomyMaps.fabricBump,
+        bumpScale: 0.003,
       })
     );
     const matPatientBottom = track(
-      new THREE.MeshStandardMaterial({
-        color: 0x2b3b52,
-        roughness: 0.72,
-        metalness: 0.04,
+      new THREE.MeshPhysicalMaterial({
+        color: 0xffffff,
+        roughness: 0.86,
+        metalness: 0.0,
+        sheen: 0.34,
+        sheenRoughness: 0.88,
+        sheenColor: new THREE.Color(0xcbd5e1),
+        bumpMap: sharedAnatomyMaps.fabricBump,
+        bumpScale: 0.0042,
       })
     );
     const matPatientHair = track(
-      new THREE.MeshStandardMaterial({
-        color: 0x1e2530,
+      new THREE.MeshPhysicalMaterial({
+        color: 0xffffff,
         roughness: 0.46,
-        metalness: 0.08,
+        metalness: 0.04,
+        sheen: 0.56,
+        sheenRoughness: 0.48,
+        sheenColor: new THREE.Color(0x9ea8b8),
+        bumpMap: sharedAnatomyMaps.hairBump,
+        bumpScale: 0.0045,
+      })
+    );
+    const matPatientHairSecondary = track(
+      new THREE.MeshPhysicalMaterial({
+        color: 0x9aa2ad,
+        roughness: 0.48,
+        metalness: 0.04,
+        sheen: 0.52,
+        sheenRoughness: 0.5,
+        bumpMap: sharedAnatomyMaps.hairBump,
+        bumpScale: 0.004,
+      })
+    );
+    const matPatientHairAccessory = track(
+      new THREE.MeshPhysicalMaterial({
+        color: 0xf2b5bf,
+        roughness: 0.45,
+        metalness: 0.04,
+        sheen: 0.6,
+        sheenRoughness: 0.5,
+      })
+    );
+    const matGlassesRectFrame = track(
+      new THREE.MeshStandardMaterial({
+        color: 0x161a22,
+        roughness: 0.22,
+        metalness: 0.42,
+      })
+    );
+    const matGlassesRoundFrame = track(
+      new THREE.MeshStandardMaterial({
+        color: 0x263248,
+        roughness: 0.24,
+        metalness: 0.36,
+      })
+    );
+    const matGlassesLens = track(
+      new THREE.MeshStandardMaterial({
+        color: 0xdbeafe,
+        roughness: 0.06,
+        metalness: 0.16,
+        transparent: true,
+        opacity: 0.24,
       })
     );
     const matPatientHijab = track(
-      new THREE.MeshStandardMaterial({
+      new THREE.MeshPhysicalMaterial({
         color: 0xf1f5f9,
-        roughness: 0.66,
-        metalness: 0.03,
+        roughness: 0.76,
+        metalness: 0.0,
+        sheen: 0.55,
+        sheenRoughness: 0.72,
+        sheenColor: new THREE.Color(0xffffff),
+        bumpMap: sharedAnatomyMaps.fabricBump,
+        bumpScale: 0.0024,
       })
     );
     const matPatientHijabTrim = track(
-      new THREE.MeshStandardMaterial({
+      new THREE.MeshPhysicalMaterial({
         color: 0xe2e8f0,
-        roughness: 0.68,
-        metalness: 0.04,
+        roughness: 0.78,
+        metalness: 0.0,
+        sheen: 0.42,
+        sheenRoughness: 0.8,
+        bumpMap: sharedAnatomyMaps.fabricBump,
+        bumpScale: 0.0024,
       })
     );
     const matPatientEyeWhite = track(
-      new THREE.MeshStandardMaterial({
-        color: 0xf8fafc,
-        roughness: 0.22,
-        metalness: 0.02,
+      new THREE.MeshPhysicalMaterial({
+        color: 0xf7f4f0,
+        roughness: 0.14,
+        metalness: 0.0,
+        clearcoat: 0.85,
+        clearcoatRoughness: 0.08,
       })
     );
     const matPatientIris = track(
-      new THREE.MeshStandardMaterial({
-        color: 0x271911,
+      new THREE.MeshPhysicalMaterial({
+        color: 0x4e321b,
+        map: sharedAnatomyMaps.irisMap,
         roughness: 0.16,
-        metalness: 0.05,
+        metalness: 0.02,
+        clearcoat: 1.0,
+        clearcoatRoughness: 0.04,
+      })
+    );
+    const matEyeCatchlight = track(
+      new THREE.MeshBasicMaterial({
+        color: 0xffffff,
+      })
+    );
+    const matEyelash = track(
+      new THREE.MeshStandardMaterial({
+        color: 0x161210,
+        roughness: 0.55,
+        metalness: 0.02,
+      })
+    );
+    const matEarringPearl = track(
+      new THREE.MeshPhysicalMaterial({
+        color: 0xf7eed8,
+        roughness: 0.18,
+        metalness: 0.35,
+        clearcoat: 0.9,
+        clearcoatRoughness: 0.1,
       })
     );
     const matPatientLips = track(
-      new THREE.MeshStandardMaterial({
+      new THREE.MeshPhysicalMaterial({
         color: 0xb56862,
-        roughness: 0.48,
-        metalness: 0.02,
+        roughness: 0.38,
+        metalness: 0.0,
+        clearcoat: 0.25,
+        clearcoatRoughness: 0.35,
+        sheen: 0.2,
+        sheenRoughness: 0.65,
       })
     );
     const matPatientBelt = track(
       new THREE.MeshStandardMaterial({
         color: 0x182232,
-        roughness: 0.42,
+        roughness: 0.4,
         metalness: 0.18,
       })
     );
     const matPatientShoeUpper = track(
-      new THREE.MeshStandardMaterial({
+      new THREE.MeshPhysicalMaterial({
         color: 0x334155,
         roughness: 0.42,
-        metalness: 0.12,
+        metalness: 0.08,
+        clearcoat: 0.16,
+        clearcoatRoughness: 0.45,
       })
     );
     const matPatientShoeAccent = track(
@@ -6099,11 +7216,20 @@ export const RadiologyRoom3D: React.FC<RadiologyRoom3DProps> = ({
         metalness: 0.1,
       })
     );
-    const matPatientPupil = track(
+    const matPatientShoeSole = track(
       new THREE.MeshStandardMaterial({
-        color: 0x090d16,
-        roughness: 0.12,
-        metalness: 0.1,
+        color: 0xf1f5f9,
+        roughness: 0.54,
+        metalness: 0.03,
+      })
+    );
+    const matPatientPupil = track(
+      new THREE.MeshPhysicalMaterial({
+        color: 0x06080d,
+        roughness: 0.08,
+        metalness: 0.05,
+        clearcoat: 1.0,
+        clearcoatRoughness: 0.03,
       })
     );
 
@@ -6155,11 +7281,256 @@ export const RadiologyRoom3D: React.FC<RadiologyRoom3DProps> = ({
 
     const pAbdomen = new THREE.Mesh(
       track(new THREE.CapsuleGeometry(0.138, 0.17, 8, 14)),
-      matPatientTop
+      matPatientTopSolid
     );
     pAbdomen.scale.set(1.1, 1, 0.78);
     pAbdomen.position.set(0, 0.07, 0);
     pSpinePivot.add(pAbdomen);
+
+    // Gentle Sculpted Pregnant Abdomen Contour (visible only for Obstetric Ultrasound patients)
+    const pPregnantBelly = new THREE.Mesh(
+      track(new THREE.SphereGeometry(0.145, 16, 14)),
+      matPatientTopSolid
+    );
+    pPregnantBelly.scale.set(1.04, 1.12, 0.88);
+    pPregnantBelly.position.set(0, 0.055, 0.095);
+    pPregnantBelly.visible = false;
+    pSpinePivot.add(pPregnantBelly);
+
+    // Exposed-Belly Ultrasound Details (Rolled-Up Shirt Hem, Subtle Navel, Clinical Pelvic Drape & Glossy Acoustic Gel)
+    const pShirtRolledHem = new THREE.Group();
+    pShirtRolledHem.position.set(0, 0.2, 0.012);
+    pShirtRolledHem.visible = false;
+    const pShirtHemFold = new THREE.Mesh(
+      track(new THREE.TorusGeometry(0.145, 0.024, 10, 22)),
+      matPatientTopSolid
+    );
+    pShirtHemFold.rotation.x = Math.PI / 2;
+    pShirtHemFold.scale.set(1.16, 0.86, 0.9);
+    pShirtRolledHem.add(pShirtHemFold);
+    const pShirtHemTrim = new THREE.Mesh(
+      track(new THREE.TorusGeometry(0.144, 0.011, 8, 20)),
+      matPatientAccent
+    );
+    pShirtHemTrim.rotation.x = Math.PI / 2;
+    pShirtHemTrim.position.y = -0.016;
+    pShirtHemTrim.scale.set(1.15, 0.85, 0.9);
+    pShirtRolledHem.add(pShirtHemTrim);
+    pSpinePivot.add(pShirtRolledHem);
+
+    const matNavelShade = track(
+      new THREE.MeshStandardMaterial({
+        color: 0x9c6e55,
+        roughness: 0.78,
+        metalness: 0.0,
+      })
+    );
+    const pNavel = new THREE.Mesh(
+      track(new THREE.SphereGeometry(0.012, 10, 8)),
+      matNavelShade
+    );
+    pNavel.scale.set(1.0, 1.25, 0.35);
+    pNavel.position.set(0, 0.052, 0.111);
+    pNavel.visible = false;
+    pSpinePivot.add(pNavel);
+
+    const matUsDrapeSheet = track(
+      new THREE.MeshStandardMaterial({
+        color: 0xe0f2fe,
+        roughness: 0.86,
+        metalness: 0.0,
+      })
+    );
+    const matUsDrapeCuff = track(
+      new THREE.MeshStandardMaterial({
+        color: 0xf8fafc,
+        roughness: 0.82,
+        metalness: 0.0,
+      })
+    );
+    const pUsLowerDrape = new THREE.Group();
+    pUsLowerDrape.position.set(0, -0.045, 0.008);
+    pUsLowerDrape.visible = false;
+    const drapeWrap = new THREE.Mesh(
+      track(new THREE.CylinderGeometry(0.168, 0.176, 0.16, 16)),
+      matUsDrapeSheet
+    );
+    drapeWrap.scale.set(1.12, 1, 0.86);
+    pUsLowerDrape.add(drapeWrap);
+    const drapeTopFold = new THREE.Mesh(
+      track(new THREE.TorusGeometry(0.158, 0.018, 8, 20)),
+      matUsDrapeCuff
+    );
+    drapeTopFold.rotation.x = Math.PI / 2;
+    drapeTopFold.position.y = 0.075;
+    drapeTopFold.scale.set(1.12, 0.86, 0.9);
+    pUsLowerDrape.add(drapeTopFold);
+    patientLocalBody.add(pUsLowerDrape);
+
+    const matUsGel = track(
+      new THREE.MeshPhysicalMaterial({
+        color: 0x7dd3fc,
+        emissive: 0x0284c7,
+        emissiveIntensity: 0.14,
+        roughness: 0.08,
+        metalness: 0.0,
+        clearcoat: 1.0,
+        clearcoatRoughness: 0.05,
+        transparent: true,
+        opacity: 0.58,
+        depthWrite: false,
+      })
+    );
+    const pUsGelGroup = new THREE.Group();
+    pUsGelGroup.position.set(0, 0.068, 0.116);
+    pUsGelGroup.visible = false;
+    [
+      {x: 0, y: 0, z: 0, sx: 0.062, sy: 0.048, sz: 0.014},
+      {x: 0.036, y: 0.022, z: -0.003, sx: 0.036, sy: 0.028, sz: 0.011},
+      {x: -0.034, y: -0.018, z: -0.003, sx: 0.038, sy: 0.03, sz: 0.011},
+    ].forEach((blob) => {
+      const gMesh = new THREE.Mesh(
+        track(new THREE.SphereGeometry(1, 14, 10)),
+        matUsGel
+      );
+      gMesh.position.set(blob.x, blob.y, blob.z);
+      gMesh.scale.set(blob.sx, blob.sy, blob.sz);
+      pUsGelGroup.add(gMesh);
+    });
+    pSpinePivot.add(pUsGelGroup);
+
+    // Guided 3D Ultrasound Target Marker on Patient's Body (Shows exact spot for gel & probe)
+    const pUsTargetRingGroup = new THREE.Group();
+    pUsTargetRingGroup.visible = false;
+    const matUsTargetOuter = track(
+      new THREE.MeshBasicMaterial({
+        color: 0x38bdf8,
+        transparent: true,
+        opacity: 0.9,
+        side: THREE.DoubleSide,
+        depthWrite: false,
+      })
+    );
+    const matUsTargetFill = track(
+      new THREE.MeshBasicMaterial({
+        color: 0x38bdf8,
+        transparent: true,
+        opacity: 0.22,
+        side: THREE.DoubleSide,
+        depthWrite: false,
+      })
+    );
+    const usTargetOuterRing = new THREE.Mesh(
+      track(new THREE.RingGeometry(0.052, 0.066, 28)),
+      matUsTargetOuter
+    );
+    pUsTargetRingGroup.add(usTargetOuterRing);
+    const usTargetInnerRing = new THREE.Mesh(
+      track(new THREE.RingGeometry(0.02, 0.027, 24)),
+      matUsTargetOuter
+    );
+    usTargetInnerRing.position.z = 0.002;
+    pUsTargetRingGroup.add(usTargetInnerRing);
+    const usTargetFillDisc = new THREE.Mesh(
+      track(new THREE.CircleGeometry(0.052, 24)),
+      matUsTargetFill
+    );
+    usTargetFillDisc.position.z = -0.001;
+    pUsTargetRingGroup.add(usTargetFillDisc);
+    const usTargetHitMesh = new THREE.Mesh(
+      track(new THREE.CylinderGeometry(0.095, 0.095, 0.05, 14)),
+      track(new THREE.MeshBasicMaterial({visible: false}))
+    );
+    usTargetHitMesh.rotation.x = Math.PI / 2;
+    usTargetHitMesh.position.z = 0.015;
+    usTargetHitMesh.layers.enable(1);
+    usTargetHitMesh.userData.action = {
+      type: 'US_TARGET_SPOT',
+    } satisfies SceneTargetAction;
+    interactiveMeshes.push(usTargetHitMesh);
+    pUsTargetRingGroup.add(usTargetHitMesh);
+    pSpinePivot.add(pUsTargetRingGroup);
+
+    // 3D Live-Sliding Ultrasound Probe + Technician's Gloved Grip on Patient's Skin
+    const pPlacedUsProbeGroup = new THREE.Group();
+    pPlacedUsProbeGroup.visible = false;
+    const placedProbeFoot = new THREE.Mesh(
+      track(createRoundedBoxGeo(0.072, 0.032, 0.034, 0.01, 0.004)),
+      matDarkPad
+    );
+    placedProbeFoot.position.z = 0.014;
+    pPlacedUsProbeGroup.add(placedProbeFoot);
+    const placedProbeCollar = new THREE.Mesh(
+      track(new THREE.TorusGeometry(0.023, 0.0055, 8, 16)),
+      matHandProbeAccent
+    );
+    placedProbeCollar.position.z = 0.034;
+    pPlacedUsProbeGroup.add(placedProbeCollar);
+    const placedProbeShaft = new THREE.Mesh(
+      track(new THREE.CapsuleGeometry(0.021, 0.1, 8, 12)),
+      matClinicalWhite
+    );
+    placedProbeShaft.rotation.x = Math.PI / 2;
+    placedProbeShaft.position.z = 0.088;
+    pPlacedUsProbeGroup.add(placedProbeShaft);
+    // Gloved technician fingers wrapping the probe handle while scanning
+    const placedProbePalm = new THREE.Mesh(
+      track(new THREE.BoxGeometry(0.052, 0.044, 0.064)),
+      matGloveBlue
+    );
+    placedProbePalm.position.set(0.022, -0.008, 0.096);
+    pPlacedUsProbeGroup.add(placedProbePalm);
+    const placedProbeThumb = new THREE.Mesh(
+      track(new THREE.CapsuleGeometry(0.011, 0.036, 6, 8)),
+      matGloveBlue
+    );
+    placedProbeThumb.rotation.z = 0.65;
+    placedProbeThumb.position.set(-0.012, 0.018, 0.086);
+    pPlacedUsProbeGroup.add(placedProbeThumb);
+    const placedProbeCord = new THREE.Mesh(
+      track(new THREE.CylinderGeometry(0.006, 0.006, 0.14, 8)),
+      matDarkPad
+    );
+    placedProbeCord.rotation.x = Math.PI / 2 + 0.35;
+    placedProbeCord.position.set(0, -0.024, 0.195);
+    pPlacedUsProbeGroup.add(placedProbeCord);
+    pSpinePivot.add(pPlacedUsProbeGroup);
+
+    // Helper: Map normalized Ultrasound body coords (nx, ny in [-1, 1]) onto exact curved skin surface of pSpinePivot
+    const computeUsTorsoSurface = (
+      nx: number,
+      ny: number,
+      outPos: THREE.Vector3
+    ) => {
+      const info = patientAppearanceRef.current;
+      const isFemale = info.gender === 'F';
+      const isPregnant = Boolean(info.isPregnant);
+      const lx = THREE.MathUtils.clamp(nx, -0.95, 0.95) * 0.115;
+      const ly = 0.16 + THREE.MathUtils.clamp(ny, -0.95, 0.95) * 0.28;
+      let lz = 0.112;
+      if (ly > 0.35) {
+        lz = 0.078;
+      } else if (ly > 0.21) {
+        lz =
+          Math.sqrt(Math.max(0.08, 1 - Math.min(0.92, (lx / 0.17) ** 2))) *
+          0.132;
+      } else {
+        const baseZ =
+          (isFemale ? 0.102 : 0.114) *
+          Math.sqrt(Math.max(0.18, 1 - Math.min(0.9, (lx / 0.155) ** 2)));
+        let pregZ = 0;
+        if (isPregnant) {
+          const dPreg = Math.hypot(lx / 0.15, (ly - 0.055) / 0.16);
+          if (dPreg < 1) {
+            pregZ = 0.095 + Math.sqrt(1 - dPreg * dPreg) * 0.128;
+          }
+        }
+        lz = Math.max(baseZ, pregZ);
+      }
+      outPos.set(lx, ly, lz);
+    };
+    const _usTargetSurfTmp = new THREE.Vector3();
+    const _usProbeSurfTmp = new THREE.Vector3();
 
     // Sculpted Ribcage + Shoulder Clavicle Bridge
     const pChestGroup = new THREE.Group();
@@ -6176,7 +7547,7 @@ export const RadiologyRoom3D: React.FC<RadiologyRoom3DProps> = ({
 
     const pClavicleBridge = new THREE.Mesh(
       track(new THREE.CapsuleGeometry(0.066, 0.34, 10, 16)),
-      matPatientTop
+      matPatientTopSolid
     );
     pClavicleBridge.rotation.z = Math.PI / 2;
     pClavicleBridge.scale.set(0.85, 1, 0.72);
@@ -6184,7 +7555,18 @@ export const RadiologyRoom3D: React.FC<RadiologyRoom3DProps> = ({
     pClavicleBridge.castShadow = true;
     pChestGroup.add(pClavicleBridge);
 
-    // Tailored V-Neck Collar + Placket + Buttons + Chest Pocket + Pen Clip
+    // Sculpted 3D Ribbed Crewneck Collar Ring (for knit crewneck sweaters)
+    const pCrewNeckRing = new THREE.Mesh(
+      track(new THREE.TorusGeometry(0.074, 0.016, 10, 22)),
+      matPatientTopSolid
+    );
+    pCrewNeckRing.rotation.x = Math.PI / 2 + 0.12;
+    pCrewNeckRing.position.set(0, 0.184, 0.006);
+    pCrewNeckRing.visible = false;
+    pChestGroup.add(pCrewNeckRing);
+
+    // Tailored Collar + Placket + Buttons + Chest Pocket + Pen Clip (toggled per character outfit)
+    const pCollarMeshes: THREE.Mesh[] = [];
     [-1, 1].forEach((side) => {
       const collar = new THREE.Mesh(
         track(new THREE.CapsuleGeometry(0.015, 0.125, 6, 10)),
@@ -6193,6 +7575,7 @@ export const RadiologyRoom3D: React.FC<RadiologyRoom3DProps> = ({
       collar.position.set(side * 0.056, 0.13, 0.112);
       collar.rotation.set(0.34, 0, side * -0.45);
       pChestGroup.add(collar);
+      pCollarMeshes.push(collar);
     });
 
     const pPlacket = new THREE.Mesh(
@@ -6202,6 +7585,7 @@ export const RadiologyRoom3D: React.FC<RadiologyRoom3DProps> = ({
     pPlacket.position.set(0, -0.01, 0.13);
     pChestGroup.add(pPlacket);
 
+    const pChestButtons: THREE.Mesh[] = [];
     [0.06, -0.01, -0.08].forEach((by) => {
       const btn = new THREE.Mesh(
         track(new THREE.CylinderGeometry(0.007, 0.007, 0.008, 10)),
@@ -6210,6 +7594,7 @@ export const RadiologyRoom3D: React.FC<RadiologyRoom3DProps> = ({
       btn.rotation.x = Math.PI / 2;
       btn.position.set(0, by, 0.138);
       pChestGroup.add(btn);
+      pChestButtons.push(btn);
     });
 
     const chestPocket = new THREE.Mesh(
@@ -6226,34 +7611,79 @@ export const RadiologyRoom3D: React.FC<RadiologyRoom3DProps> = ({
     pocketPen.position.set(0.11, 0.048, 0.14);
     pChestGroup.add(pocketPen);
 
-    // Sculpted Head & Expressive Facial Features (Blinking Eyelids, Pupils, Cheekbones, Talking Lips)
+    // Sculpted 3D Hoodie Collar/Hood + Drawstrings (for hooded characters)
+    const pHoodieGroup = new THREE.Group();
+    pHoodieGroup.visible = false;
+    const hoodBack = new THREE.Mesh(
+      track(new THREE.TorusGeometry(0.105, 0.036, 10, 20, Math.PI * 1.45)),
+      matPatientSleeve
+    );
+    hoodBack.rotation.set(Math.PI / 2 - 0.28, 0, -Math.PI * 0.225);
+    hoodBack.position.set(0, 0.155, -0.032);
+    pHoodieGroup.add(hoodBack);
+    const hoodFoldBack = new THREE.Mesh(
+      track(new THREE.SphereGeometry(0.098, 14, 12)),
+      matPatientSleeve
+    );
+    hoodFoldBack.scale.set(1.22, 0.72, 0.65);
+    hoodFoldBack.position.set(0, 0.132, -0.102);
+    pHoodieGroup.add(hoodFoldBack);
+    [-1, 1].forEach((side) => {
+      const cord = new THREE.Mesh(
+        track(new THREE.CylinderGeometry(0.0042, 0.0042, 0.14, 8)),
+        matPatientSleeve
+      );
+      cord.position.set(side * 0.044, 0.068, 0.138);
+      cord.rotation.z = side * 0.06;
+      pHoodieGroup.add(cord);
+      const aglet = new THREE.Mesh(
+        track(new THREE.CylinderGeometry(0.005, 0.005, 0.014, 8)),
+        matChrome
+      );
+      aglet.position.set(side * 0.048, -0.004, 0.139);
+      pHoodieGroup.add(aglet);
+    });
+    pChestGroup.add(pHoodieGroup);
+
+    // Sculpted Head & Expressive Facial Features (Anatomical Neck, Glossy Eyes, Eyelashes, Two-Part Lips)
     const pHeadGroup = new THREE.Group();
     pHeadGroup.position.set(0, 0.51, 0);
+    const neckProfilePts = [
+      new THREE.Vector2(0.078, -0.068),
+      new THREE.Vector2(0.065, -0.042),
+      new THREE.Vector2(0.055, -0.005),
+      new THREE.Vector2(0.052, 0.038),
+      new THREE.Vector2(0.056, 0.07),
+    ];
     const pNeck = new THREE.Mesh(
-      track(new THREE.CylinderGeometry(0.052, 0.066, 0.14, 18)),
+      track(new THREE.LatheGeometry(neckProfilePts, 20)),
       matPatientSkin
     );
     pNeck.position.set(0, 0.05, 0);
     pHeadGroup.add(pNeck);
 
     const pHead = new THREE.Mesh(
-      track(new THREE.SphereGeometry(0.126, 18, 14)),
-      matPatientSkin
+      track(new THREE.SphereGeometry(0.126, 28, 22)),
+      matPatientHeadFace
     );
     pHead.scale.set(0.92, 1.07, 0.98);
     pHead.position.set(0, 0.222, 0.01);
     pHead.castShadow = !isLowPower;
     pHeadGroup.add(pHead);
 
-    // Sculpted Jaw / Chin + Subtle Cheekbones
+    const pPrimitiveFaceMeshes: THREE.Mesh[] = [];
+
+    // Sculpted Jaw / Chin + Subtle Cheekbones + Ears + Stud Earrings
     const pJaw = new THREE.Mesh(
-      track(new THREE.SphereGeometry(0.095, 14, 12)),
+      track(new THREE.SphereGeometry(0.095, 16, 14)),
       matPatientSkin
     );
     pJaw.scale.set(0.85, 0.76, 0.9);
     pJaw.position.set(0, 0.146, 0.024);
     pHeadGroup.add(pJaw);
+    pPrimitiveFaceMeshes.push(pJaw);
 
+    const earringMeshes: THREE.Mesh[] = [];
     [-1, 1].forEach((side) => {
       const cheek = new THREE.Mesh(
         track(new THREE.SphereGeometry(0.036, 12, 10)),
@@ -6262,6 +7692,7 @@ export const RadiologyRoom3D: React.FC<RadiologyRoom3DProps> = ({
       cheek.scale.set(1.1, 0.78, 0.82);
       cheek.position.set(side * 0.062, 0.198, 0.094);
       pHeadGroup.add(cheek);
+      pPrimitiveFaceMeshes.push(cheek);
 
       const ear = new THREE.Mesh(
         track(new THREE.SphereGeometry(0.025, 12, 10)),
@@ -6270,49 +7701,94 @@ export const RadiologyRoom3D: React.FC<RadiologyRoom3DProps> = ({
       ear.scale.set(0.45, 1.15, 0.75);
       ear.position.set(side * 0.116, 0.215, 0.005);
       pHeadGroup.add(ear);
+
+      const earring = new THREE.Mesh(
+        track(new THREE.SphereGeometry(0.0052, 8, 8)),
+        matEarringPearl
+      );
+      earring.position.set(side * 0.122, 0.192, 0.009);
+      earring.visible = false;
+      pHeadGroup.add(earring);
+      earringMeshes.push(earring);
     });
 
-    // Natural Nose Bridge + Tip
+    // Natural Nose Bridge + Tip + Nostril Wings
     const pNoseBridge = new THREE.Mesh(
-      track(new THREE.CapsuleGeometry(0.011, 0.03, 6, 10)),
+      track(new THREE.CapsuleGeometry(0.0105, 0.03, 6, 10)),
       matPatientSkin
     );
     pNoseBridge.rotation.x = -0.28;
     pNoseBridge.position.set(0, 0.215, 0.128);
     pHeadGroup.add(pNoseBridge);
+    pPrimitiveFaceMeshes.push(pNoseBridge);
 
     const pNoseTip = new THREE.Mesh(
-      track(new THREE.SphereGeometry(0.013, 10, 8)),
+      track(new THREE.SphereGeometry(0.0125, 12, 10)),
       matPatientSkin
     );
     pNoseTip.position.set(0, 0.196, 0.138);
     pHeadGroup.add(pNoseTip);
+    pPrimitiveFaceMeshes.push(pNoseTip);
 
-    // Layered Eyes (Sclera + Iris + Pupil + Blinking Upper Eyelids) & Expressive Eyebrows
+    [-1, 1].forEach((side) => {
+      const nostrilWing = new THREE.Mesh(
+        track(new THREE.SphereGeometry(0.0075, 8, 8)),
+        matPatientSkin
+      );
+      nostrilWing.scale.set(1.05, 0.78, 0.9);
+      nostrilWing.position.set(side * 0.0115, 0.192, 0.132);
+      pHeadGroup.add(nostrilWing);
+      pPrimitiveFaceMeshes.push(nostrilWing);
+    });
+
+    // Layered Glossy Eyes (Sclera + Fibrotic Iris + Pupil + Specular Catchlight + Eyelashes + Blinking Eyelids)
     const browMeshes: THREE.Mesh[] = [];
     const eyelidMeshes: THREE.Mesh[] = [];
+    const eyelashMeshes: THREE.Mesh[] = [];
     [-1, 1].forEach((side) => {
       const sclera = new THREE.Mesh(
-        track(new THREE.SphereGeometry(0.017, 12, 10)),
+        track(new THREE.SphereGeometry(0.017, 14, 12)),
         matPatientEyeWhite
       );
       sclera.scale.set(1.22, 0.78, 0.6);
       sclera.position.set(side * 0.043, 0.242, 0.114);
       pHeadGroup.add(sclera);
+      pPrimitiveFaceMeshes.push(sclera);
 
       const iris = new THREE.Mesh(
-        track(new THREE.SphereGeometry(0.0098, 10, 8)),
+        track(new THREE.SphereGeometry(0.0102, 12, 10)),
         matPatientIris
       );
       iris.position.set(side * 0.043, 0.242, 0.123);
       pHeadGroup.add(iris);
+      pPrimitiveFaceMeshes.push(iris);
 
       const pupil = new THREE.Mesh(
         track(new THREE.SphereGeometry(0.0052, 8, 8)),
         matPatientPupil
       );
-      pupil.position.set(side * 0.043, 0.242, 0.129);
+      pupil.position.set(side * 0.043, 0.242, 0.1292);
       pHeadGroup.add(pupil);
+      pPrimitiveFaceMeshes.push(pupil);
+
+      const catchlight = new THREE.Mesh(
+        track(new THREE.SphereGeometry(0.0023, 6, 6)),
+        matEyeCatchlight
+      );
+      catchlight.position.set(side * 0.043 + 0.0032, 0.2452, 0.1322);
+      pHeadGroup.add(catchlight);
+      pPrimitiveFaceMeshes.push(catchlight);
+
+      const eyelash = new THREE.Mesh(
+        track(new THREE.TorusGeometry(0.0165, 0.0021, 6, 14, Math.PI * 0.85)),
+        matEyelash
+      );
+      eyelash.position.set(side * 0.043, 0.241, 0.1215);
+      eyelash.scale.set(1.24, 0.82, 0.65);
+      eyelash.rotation.z = Math.PI * 0.075;
+      pHeadGroup.add(eyelash);
+      eyelashMeshes.push(eyelash);
+      pPrimitiveFaceMeshes.push(eyelash);
 
       const eyelid = new THREE.Mesh(
         track(
@@ -6333,26 +7809,39 @@ export const RadiologyRoom3D: React.FC<RadiologyRoom3DProps> = ({
       eyelid.rotation.x = -1.15;
       pHeadGroup.add(eyelid);
       eyelidMeshes.push(eyelid);
+      pPrimitiveFaceMeshes.push(eyelid);
 
       const brow = new THREE.Mesh(
-        track(new THREE.CapsuleGeometry(0.0055, 0.028, 6, 8)),
+        track(new THREE.CapsuleGeometry(0.0052, 0.029, 6, 8)),
         matPatientHair
       );
-      brow.rotation.z = Math.PI / 2 - side * 0.12;
-      brow.position.set(side * 0.044, 0.266, 0.116);
+      brow.rotation.z = Math.PI / 2 - side * 0.11;
+      brow.position.set(side * 0.044, 0.267, 0.116);
       pHeadGroup.add(brow);
       browMeshes.push(brow);
+      pPrimitiveFaceMeshes.push(brow);
     });
 
-    // Natural Articulated Lips (upper & lower contour that animate gently during speech)
+    // Two-Part Realistic Lips (Sculpted Upper Lip + Articulated Lower Lip)
+    const pUpperLip = new THREE.Mesh(
+      track(new THREE.CapsuleGeometry(0.0055, 0.032, 6, 10)),
+      matPatientLips
+    );
+    pUpperLip.rotation.z = Math.PI / 2;
+    pUpperLip.scale.set(0.95, 1.0, 0.68);
+    pUpperLip.position.set(0, 0.1685, 0.117);
+    pHeadGroup.add(pUpperLip);
+    pPrimitiveFaceMeshes.push(pUpperLip);
+
     const pLips = new THREE.Mesh(
-      track(new THREE.CapsuleGeometry(0.0085, 0.032, 6, 10)),
+      track(new THREE.CapsuleGeometry(0.0072, 0.028, 6, 10)),
       matPatientLips
     );
     pLips.rotation.z = Math.PI / 2;
-    pLips.scale.set(1, 1, 0.65);
-    pLips.position.set(0, 0.163, 0.116);
+    pLips.scale.set(1, 1, 0.68);
+    pLips.position.set(0, 0.1605, 0.1165);
     pHeadGroup.add(pLips);
+    pPrimitiveFaceMeshes.push(pLips);
 
     // Base Scalp Hair + Male Sculpted Top Crown + Sideburns
     const pHair = new THREE.Mesh(
@@ -6414,6 +7903,188 @@ export const RadiologyRoom3D: React.FC<RadiologyRoom3DProps> = ({
     pMustache.position.set(0, 0.178, 0.12);
     pMustache.visible = false;
     pHeadGroup.add(pMustache);
+
+    // 3D Sculpted Curly Afro Hair (for boy_plane)
+    const pAfroHairGroup = new THREE.Group();
+    pAfroHairGroup.visible = false;
+    const afroCurlGeo = track(new THREE.SphereGeometry(0.044, 10, 8));
+    [
+      [0, 0.352, 0.012, 1.35],
+      [-0.068, 0.34, 0.018, 1.15],
+      [0.068, 0.34, 0.018, 1.15],
+      [-0.106, 0.296, 0.005, 1.05],
+      [0.106, 0.296, 0.005, 1.05],
+      [-0.112, 0.245, -0.022, 0.95],
+      [0.112, 0.245, -0.022, 0.95],
+      [0, 0.335, 0.075, 1.08],
+      [-0.062, 0.32, 0.072, 0.98],
+      [0.062, 0.32, 0.072, 0.98],
+      [0, 0.325, -0.068, 1.25],
+      [-0.072, 0.305, -0.065, 1.1],
+      [0.072, 0.305, -0.065, 1.1],
+      [0, 0.255, -0.105, 1.15],
+      [-0.068, 0.235, -0.095, 1.0],
+      [0.068, 0.235, -0.095, 1.0],
+    ].forEach(([ax, ay, az, sc]) => {
+      const puff = new THREE.Mesh(afroCurlGeo, matPatientHair);
+      puff.position.set(ax, ay, az);
+      puff.scale.setScalar(sc);
+      pAfroHairGroup.add(puff);
+    });
+    pHeadGroup.add(pAfroHairGroup);
+
+    // 3D Sculpted Dense Curly Boy Hair Crown (exact 360-degree silhouette matching all 4 turnaround views)
+    const pCurlyBoyHairGroup = new THREE.Group();
+    pCurlyBoyHairGroup.visible = false;
+    const curlyCoilGeo = track(new THREE.SphereGeometry(0.036, 9, 7));
+    const curlyBoyCoords: [number, number, number, number, boolean][] = [
+      // Top crown volume (fluffy rounded curls)
+      [0, 0.352, 0.01, 1.32, false],
+      [-0.056, 0.348, 0.026, 1.15, true],
+      [0.056, 0.348, 0.026, 1.15, false],
+      [-0.095, 0.324, 0.012, 1.05, false],
+      [0.095, 0.324, 0.012, 1.05, true],
+      [0, 0.346, -0.052, 1.28, true],
+      [-0.062, 0.336, -0.046, 1.12, false],
+      [0.062, 0.336, -0.046, 1.12, true],
+      // Front forehead hairline curls (organic wavy fringe leaving brow clearly visible)
+      [-0.072, 0.312, 0.078, 0.94, true],
+      [-0.036, 0.325, 0.092, 0.98, false],
+      [0.004, 0.328, 0.095, 1.02, true],
+      [0.042, 0.322, 0.09, 0.96, false],
+      [0.076, 0.308, 0.074, 0.92, true],
+      // Left & right temple curls framing upper ears cleanly
+      [-0.108, 0.286, 0.048, 0.88, false],
+      [0.108, 0.286, 0.048, 0.88, true],
+      [-0.118, 0.264, -0.004, 0.92, true],
+      [0.118, 0.264, -0.004, 0.92, false],
+      [-0.112, 0.228, -0.048, 0.88, false],
+      [0.112, 0.228, -0.048, 0.88, true],
+      // Back upper, mid, and lower nape curls (exact rounded profile from Views 2, 3, and 4)
+      [0, 0.315, -0.102, 1.24, false],
+      [-0.065, 0.302, -0.096, 1.12, true],
+      [0.065, 0.302, -0.096, 1.12, false],
+      [-0.102, 0.278, -0.062, 1.02, true],
+      [0.102, 0.278, -0.062, 1.02, false],
+      [0, 0.262, -0.122, 1.22, true],
+      [-0.064, 0.252, -0.112, 1.08, false],
+      [0.064, 0.252, -0.112, 1.08, true],
+      [0, 0.205, -0.12, 1.14, false],
+      [-0.056, 0.2, -0.108, 1.0, true],
+      [0.056, 0.2, -0.108, 1.0, false],
+      [-0.088, 0.186, -0.076, 0.86, false],
+      [0.088, 0.186, -0.076, 0.86, true],
+      [0, 0.156, -0.102, 0.95, true],
+      [-0.046, 0.158, -0.092, 0.84, false],
+      [0.046, 0.158, -0.092, 0.84, true],
+    ];
+    curlyBoyCoords.forEach(([cx, cy, cz, sc, useAlt]) => {
+      const curl = new THREE.Mesh(
+        curlyCoilGeo,
+        useAlt ? matPatientHairSecondary : matPatientHair
+      );
+      curl.position.set(cx, cy, cz);
+      curl.scale.setScalar(sc);
+      pCurlyBoyHairGroup.add(curl);
+    });
+    pHeadGroup.add(pCurlyBoyHairGroup);
+
+    // 3D Sculpted Boy Fringe Hair Locks (for messy dark & blonde boys)
+    const pBoyFringeGroup = new THREE.Group();
+    pBoyFringeGroup.visible = false;
+    [
+      [-0.056, 0.298, 0.092, 0.32, 0.42, 0.024, 0.055],
+      [-0.016, 0.308, 0.102, 0.28, 0.14, 0.025, 0.06],
+      [0.026, 0.305, 0.1, 0.28, -0.18, 0.024, 0.058],
+      [0.064, 0.292, 0.088, 0.32, -0.45, 0.022, 0.052],
+    ].forEach(([fx, fy, fz, rx, rz, rad, len]) => {
+      const lock = new THREE.Mesh(
+        track(new THREE.CapsuleGeometry(rad, len, 6, 10)),
+        matPatientHair
+      );
+      lock.position.set(fx, fy, fz);
+      lock.rotation.set(rx, 0, rz);
+      pBoyFringeGroup.add(lock);
+    });
+    pHeadGroup.add(pBoyFringeGroup);
+
+    // 3D Rectangular Black Eyeglasses (for man_glasses)
+    const pGlassesRectGroup = new THREE.Group();
+    pGlassesRectGroup.visible = false;
+    [-1, 1].forEach((side) => {
+      const topBar = new THREE.Mesh(
+        track(new THREE.BoxGeometry(0.052, 0.0055, 0.006)),
+        matGlassesRectFrame
+      );
+      topBar.position.set(side * 0.044, 0.259, 0.132);
+      pGlassesRectGroup.add(topBar);
+      const botBar = new THREE.Mesh(
+        track(new THREE.BoxGeometry(0.048, 0.0048, 0.006)),
+        matGlassesRectFrame
+      );
+      botBar.position.set(side * 0.044, 0.226, 0.132);
+      pGlassesRectGroup.add(botBar);
+      [-1, 1].forEach((es) => {
+        const vBar = new THREE.Mesh(
+          track(new THREE.BoxGeometry(0.005, 0.036, 0.006)),
+          matGlassesRectFrame
+        );
+        vBar.position.set(side * 0.044 + es * 0.024, 0.242, 0.132);
+        pGlassesRectGroup.add(vBar);
+      });
+      const lens = new THREE.Mesh(
+        track(new THREE.PlaneGeometry(0.045, 0.03)),
+        matGlassesLens
+      );
+      lens.position.set(side * 0.044, 0.242, 0.131);
+      pGlassesRectGroup.add(lens);
+      const temple = new THREE.Mesh(
+        track(new THREE.BoxGeometry(0.0045, 0.005, 0.125)),
+        matGlassesRectFrame
+      );
+      temple.position.set(side * 0.088, 0.248, 0.072);
+      temple.rotation.y = side * -0.22;
+      pGlassesRectGroup.add(temple);
+    });
+    const rectBridge = new THREE.Mesh(
+      track(new THREE.BoxGeometry(0.036, 0.005, 0.006)),
+      matGlassesRectFrame
+    );
+    rectBridge.position.set(0, 0.252, 0.133);
+    pGlassesRectGroup.add(rectBridge);
+    pHeadGroup.add(pGlassesRectGroup);
+
+    // 3D Round Navy Eyeglasses (for boy_glasses)
+    const pGlassesRoundGroup = new THREE.Group();
+    pGlassesRoundGroup.visible = false;
+    [-1, 1].forEach((side) => {
+      const rim = new THREE.Mesh(
+        track(new THREE.TorusGeometry(0.025, 0.0038, 8, 20)),
+        matGlassesRoundFrame
+      );
+      rim.position.set(side * 0.044, 0.242, 0.134);
+      pGlassesRoundGroup.add(rim);
+      const lens = new THREE.Mesh(
+        track(new THREE.CircleGeometry(0.0235, 16)),
+        matGlassesLens
+      );
+      lens.position.set(side * 0.044, 0.242, 0.133);
+      pGlassesRoundGroup.add(lens);
+      const temple = new THREE.Mesh(
+        track(new THREE.BoxGeometry(0.0042, 0.0045, 0.122)),
+        matGlassesRoundFrame
+      );
+      temple.position.set(side * 0.088, 0.244, 0.072);
+      temple.rotation.y = side * -0.22;
+      pGlassesRoundGroup.add(temple);
+    });
+    const roundBridge = new THREE.Mesh(
+      track(new THREE.BoxGeometry(0.036, 0.0045, 0.0055)),
+      matGlassesRoundFrame
+    );
+    roundBridge.position.set(0, 0.246, 0.135);
+    pGlassesRoundGroup.add(roundBridge);
+    pHeadGroup.add(pGlassesRoundGroup);
 
     // Female Layered Long Hair
     const pBangL = new THREE.Mesh(
@@ -6505,25 +8176,85 @@ export const RadiologyRoom3D: React.FC<RadiologyRoom3DProps> = ({
     pHijabFold.visible = false;
     pHeadGroup.add(pHijabFold);
 
+    // Woman Neat Low Chignon Bun (professional bun + satin hair tie)
+    const pWomanBunGroup = new THREE.Group();
+    pWomanBunGroup.visible = false;
+    const womanBunBack = new THREE.Mesh(
+      track(new THREE.SphereGeometry(0.068, 16, 14)),
+      matPatientHair
+    );
+    womanBunBack.scale.set(1.06, 0.94, 0.85);
+    womanBunBack.position.set(0, 0.175, -0.142);
+    pWomanBunGroup.add(womanBunBack);
+    const womanBunTie = new THREE.Mesh(
+      track(new THREE.TorusGeometry(0.056, 0.011, 8, 18)),
+      matPatientHairAccessory
+    );
+    womanBunTie.position.set(0, 0.178, -0.116);
+    pWomanBunGroup.add(womanBunTie);
+    pHeadGroup.add(pWomanBunGroup);
+
+    // Girl Twin Pigtails with Pastel Satin Scrunchies
+    const pGirlPigtailsGroup = new THREE.Group();
+    pGirlPigtailsGroup.visible = false;
+    [-1, 1].forEach((side) => {
+      const scrunchie = new THREE.Mesh(
+        track(new THREE.TorusGeometry(0.025, 0.011, 8, 16)),
+        matPatientHairAccessory
+      );
+      scrunchie.position.set(side * 0.132, 0.258, -0.025);
+      scrunchie.rotation.y = side * 0.95;
+      pGirlPigtailsGroup.add(scrunchie);
+
+      const tail = new THREE.Mesh(
+        track(new THREE.CapsuleGeometry(0.036, 0.115, 8, 12)),
+        matPatientHair
+      );
+      tail.position.set(side * 0.158, 0.195, -0.036);
+      tail.rotation.z = side * 0.26;
+      pGirlPigtailsGroup.add(tail);
+
+      const tip = new THREE.Mesh(
+        track(new THREE.SphereGeometry(0.032, 10, 8)),
+        matPatientHair
+      );
+      tip.position.set(side * 0.174, 0.128, -0.036);
+      pGirlPigtailsGroup.add(tip);
+    });
+    pHeadGroup.add(pGirlPigtailsGroup);
+
+    // Girl Pastel Enamel Side Hairclip (for bob hairstyle)
+    const pGirlClipMesh = new THREE.Mesh(
+      track(new THREE.CapsuleGeometry(0.0085, 0.028, 6, 8)),
+      matPatientHairAccessory
+    );
+    pGirlClipMesh.position.set(0.088, 0.278, 0.072);
+    pGirlClipMesh.rotation.set(0.25, -0.5, -0.82);
+    pGirlClipMesh.visible = false;
+    pHeadGroup.add(pGirlClipMesh);
+
     pSpinePivot.add(pHeadGroup);
 
     // 2-Bone Articulated Arms (Shoulder Pivot -> UpperArm -> Elbow Pivot -> Forearm -> Wrist -> Multi-Finger Hand)
     const shoulderPivots: THREE.Group[] = [];
     const elbowPivots: THREE.Group[] = [];
     const wristPivots: THREE.Group[] = [];
+    const pSleeveCuffs: THREE.Mesh[] = [];
+    const pElbowCaps: THREE.Mesh[] = [];
+    const pForearms: THREE.Mesh[] = [];
     [1, -1].forEach((side) => {
       const shoulderPivot = new THREE.Group();
       shoulderPivot.position.set(side * 0.245, 0.39, 0);
 
       const shoulderCap = new THREE.Mesh(
         track(new THREE.SphereGeometry(0.064, 16, 14)),
-        matPatientTop
+        matPatientTopSolid
       );
       shoulderPivot.add(shoulderCap);
 
       const upperArm = new THREE.Mesh(
         track(new THREE.CapsuleGeometry(0.047, 0.2, 12, 16)),
-        matPatientTop
+        matPatientSleeve
       );
       upperArm.position.set(0, -0.14, 0);
       upperArm.castShadow = true;
@@ -6535,6 +8266,7 @@ export const RadiologyRoom3D: React.FC<RadiologyRoom3DProps> = ({
       );
       sleeveCuff.position.set(0, -0.235, 0);
       shoulderPivot.add(sleeveCuff);
+      pSleeveCuffs.push(sleeveCuff);
 
       // Elbow Joint Pivot
       const elbowPivot = new THREE.Group();
@@ -6542,18 +8274,20 @@ export const RadiologyRoom3D: React.FC<RadiologyRoom3DProps> = ({
       shoulderPivot.add(elbowPivot);
 
       const elbowCap = new THREE.Mesh(
-        track(new THREE.SphereGeometry(0.042, 12, 10)),
+        track(new THREE.SphereGeometry(0.044, 12, 10)),
         matPatientSkin
       );
       elbowPivot.add(elbowCap);
+      pElbowCaps.push(elbowCap);
 
       const forearm = new THREE.Mesh(
-        track(new THREE.CapsuleGeometry(0.037, 0.19, 12, 16)),
+        track(new THREE.CapsuleGeometry(0.04, 0.19, 12, 16)),
         matPatientSkin
       );
       forearm.position.set(0, -0.125, 0);
       forearm.castShadow = true;
       elbowPivot.add(forearm);
+      pForearms.push(forearm);
 
       if (side === -1) {
         const watchStrap = new THREE.Mesh(
@@ -6664,7 +8398,7 @@ export const RadiologyRoom3D: React.FC<RadiologyRoom3DProps> = ({
 
       const shoeSole = new THREE.Mesh(
         track(new THREE.BoxGeometry(0.094, 0.026, 0.195)),
-        matClinicalWhite
+        matPatientShoeSole
       );
       shoeSole.position.set(0, -0.036, 0.056);
       anklePivot.add(shoeSole);
@@ -6708,15 +8442,6 @@ export const RadiologyRoom3D: React.FC<RadiologyRoom3DProps> = ({
     leadApronMesh.visible = false;
     patientLocalBody.add(leadApronMesh);
 
-    const MALE_TOP_COLORS = [0x1e3a8a, 0x2563eb, 0x334155, 0x3f6212, 0x0f766e];
-    const MALE_ACCENT_COLORS = [0x60a5fa, 0x93c5fd, 0x94a3b8, 0x84cc16, 0x5eead4];
-    const MALE_BOTTOM_COLORS = [0x1e293b, 0x273549, 0x312e81, 0x1f2937];
-    const FEMALE_TOP_COLORS = [0x9d174d, 0x7e22ce, 0x0f766e, 0x0284c7, 0x047857];
-    const FEMALE_ACCENT_COLORS = [0xf9a8d4, 0xd8b4fe, 0x5eead4, 0x7dd3fc, 0x6ee7b7];
-    const FEMALE_HIJAB_COLORS = [0xf8fafc, 0xfbcfe8, 0xcbd5e1, 0xddd6fe, 0xa7f3d0];
-    const SKIN_TONES = [0xe8bea0, 0xdba88a, 0xc8906e, 0xf0d2bc, 0xb87e5b];
-    const LIP_TONES = [0xc2726d, 0xb56862, 0x9e5953, 0xcc7b75, 0x93524c];
-
     const reqPaperAsset = createRequisitionPaperTexture();
     track(reqPaperAsset.texture);
 
@@ -6730,123 +8455,305 @@ export const RadiologyRoom3D: React.FC<RadiologyRoom3DProps> = ({
         info.requestedSide,
         info.isUrgent
       );
-      const seed = hashPatientSeed(info.id);
-      const isFemale = info.gender === 'F';
-      const isPed = info.age < 14;
-      const childScale = isPed
-        ? THREE.MathUtils.clamp(0.58 + info.age * 0.02, 0.66, 0.84)
-        : 1.0;
-      patientScaleRef.current = childScale;
-      patientLocalBody.scale.setScalar(childScale);
 
-      const skinIdx = seed % SKIN_TONES.length;
-      matPatientSkin.color.setHex(SKIN_TONES[skinIdx]);
-      matPatientLips.color.setHex(LIP_TONES[skinIdx]);
-      if (info.age >= 52) {
-        matPatientHair.color.setHex(seed % 2 === 0 ? 0x94a3b8 : 0x64748b);
-      } else {
-        matPatientHair.color.setHex(seed % 3 === 0 ? 0x2c1d15 : 0x171b24);
-      }
+      const profile = resolvePatientVisualProfile({
+        id: info.id,
+        gender: info.gender,
+        age: info.age,
+        isPregnant: info.isPregnant,
+      });
+      const pTex = getRealisticPatientTextures(profile, texAniso);
 
-      if (isFemale) {
-        pChest.scale.set(0.95, 0.96, 0.78);
-        pClavicleBridge.scale.set(0.75, 0.88, 0.68);
-        pAbdomen.scale.set(0.83, 1, 0.7);
-        pPelvis.scale.set(1.16, 1.08, 0.84);
-        pNeck.scale.set(0.82, 1, 0.82);
-        pHead.scale.set(isPed ? 0.96 : 0.88, isPed ? 1.12 : 1.04, isPed ? 1.02 : 0.94);
-        pTunicSkirt.visible = !isPed;
+      const isFemale = profile.isFemale;
+      const isPed = profile.isPediatric;
+      const statureScale = isPed
+        ? THREE.MathUtils.clamp(0.58 + info.age * 0.02, 0.65, 0.83)
+        : isFemale
+          ? 0.935
+          : 1.0;
+      patientScaleRef.current = statureScale;
+      patientLocalBody.scale.setScalar(statureScale);
+
+      // Apply high-realism PBR skin, clothing, denim/chino, and hair strand textures
+      pPrimitiveFaceMeshes.forEach((m) => {
+        m.visible = true;
+      });
+      matPatientSkin.color.setHex(profile.skinHex);
+      matPatientHeadFace.color.setHex(0xffffff);
+      matPatientHeadFace.map = pTex.headSkinTex;
+      matPatientHeadFace.needsUpdate = true;
+      matPatientLips.color.setHex(profile.lipHex);
+      matPatientIris.color.setHex(profile.irisHex);
+
+      matPatientTop.color.setHex(0xffffff);
+      matPatientTop.map = pTex.torsoTex;
+      matPatientTop.needsUpdate = true;
+      matPatientTopSolid.color.setHex(0xffffff);
+      matPatientTopSolid.map = pTex.torsoSolidTex;
+      matPatientTopSolid.needsUpdate = true;
+      matPatientSleeve.color.setHex(0xffffff);
+      matPatientSleeve.map = pTex.sleeveTex;
+      matPatientSleeve.needsUpdate = true;
+      matPatientForearmSleeve.color.setHex(0xffffff);
+      matPatientForearmSleeve.map = pTex.forearmTex;
+      matPatientForearmSleeve.needsUpdate = true;
+      matPatientBottom.color.setHex(0xffffff);
+      matPatientBottom.map = pTex.pantsTex;
+      matPatientBottom.needsUpdate = true;
+
+      matPatientHair.color.setHex(0xffffff);
+      matPatientHair.map = pTex.hairTex;
+      matPatientHair.needsUpdate = true;
+      matPatientHairSecondary.color.setHex(profile.hairSecondaryHex);
+
+      matPatientAccent.color.setHex(profile.accentHex);
+      matPatientHijab.color.setHex(profile.hijabHex);
+      matPatientHijabTrim.color.setHex(profile.hijabTrimHex);
+      matPatientHairAccessory.color.setHex(profile.hairAccessoryHex);
+      matPatientBelt.color.setHex(profile.beltHex);
+      matPatientShoeUpper.color.setHex(profile.shoeUpperHex);
+      matPatientShoeUpper.map = null;
+      matPatientShoeUpper.needsUpdate = true;
+      matPatientShoeAccent.color.setHex(profile.shoeAccentHex);
+      matPatientShoeSole.color.setHex(profile.shoeSoleHex);
+
+      // Anatomical proportions across Men, Women, and Children
+      pHeadGroup.scale.setScalar(isPed ? 1.13 : 1.0);
+      if (isPed) {
+        pChest.scale.set(isFemale ? 0.96 : 1.02, 0.96, 0.8);
+        pClavicleBridge.scale.set(0.8, 0.92, 0.72);
+        pAbdomen.scale.set(0.92, 0.98, 0.78);
+        pPelvis.scale.set(0.96, 1.0, 0.78);
+        pNeck.scale.set(0.88, 0.95, 0.88);
+        pHead.scale.set(0.98, 1.08, 1.02);
+        pJaw.scale.set(0.86, 0.72, 0.88);
         browMeshes.forEach((b) => {
-          b.scale.set(0.85, 0.9, 0.85);
+          b.scale.set(0.82, 0.85, 0.85);
+        });
+        eyelashMeshes.forEach((el) => {
+          el.scale.set(1.26, 0.9, 0.72);
         });
         shoulderPivots.forEach((arm, idx) => {
-          arm.position.x = (idx === 0 ? 1 : -1) * 0.21;
-          arm.scale.set(0.87, 0.97, 0.87);
+          arm.position.x = (idx === 0 ? 1 : -1) * 0.218;
+          arm.scale.set(0.92, 0.96, 0.92);
+        });
+        thighPivots.forEach((hip, idx) => {
+          hip.position.x = (idx === 0 ? 1 : -1) * 0.102;
+          hip.scale.set(0.95, 0.96, 0.95);
+        });
+      } else if (isFemale) {
+        pChest.scale.set(0.94, 0.95, 0.77);
+        pClavicleBridge.scale.set(0.74, 0.88, 0.68);
+        pAbdomen.scale.set(0.82, 1.0, 0.69);
+        pPelvis.scale.set(1.14, 1.07, 0.83);
+        pNeck.scale.set(0.82, 1.02, 0.82);
+        pHead.scale.set(0.89, 1.05, 0.95);
+        pJaw.scale.set(0.8, 0.72, 0.86);
+        browMeshes.forEach((b) => {
+          b.scale.set(0.8, 0.85, 0.85);
+        });
+        eyelashMeshes.forEach((el) => {
+          el.scale.set(1.28, 0.92, 0.76);
+        });
+        shoulderPivots.forEach((arm, idx) => {
+          arm.position.x = (idx === 0 ? 1 : -1) * 0.208;
+          arm.scale.set(0.86, 0.96, 0.86);
         });
         thighPivots.forEach((hip, idx) => {
           hip.position.x = (idx === 0 ? 1 : -1) * 0.114;
           hip.scale.set(0.95, 0.97, 0.95);
         });
-
-        const topIdx = (seed >> 3) % FEMALE_TOP_COLORS.length;
-        matPatientTop.color.setHex(FEMALE_TOP_COLORS[topIdx]);
-        matPatientAccent.color.setHex(FEMALE_ACCENT_COLORS[topIdx]);
-        matPatientBottom.color.setHex(0x1e293b);
-        matPatientShoeUpper.color.setHex(0x475569);
-        matPatientShoeAccent.color.setHex(FEMALE_ACCENT_COLORS[topIdx]);
-        matPatientBelt.color.setHex(0x0f172a);
-        const hijabIdx = (seed >> 5) % FEMALE_HIJAB_COLORS.length;
-        matPatientHijab.color.setHex(FEMALE_HIJAB_COLORS[hijabIdx]);
-        matPatientHijabTrim.color.setHex(FEMALE_TOP_COLORS[topIdx]);
-
-        const wearsHijab = !isPed && (seed >> 2) % 3 !== 0;
-        pHijabCap.visible = wearsHijab;
-        pHijabUnderscarf.visible = wearsHijab;
-        pHijabDrape.visible = wearsHijab;
-        pHijabFold.visible = wearsHijab;
-
-        pHair.visible = !wearsHijab;
-        pHairCrown.visible = false;
-        pBangL.visible = !wearsHijab;
-        pBangR.visible = !wearsHijab;
-        pHairBand.visible = !wearsHijab;
-        pLongHairBack.visible = !wearsHijab;
-        pHairSideL.visible = !wearsHijab;
-        pHairSideR.visible = !wearsHijab;
-        pSideburns.forEach((sb) => {
-          sb.visible = false;
-        });
-        pBeard.visible = false;
-        pMustache.visible = false;
       } else {
-        pChest.scale.set(isPed ? 1.06 : 1.24, 1.02, 0.82);
-        pClavicleBridge.scale.set(0.88, 1.02, 0.74);
-        pAbdomen.scale.set(isPed ? 0.98 : 1.12, 1.0, 0.8);
-        pPelvis.scale.set(0.96, 1.02, 0.76);
-        pNeck.scale.set(1.04, 1, 1.04);
-        pHead.scale.set(isPed ? 1.02 : 0.94, isPed ? 1.14 : 1.08, isPed ? 1.06 : 0.99);
-        pTunicSkirt.visible = false;
+        pChest.scale.set(1.22, 1.02, 0.83);
+        pClavicleBridge.scale.set(0.9, 1.02, 0.75);
+        pAbdomen.scale.set(1.1, 1.0, 0.8);
+        pPelvis.scale.set(0.97, 1.02, 0.77);
+        pNeck.scale.set(1.05, 1.0, 1.05);
+        pHead.scale.set(0.95, 1.08, 0.99);
+        pJaw.scale.set(0.92, 0.78, 0.92);
         browMeshes.forEach((b) => {
-          b.scale.set(isPed ? 0.9 : 1.2, 1.05, 1.1);
+          b.scale.set(1.18, 1.06, 1.08);
+        });
+        eyelashMeshes.forEach((el) => {
+          el.scale.set(1.18, 0.74, 0.58);
         });
         shoulderPivots.forEach((arm, idx) => {
-          arm.position.x = (idx === 0 ? 1 : -1) * (isPed ? 0.23 : 0.262);
+          arm.position.x = (idx === 0 ? 1 : -1) * 0.264;
           arm.scale.set(1.04, 1.02, 1.04);
         });
         thighPivots.forEach((hip, idx) => {
           hip.position.x = (idx === 0 ? 1 : -1) * 0.105;
           hip.scale.set(1.02, 1.02, 1.02);
         });
+      }
 
-        const topIdx = (seed >> 3) % MALE_TOP_COLORS.length;
-        matPatientTop.color.setHex(MALE_TOP_COLORS[topIdx]);
-        matPatientAccent.color.setHex(MALE_ACCENT_COLORS[topIdx]);
-        matPatientBottom.color.setHex(
-          MALE_BOTTOM_COLORS[(seed >> 6) % MALE_BOTTOM_COLORS.length]
+      // Garment silhouettes & sleeves
+      pTunicSkirt.visible = profile.hasTunicSkirt;
+      pHoodieGroup.visible = profile.hasHood;
+      pCrewNeckRing.visible = profile.hasCrewNeckRib;
+      pCollarMeshes.forEach((c) => {
+        c.visible = profile.hasTailoredCollar;
+      });
+      // Garment front pockets & plackets are crisply rendered in torsoTex
+      pPlacket.visible = false;
+      pChestButtons.forEach((b) => {
+        b.visible = false;
+      });
+      chestPocket.visible = false;
+      pocketPen.visible = false;
+
+      pElbowCaps.forEach((m) => {
+        m.material = profile.hasLongSleeves
+          ? matPatientForearmSleeve
+          : matPatientSkin;
+      });
+      pForearms.forEach((m) => {
+        m.material = profile.hasLongSleeves
+          ? matPatientForearmSleeve
+          : matPatientSkin;
+      });
+      pSleeveCuffs.forEach((c) => {
+        c.visible = !profile.hasLongSleeves;
+      });
+
+      // Reset all hairstyle, facial hair & accessory meshes
+      pHair.visible = false;
+      pHairCrown.visible = false;
+      pAfroHairGroup.visible = false;
+      pCurlyBoyHairGroup.visible = false;
+      pBoyFringeGroup.visible = false;
+      pBangL.visible = false;
+      pBangR.visible = false;
+      pHairBand.visible = false;
+      pLongHairBack.visible = false;
+      pHairSideL.visible = false;
+      pHairSideR.visible = false;
+      pHijabCap.visible = false;
+      pHijabUnderscarf.visible = false;
+      pHijabDrape.visible = false;
+      pHijabFold.visible = false;
+      pWomanBunGroup.visible = false;
+      pGirlPigtailsGroup.visible = false;
+      pGirlClipMesh.visible = false;
+      pSideburns.forEach((sb) => {
+        sb.visible = false;
+        sb.material = matPatientHair;
+      });
+
+      switch (profile.hairStyle) {
+        case 'man_side_part':
+          pHair.visible = true;
+          pHairCrown.visible = true;
+          pSideburns.forEach((sb) => {
+            sb.visible = true;
+          });
+          break;
+        case 'man_textured_short':
+          pHair.visible = true;
+          pBoyFringeGroup.visible = true;
+          pSideburns.forEach((sb) => {
+            sb.visible = true;
+          });
+          break;
+        case 'man_senior_silver':
+          pHair.visible = true;
+          pSideburns.forEach((sb) => {
+            sb.visible = true;
+            sb.material = matPatientHairSecondary;
+          });
+          break;
+        case 'woman_hijab':
+          pHijabCap.visible = true;
+          pHijabUnderscarf.visible = true;
+          pHijabDrape.visible = true;
+          pHijabFold.visible = true;
+          break;
+        case 'woman_long_layered':
+          pHair.visible = true;
+          pBangL.visible = true;
+          pBangR.visible = true;
+          pLongHairBack.visible = true;
+          pHairSideL.visible = true;
+          pHairSideR.visible = true;
+          break;
+        case 'woman_low_bun':
+          pHair.visible = true;
+          pBangL.visible = true;
+          pBangR.visible = true;
+          pWomanBunGroup.visible = true;
+          break;
+        case 'boy_swept_fringe':
+          pHair.visible = true;
+          pBoyFringeGroup.visible = true;
+          break;
+        case 'boy_soft_curls':
+          pHair.visible = true;
+          pCurlyBoyHairGroup.visible = true;
+          break;
+        case 'girl_pigtails':
+          pHair.visible = true;
+          pBangL.visible = true;
+          pBangR.visible = true;
+          pGirlPigtailsGroup.visible = true;
+          break;
+        case 'girl_clip_bob':
+          pHair.visible = true;
+          pBangL.visible = true;
+          pBangR.visible = true;
+          pHairSideL.visible = true;
+          pHairSideR.visible = true;
+          pGirlClipMesh.visible = true;
+          break;
+      }
+
+      pBeard.visible = profile.hasBeard;
+      pMustache.visible = profile.hasMustache;
+      pGlassesRectGroup.visible =
+        profile.hasGlasses && profile.glassesStyle === 'rect';
+      pGlassesRoundGroup.visible =
+        profile.hasGlasses && profile.glassesStyle === 'round';
+      earringMeshes.forEach((er) => {
+        er.visible = profile.hasEarrings;
+      });
+
+      pPregnantBelly.visible = Boolean(info.isPregnant);
+
+      // Expose bare abdomen & pull shirt above ribcage when lying down for Ultrasound exams
+      const exposeBelly = Boolean(info.isUltrasound);
+      pAbdomen.material = exposeBelly ? matPatientSkin : matPatientTopSolid;
+      pPregnantBelly.material = exposeBelly ? matPatientSkin : matPatientTopSolid;
+      pShirtRolledHem.visible = exposeBelly;
+      pUsLowerDrape.visible = exposeBelly;
+      pNavel.visible = exposeBelly;
+      pBelt.visible = !exposeBelly && profile.hasBelt;
+      pBeltBuckle.visible = !exposeBelly && profile.hasBelt;
+
+      if (exposeBelly) {
+        // Pull shirt hem cleanly up onto the upper ribcage to uncover the abdomen
+        pTunicSkirt.visible = false;
+        pChest.position.y = 0.072;
+        pChest.scale.y = 0.62;
+        pPlacket.position.y = 0.068;
+        pPlacket.scale.y = 0.56;
+        pShirtRolledHem.scale.set(
+          isFemale ? 0.9 : 1.04,
+          1,
+          isFemale ? 0.94 : 1.0
         );
-        matPatientShoeUpper.color.setHex(0x1e293b);
-        matPatientShoeAccent.color.setHex(MALE_ACCENT_COLORS[topIdx]);
-        matPatientBelt.color.setHex(0x1e293b);
-
-        pHijabCap.visible = false;
-        pHijabUnderscarf.visible = false;
-        pHijabDrape.visible = false;
-        pHijabFold.visible = false;
-        pBangL.visible = false;
-        pBangR.visible = false;
-        pHairBand.visible = false;
-        pLongHairBack.visible = false;
-        pHairSideL.visible = false;
-        pHairSideR.visible = false;
-
-        pHair.visible = true;
-        pHairCrown.visible = !isPed && info.age < 56;
-        pSideburns.forEach((sb) => {
-          sb.visible = !isPed;
-        });
-        const hasBeard = !isPed && info.age >= 22 && (seed >> 2) % 4 !== 0;
-        pBeard.visible = hasBeard;
-        pMustache.visible = !isPed && (hasBeard || (info.age >= 35 && seed % 2 === 0));
+        // Slightly darken skin tone for subtle anatomical navel dimple
+        matNavelShade.color.copy(matPatientSkin.color).multiplyScalar(0.76);
+        const bellyFrontZ = info.isPregnant ? 0.222 : isFemale ? 0.098 : 0.112;
+        pNavel.position.set(0, info.isPregnant ? 0.058 : 0.052, bellyFrontZ);
+        pUsGelGroup.position.set(
+          0,
+          info.isPregnant ? 0.072 : 0.065,
+          bellyFrontZ + 0.005
+        );
+      } else {
+        pChest.position.y = 0;
+        pPlacket.position.y = -0.01;
+        pPlacket.scale.y = 1;
+        pUsGelGroup.visible = false;
       }
     };
 
@@ -6854,7 +8761,7 @@ export const RadiologyRoom3D: React.FC<RadiologyRoom3DProps> = ({
     applyPatientAppearance();
 
     // Fallback clickable body meshes so tapping anywhere else on the patient opens Posture Menu
-    [pHead, pChest, pAbdomen, pPelvis, pTunicSkirt].forEach((mesh) => {
+    [pHead, pChest, pAbdomen, pPregnantBelly, pPelvis, pTunicSkirt].forEach((mesh) => {
       mesh.layers.enable(1);
       mesh.userData.action = {type: 'PATIENT_BODY'} satisfies SceneTargetAction;
       interactiveMeshes.push(mesh);
@@ -7499,13 +9406,13 @@ export const RadiologyRoom3D: React.FC<RadiologyRoom3DProps> = ({
       track(createRoundedBoxGeo(0.85, 0.78, 0.55, 0.036, 0.01)),
       matTrim
     );
-    sideDesk.position.set(3.9, 0.39, -4.35);
+    sideDesk.position.set(-4.72, 0.39, -3.85);
     processorGroup.add(sideDesk);
     const procUnit = new THREE.Mesh(
       track(createRoundedBoxGeo(0.54, 0.32, 0.42, 0.03, 0.008)),
       matClinicalWhite
     );
-    procUnit.position.set(3.9, 0.94, -4.35);
+    procUnit.position.set(-4.72, 0.94, -3.85);
     processorGroup.add(procUnit);
     processorGroup.visible = false;
     scene.add(processorGroup);
@@ -7525,37 +9432,58 @@ export const RadiologyRoom3D: React.FC<RadiologyRoom3DProps> = ({
       legPivots: THREE.Group[];
       phoneMesh: THREE.Mesh;
       hairScalp: THREE.Mesh;
+      hairCrown: THREE.Mesh;
       beard: THREE.Mesh;
       hijab: THREE.Mesh;
       hijabDrape: THREE.Mesh;
       longHair: THREE.Mesh;
+      womanBun: THREE.Group;
+      girlPigtails: THREE.Group;
+      boyFringe: THREE.Group;
       tunic: THREE.Mesh;
-      matSkin: THREE.MeshStandardMaterial;
-      matTop: THREE.MeshStandardMaterial;
-      matAccent: THREE.MeshStandardMaterial;
-      matBot: THREE.MeshStandardMaterial;
-      matHair: THREE.MeshStandardMaterial;
-      matHijab: THREE.MeshStandardMaterial;
+      matSkin: THREE.MeshPhysicalMaterial;
+      matHeadFace: THREE.MeshPhysicalMaterial;
+      matTop: THREE.MeshPhysicalMaterial;
+      matTopSolid: THREE.MeshPhysicalMaterial;
+      matAccent: THREE.MeshPhysicalMaterial;
+      matBot: THREE.MeshPhysicalMaterial;
+      matHair: THREE.MeshPhysicalMaterial;
+      matHijab: THREE.MeshPhysicalMaterial;
+      matHairAccessory: THREE.MeshPhysicalMaterial;
+      matSleeve: THREE.MeshPhysicalMaterial;
+      matForearmSleeve: THREE.MeshPhysicalMaterial;
+      matShoe: THREE.MeshPhysicalMaterial;
+      matLips: THREE.MeshPhysicalMaterial;
+      forearmMeshes: THREE.Mesh[];
+      collarMeshes: THREE.Mesh[];
+      primitiveFaceMeshes: THREE.Mesh[];
+      afroGroup: THREE.Group;
+      curlyBoyHairGroup: THREE.Group;
+      glassesRect: THREE.Group;
+      glassesRound: THREE.Group;
+      hoodMesh: THREE.Mesh;
       baseX: number;
       baseY: number;
+      activeBaseY: number;
       baseZ: number;
       seated: boolean;
       hasPhone: boolean;
     }
 
-    // Shared Geometry Pool for Waiting Room Patients (saves ~115 GPU buffers on weak devices)
+    // Shared Geometry Pool for Waiting Room Patients (saves GPU buffers on weak devices)
     const waitGeo = {
       pelvis: track(new THREE.CapsuleGeometry(0.14, 0.13, 8, 12)),
       tunic: track(new THREE.CylinderGeometry(0.155, 0.21, 0.26, 14)),
       chest: track(new THREE.CapsuleGeometry(0.16, 0.26, 10, 14)),
       wCollar: track(new THREE.CapsuleGeometry(0.013, 0.1, 4, 6)),
-      neck: track(new THREE.CylinderGeometry(0.05, 0.06, 0.12, 12)),
-      head: track(new THREE.SphereGeometry(0.122, 16, 14)),
+      neck: track(new THREE.CylinderGeometry(0.05, 0.062, 0.12, 14)),
+      head: track(new THREE.SphereGeometry(0.122, 18, 16)),
       nose: track(new THREE.CapsuleGeometry(0.01, 0.025, 4, 6)),
-      lips: track(new THREE.CapsuleGeometry(0.0075, 0.028, 4, 6)),
+      lips: track(new THREE.CapsuleGeometry(0.0072, 0.028, 4, 6)),
       ear: track(new THREE.SphereGeometry(0.022, 8, 6)),
-      sclera: track(new THREE.SphereGeometry(0.0155, 8, 6)),
-      iris: track(new THREE.SphereGeometry(0.009, 6, 6)),
+      sclera: track(new THREE.SphereGeometry(0.0155, 10, 8)),
+      iris: track(new THREE.SphereGeometry(0.0095, 8, 8)),
+      catchlight: track(new THREE.SphereGeometry(0.0022, 6, 6)),
       eyelid: track(
         new THREE.SphereGeometry(
           0.0165,
@@ -7569,8 +9497,9 @@ export const RadiologyRoom3D: React.FC<RadiologyRoom3DProps> = ({
       ),
       brow: track(new THREE.CapsuleGeometry(0.005, 0.025, 4, 6)),
       hairScalp: track(
-        new THREE.SphereGeometry(0.126, 14, 10, 0, Math.PI * 2, 0, Math.PI * 0.58)
+        new THREE.SphereGeometry(0.126, 16, 12, 0, Math.PI * 2, 0, Math.PI * 0.58)
       ),
+      hairCrown: track(new THREE.CapsuleGeometry(0.062, 0.082, 8, 10)),
       beard: track(
         new THREE.SphereGeometry(
           0.106,
@@ -7582,9 +9511,14 @@ export const RadiologyRoom3D: React.FC<RadiologyRoom3DProps> = ({
           Math.PI * 0.42
         )
       ),
-      hijab: track(new THREE.SphereGeometry(0.135, 14, 12)),
+      hijab: track(new THREE.SphereGeometry(0.135, 16, 12)),
       hijabDrape: track(new THREE.CylinderGeometry(0.095, 0.16, 0.22, 14)),
       longHair: track(new THREE.CapsuleGeometry(0.11, 0.22, 6, 10)),
+      bun: track(new THREE.SphereGeometry(0.062, 12, 10)),
+      bunTie: track(new THREE.TorusGeometry(0.05, 0.01, 6, 14)),
+      pigtail: track(new THREE.CapsuleGeometry(0.032, 0.105, 6, 10)),
+      scrunchie: track(new THREE.TorusGeometry(0.022, 0.01, 6, 12)),
+      fringeLock: track(new THREE.CapsuleGeometry(0.022, 0.05, 4, 8)),
       uArm: track(new THREE.CapsuleGeometry(0.044, 0.19, 6, 10)),
       fArm: track(new THREE.CapsuleGeometry(0.036, 0.18, 6, 10)),
       hand: track(new THREE.CapsuleGeometry(0.024, 0.038, 4, 8)),
@@ -7610,22 +9544,128 @@ export const RadiologyRoom3D: React.FC<RadiologyRoom3DProps> = ({
       root.position.set(x, baseY, z);
 
       const matSkin = track(
-        new THREE.MeshStandardMaterial({color: 0xdba88a, roughness: 0.52})
+        new THREE.MeshPhysicalMaterial({
+          color: 0xdba88a,
+          roughness: 0.56,
+          sheen: 0.28,
+          sheenRoughness: 0.72,
+          sheenColor: new THREE.Color(0xf6b89e),
+          bumpMap: sharedAnatomyMaps.skinBump,
+          bumpScale: 0.002,
+        })
+      );
+      const matHeadFace = track(
+        new THREE.MeshPhysicalMaterial({
+          color: 0xffffff,
+          roughness: 0.56,
+          sheen: 0.26,
+          sheenRoughness: 0.72,
+          sheenColor: new THREE.Color(0xf6b89e),
+          bumpMap: sharedAnatomyMaps.skinBump,
+          bumpScale: 0.0018,
+        })
       );
       const matTop = track(
-        new THREE.MeshStandardMaterial({color: 0x2563eb, roughness: 0.66})
+        new THREE.MeshPhysicalMaterial({
+          color: 0xffffff,
+          roughness: 0.84,
+          sheen: 0.4,
+          sheenRoughness: 0.85,
+          bumpMap: sharedAnatomyMaps.fabricBump,
+          bumpScale: 0.0036,
+        })
+      );
+      const matTopSolid = track(
+        new THREE.MeshPhysicalMaterial({
+          color: 0xffffff,
+          roughness: 0.85,
+          sheen: 0.38,
+          sheenRoughness: 0.85,
+          bumpMap: sharedAnatomyMaps.fabricBump,
+          bumpScale: 0.0034,
+        })
+      );
+      const matSleeve = track(
+        new THREE.MeshPhysicalMaterial({
+          color: 0xffffff,
+          roughness: 0.85,
+          sheen: 0.38,
+          sheenRoughness: 0.85,
+          bumpMap: sharedAnatomyMaps.fabricBump,
+          bumpScale: 0.0034,
+        })
+      );
+      const matForearmSleeve = track(
+        new THREE.MeshPhysicalMaterial({
+          color: 0xffffff,
+          roughness: 0.85,
+          sheen: 0.38,
+          sheenRoughness: 0.85,
+          bumpMap: sharedAnatomyMaps.fabricBump,
+          bumpScale: 0.0034,
+        })
       );
       const matAccent = track(
-        new THREE.MeshStandardMaterial({color: 0x93c5fd, roughness: 0.55})
+        new THREE.MeshPhysicalMaterial({
+          color: 0x93c5fd,
+          roughness: 0.78,
+          sheen: 0.3,
+          sheenRoughness: 0.82,
+        })
       );
       const matBot = track(
-        new THREE.MeshStandardMaterial({color: 0x1e293b, roughness: 0.72})
+        new THREE.MeshPhysicalMaterial({
+          color: 0xffffff,
+          roughness: 0.86,
+          sheen: 0.32,
+          sheenRoughness: 0.86,
+          bumpMap: sharedAnatomyMaps.fabricBump,
+          bumpScale: 0.004,
+        })
       );
       const matHair = track(
-        new THREE.MeshStandardMaterial({color: 0x171b24, roughness: 0.52})
+        new THREE.MeshPhysicalMaterial({
+          color: 0xffffff,
+          roughness: 0.46,
+          sheen: 0.54,
+          sheenRoughness: 0.48,
+          bumpMap: sharedAnatomyMaps.hairBump,
+          bumpScale: 0.0042,
+        })
       );
       const matHijab = track(
-        new THREE.MeshStandardMaterial({color: 0xf8fafc, roughness: 0.65})
+        new THREE.MeshPhysicalMaterial({
+          color: 0xf8fafc,
+          roughness: 0.76,
+          sheen: 0.52,
+          sheenRoughness: 0.72,
+          bumpMap: sharedAnatomyMaps.fabricBump,
+          bumpScale: 0.0024,
+        })
+      );
+      const matHairAccessory = track(
+        new THREE.MeshPhysicalMaterial({
+          color: 0xf2b5bf,
+          roughness: 0.46,
+          sheen: 0.55,
+          sheenRoughness: 0.5,
+        })
+      );
+      const matShoe = track(
+        new THREE.MeshPhysicalMaterial({
+          color: 0x334155,
+          roughness: 0.44,
+          clearcoat: 0.14,
+          clearcoatRoughness: 0.48,
+        })
+      );
+      const matLips = track(
+        new THREE.MeshPhysicalMaterial({
+          color: 0xb56862,
+          roughness: 0.4,
+          clearcoat: 0.22,
+          clearcoatRoughness: 0.38,
+        })
       );
 
       const pelvis = new THREE.Mesh(waitGeo.pelvis, matBot);
@@ -7634,7 +9674,7 @@ export const RadiologyRoom3D: React.FC<RadiologyRoom3DProps> = ({
       pelvis.position.set(0, -0.02, 0);
       root.add(pelvis);
 
-      const tunic = new THREE.Mesh(waitGeo.tunic, matTop);
+      const tunic = new THREE.Mesh(waitGeo.tunic, matTopSolid);
       tunic.position.set(0, -0.04, 0);
       tunic.visible = false;
       root.add(tunic);
@@ -7649,12 +9689,23 @@ export const RadiologyRoom3D: React.FC<RadiologyRoom3DProps> = ({
       chest.castShadow = !isSoftwareGl;
       spinePivot.add(chest);
 
+      const collarMeshes: THREE.Mesh[] = [];
       [-1, 1].forEach((side) => {
         const wCollar = new THREE.Mesh(waitGeo.wCollar, matAccent);
         wCollar.position.set(side * 0.05, 0.33, 0.105);
         wCollar.rotation.set(0.32, 0, side * -0.45);
         spinePivot.add(wCollar);
+        collarMeshes.push(wCollar);
       });
+
+      const hoodMesh = new THREE.Mesh(
+        track(new THREE.SphereGeometry(0.095, 10, 8)),
+        matSleeve
+      );
+      hoodMesh.scale.set(1.18, 0.68, 0.65);
+      hoodMesh.position.set(0, 0.35, -0.1);
+      hoodMesh.visible = false;
+      spinePivot.add(hoodMesh);
 
       const headGroup = new THREE.Group();
       headGroup.position.set(0, 0.44, 0);
@@ -7663,20 +9714,24 @@ export const RadiologyRoom3D: React.FC<RadiologyRoom3DProps> = ({
       neck.position.y = 0.04;
       headGroup.add(neck);
 
-      const head = new THREE.Mesh(waitGeo.head, matSkin);
+      const head = new THREE.Mesh(waitGeo.head, matHeadFace);
       head.scale.set(0.92, 1.06, 0.96);
       head.position.set(0, 0.195, 0.01);
       headGroup.add(head);
+
+      const primitiveFaceMeshes: THREE.Mesh[] = [];
 
       const nose = new THREE.Mesh(waitGeo.nose, matSkin);
       nose.rotation.x = -0.26;
       nose.position.set(0, 0.188, 0.124);
       headGroup.add(nose);
+      primitiveFaceMeshes.push(nose);
 
-      const lips = new THREE.Mesh(waitGeo.lips, matPatientLips);
+      const lips = new THREE.Mesh(waitGeo.lips, matLips);
       lips.rotation.z = Math.PI / 2;
       lips.position.set(0, 0.142, 0.112);
       headGroup.add(lips);
+      primitiveFaceMeshes.push(lips);
 
       const eyelids: THREE.Mesh[] = [];
       [-1, 1].forEach((side) => {
@@ -7689,10 +9744,17 @@ export const RadiologyRoom3D: React.FC<RadiologyRoom3DProps> = ({
         sclera.scale.set(1.2, 0.78, 0.6);
         sclera.position.set(side * 0.041, 0.214, 0.11);
         headGroup.add(sclera);
+        primitiveFaceMeshes.push(sclera);
 
         const iris = new THREE.Mesh(waitGeo.iris, matPatientIris);
         iris.position.set(side * 0.041, 0.214, 0.118);
         headGroup.add(iris);
+        primitiveFaceMeshes.push(iris);
+
+        const catchlight = new THREE.Mesh(waitGeo.catchlight, matEyeCatchlight);
+        catchlight.position.set(side * 0.041 + 0.003, 0.217, 0.126);
+        headGroup.add(catchlight);
+        primitiveFaceMeshes.push(catchlight);
 
         const eyelid = new THREE.Mesh(waitGeo.eyelid, matSkin);
         eyelid.scale.set(1.22, 0.88, 0.7);
@@ -7700,17 +9762,26 @@ export const RadiologyRoom3D: React.FC<RadiologyRoom3DProps> = ({
         eyelid.rotation.x = -1.15;
         headGroup.add(eyelid);
         eyelids.push(eyelid);
+        primitiveFaceMeshes.push(eyelid);
 
         const brow = new THREE.Mesh(waitGeo.brow, matHair);
         brow.rotation.z = Math.PI / 2 - side * 0.12;
         brow.position.set(side * 0.042, 0.236, 0.112);
         headGroup.add(brow);
+        primitiveFaceMeshes.push(brow);
       });
 
       const hairScalp = new THREE.Mesh(waitGeo.hairScalp, matHair);
       hairScalp.rotation.x = -0.3;
       hairScalp.position.set(0, 0.21, -0.004);
       headGroup.add(hairScalp);
+
+      const hairCrown = new THREE.Mesh(waitGeo.hairCrown, matHair);
+      hairCrown.scale.set(1.24, 0.6, 1.02);
+      hairCrown.rotation.x = 0.34;
+      hairCrown.position.set(0, 0.298, 0.028);
+      hairCrown.visible = false;
+      headGroup.add(hairCrown);
 
       const beard = new THREE.Mesh(waitGeo.beard, matHair);
       beard.rotation.y = Math.PI / 2;
@@ -7734,18 +9805,129 @@ export const RadiologyRoom3D: React.FC<RadiologyRoom3DProps> = ({
       longHair.visible = false;
       headGroup.add(longHair);
 
+      const womanBun = new THREE.Group();
+      womanBun.visible = false;
+      const wBunBall = new THREE.Mesh(waitGeo.bun, matHair);
+      wBunBall.position.set(0, 0.155, -0.134);
+      womanBun.add(wBunBall);
+      const wBunTie = new THREE.Mesh(waitGeo.bunTie, matHairAccessory);
+      wBunTie.position.set(0, 0.158, -0.11);
+      womanBun.add(wBunTie);
+      headGroup.add(womanBun);
+
+      const girlPigtails = new THREE.Group();
+      girlPigtails.visible = false;
+      [-1, 1].forEach((side) => {
+        const sc = new THREE.Mesh(waitGeo.scrunchie, matHairAccessory);
+        sc.position.set(side * 0.125, 0.232, -0.022);
+        sc.rotation.y = side * 0.95;
+        girlPigtails.add(sc);
+        const tail = new THREE.Mesh(waitGeo.pigtail, matHair);
+        tail.position.set(side * 0.15, 0.172, -0.032);
+        tail.rotation.z = side * 0.25;
+        girlPigtails.add(tail);
+      });
+      headGroup.add(girlPigtails);
+
+      const boyFringe = new THREE.Group();
+      boyFringe.visible = false;
+      [
+        [-0.048, 0.272, 0.086, 0.3, 0.38],
+        [0, 0.28, 0.095, 0.28, 0.08],
+        [0.048, 0.272, 0.086, 0.3, -0.38],
+      ].forEach(([fx, fy, fz, rx, rz]) => {
+        const lock = new THREE.Mesh(waitGeo.fringeLock, matHair);
+        lock.position.set(fx, fy, fz);
+        lock.rotation.set(rx, 0, rz);
+        boyFringe.add(lock);
+      });
+      headGroup.add(boyFringe);
+
+      const afroGroup = new THREE.Group();
+      afroGroup.visible = false;
+      [
+        [0, 0.315, 0.01, 1.25],
+        [-0.072, 0.292, 0.01, 1.05],
+        [0.072, 0.292, 0.01, 1.05],
+        [0, 0.295, -0.065, 1.15],
+        [-0.085, 0.235, -0.02, 0.95],
+        [0.085, 0.235, -0.02, 0.95],
+      ].forEach(([ax, ay, az, sc]) => {
+        const puff = new THREE.Mesh(afroCurlGeo, matHair);
+        puff.position.set(ax, ay, az);
+        puff.scale.setScalar(sc);
+        afroGroup.add(puff);
+      });
+      headGroup.add(afroGroup);
+
+      const curlyBoyHairGroup = new THREE.Group();
+      curlyBoyHairGroup.visible = false;
+      [
+        [0, 0.324, 0.01, 1.25],
+        [-0.056, 0.318, 0.024, 1.08],
+        [0.056, 0.318, 0.024, 1.08],
+        [-0.092, 0.292, 0.01, 0.98],
+        [0.092, 0.292, 0.01, 0.98],
+        [0, 0.316, -0.052, 1.2],
+        [-0.062, 0.304, -0.048, 1.06],
+        [0.062, 0.304, -0.048, 1.06],
+        [-0.045, 0.296, 0.082, 0.92],
+        [0.004, 0.3, 0.088, 0.95],
+        [0.048, 0.294, 0.08, 0.92],
+        [-0.108, 0.242, -0.018, 0.9],
+        [0.108, 0.242, -0.018, 0.9],
+        [0, 0.268, -0.104, 1.18],
+        [-0.064, 0.256, -0.094, 1.04],
+        [0.064, 0.256, -0.094, 1.04],
+        [0, 0.205, -0.112, 1.1],
+        [-0.056, 0.198, -0.098, 0.95],
+        [0.056, 0.198, -0.098, 0.95],
+        [0, 0.154, -0.096, 0.9],
+      ].forEach(([cx, cy, cz, sc]) => {
+        const curl = new THREE.Mesh(curlyCoilGeo, matHair);
+        curl.position.set(cx, cy, cz);
+        curl.scale.setScalar(sc);
+        curlyBoyHairGroup.add(curl);
+      });
+      headGroup.add(curlyBoyHairGroup);
+
+      const glassesRect = new THREE.Group();
+      glassesRect.visible = false;
+      [-1, 1].forEach((side) => {
+        const rim = new THREE.Mesh(
+          track(new THREE.BoxGeometry(0.044, 0.028, 0.006)),
+          matGlassesRectFrame
+        );
+        rim.position.set(side * 0.041, 0.214, 0.125);
+        glassesRect.add(rim);
+      });
+      headGroup.add(glassesRect);
+
+      const glassesRound = new THREE.Group();
+      glassesRound.visible = false;
+      [-1, 1].forEach((side) => {
+        const rim = new THREE.Mesh(
+          track(new THREE.TorusGeometry(0.022, 0.0036, 6, 14)),
+          matGlassesRoundFrame
+        );
+        rim.position.set(side * 0.041, 0.214, 0.127);
+        glassesRound.add(rim);
+      });
+      headGroup.add(glassesRound);
+
       spinePivot.add(headGroup);
 
       // 2-Segment Articulated Arms + Optional Smartphone
       const shoulderPivots: THREE.Group[] = [];
       const elbowPivots: THREE.Group[] = [];
+      const forearmMeshes: THREE.Mesh[] = [];
       let phoneMesh!: THREE.Mesh;
 
       [1, -1].forEach((side) => {
         const sPivot = new THREE.Group();
         sPivot.position.set(side * 0.225, 0.34, 0);
 
-        const uArm = new THREE.Mesh(waitGeo.uArm, matTop);
+        const uArm = new THREE.Mesh(waitGeo.uArm, matSleeve);
         uArm.position.set(0, -0.13, 0);
         sPivot.add(uArm);
 
@@ -7756,6 +9938,7 @@ export const RadiologyRoom3D: React.FC<RadiologyRoom3DProps> = ({
         const fArm = new THREE.Mesh(waitGeo.fArm, matSkin);
         fArm.position.set(0, -0.115, 0);
         ePivot.add(fArm);
+        forearmMeshes.push(fArm);
 
         const hand = new THREE.Mesh(waitGeo.hand, matSkin);
         hand.position.set(0, -0.24, 0);
@@ -7803,7 +9986,7 @@ export const RadiologyRoom3D: React.FC<RadiologyRoom3DProps> = ({
           sole.position.set(0, -0.438, 0.385);
           lPivot.add(sole);
 
-          const shoe = new THREE.Mesh(waitGeo.seatedShoe, matPatientShoeUpper);
+          const shoe = new THREE.Mesh(waitGeo.seatedShoe, matShoe);
           shoe.rotation.x = Math.PI / 2;
           shoe.scale.set(1, 1, 0.72);
           shoe.position.set(0, -0.415, 0.385);
@@ -7821,7 +10004,7 @@ export const RadiologyRoom3D: React.FC<RadiologyRoom3DProps> = ({
           sole.position.set(0, -0.885, 0.055);
           lPivot.add(sole);
 
-          const shoe = new THREE.Mesh(waitGeo.standShoe, matPatientShoeUpper);
+          const shoe = new THREE.Mesh(waitGeo.standShoe, matShoe);
           shoe.rotation.x = Math.PI / 2;
           shoe.scale.set(1, 1, 0.72);
           shoe.position.set(0, -0.86, 0.055);
@@ -7845,19 +10028,39 @@ export const RadiologyRoom3D: React.FC<RadiologyRoom3DProps> = ({
         legPivots,
         phoneMesh,
         hairScalp,
+        hairCrown,
         beard,
         hijab,
         hijabDrape,
         longHair,
+        womanBun,
+        girlPigtails,
+        boyFringe,
         tunic,
         matSkin,
+        matHeadFace,
         matTop,
+        matTopSolid,
         matAccent,
         matBot,
         matHair,
         matHijab,
+        matHairAccessory,
+        matSleeve,
+        matForearmSleeve,
+        matShoe,
+        matLips,
+        forearmMeshes,
+        collarMeshes,
+        primitiveFaceMeshes,
+        afroGroup,
+        curlyBoyHairGroup,
+        glassesRect,
+        glassesRound,
+        hoodMesh,
         baseX: x,
         baseY,
+        activeBaseY: baseY,
         baseZ: z,
         seated,
         hasPhone,
@@ -7878,48 +10081,130 @@ export const RadiologyRoom3D: React.FC<RadiologyRoom3DProps> = ({
         rig.root.visible = Boolean(info);
         if (!info) return;
 
-        const seed = hashPatientSeed(info.id);
-        const isFemale = info.gender === 'F';
-        rig.matSkin.color.setHex(SKIN_TONES[seed % SKIN_TONES.length]);
-        rig.matHair.color.setHex(
-          info.age >= 52
-            ? 0x94a3b8
-            : seed % 3 === 0
-              ? 0x2c1d15
-              : 0x171b24
-        );
+        const profile = resolvePatientVisualProfile({
+          id: info.id,
+          gender: info.gender,
+          age: info.age,
+          isPregnant: info.isPregnant,
+        });
+        const pTex = getRealisticPatientTextures(profile, texAniso);
 
-        if (isFemale) {
-          const topIdx = (seed >> 3) % FEMALE_TOP_COLORS.length;
-          rig.chest.scale.set(0.95, 0.96, 0.76);
-          rig.tunic.visible = true;
-          rig.matTop.color.setHex(FEMALE_TOP_COLORS[topIdx]);
-          rig.matAccent.color.setHex(FEMALE_ACCENT_COLORS[topIdx]);
-          rig.matBot.color.setHex(0x1e293b);
-          rig.matHijab.color.setHex(
-            FEMALE_HIJAB_COLORS[(seed >> 5) % FEMALE_HIJAB_COLORS.length]
-          );
-          const wearsHijab = (seed >> 2) % 3 !== 0;
-          rig.hijab.visible = wearsHijab;
-          rig.hijabDrape.visible = wearsHijab;
-          rig.hairScalp.visible = !wearsHijab;
-          rig.longHair.visible = !wearsHijab;
-          rig.beard.visible = false;
-        } else {
-          const topIdx = (seed >> 3) % MALE_TOP_COLORS.length;
-          rig.chest.scale.set(1.2, 1.0, 0.82);
-          rig.tunic.visible = false;
-          rig.matTop.color.setHex(MALE_TOP_COLORS[topIdx]);
-          rig.matAccent.color.setHex(MALE_ACCENT_COLORS[topIdx]);
-          rig.matBot.color.setHex(
-            MALE_BOTTOM_COLORS[(seed >> 6) % MALE_BOTTOM_COLORS.length]
-          );
-          rig.hijab.visible = false;
-          rig.hijabDrape.visible = false;
-          rig.longHair.visible = false;
-          rig.hairScalp.visible = true;
-          rig.beard.visible = info.age >= 24 && (seed >> 2) % 3 !== 0;
+        const isPed = profile.isPediatric;
+        const isFemale = profile.isFemale;
+        const waitScale = isPed
+          ? THREE.MathUtils.clamp(0.62 + info.age * 0.018, 0.68, 0.83)
+          : isFemale
+            ? 0.935
+            : 1.0;
+        rig.root.scale.setScalar(waitScale);
+        rig.activeBaseY = rig.seated ? 0.51 : 0.96 * waitScale;
+        rig.root.position.y = rig.activeBaseY;
+        rig.headGroup.scale.setScalar(isPed ? 1.13 : 1.0);
+
+        rig.primitiveFaceMeshes.forEach((m) => {
+          m.visible = true;
+        });
+
+        rig.matSkin.color.setHex(profile.skinHex);
+        rig.matHeadFace.color.setHex(0xffffff);
+        rig.matHeadFace.map = pTex.headSkinTex;
+        rig.matHeadFace.needsUpdate = true;
+        rig.matLips.color.setHex(profile.lipHex);
+
+        rig.matTop.color.setHex(0xffffff);
+        rig.matTop.map = pTex.torsoTex;
+        rig.matTop.needsUpdate = true;
+        rig.matTopSolid.color.setHex(0xffffff);
+        rig.matTopSolid.map = pTex.torsoSolidTex;
+        rig.matTopSolid.needsUpdate = true;
+        rig.matSleeve.color.setHex(0xffffff);
+        rig.matSleeve.map = pTex.sleeveTex;
+        rig.matSleeve.needsUpdate = true;
+        rig.matForearmSleeve.color.setHex(0xffffff);
+        rig.matForearmSleeve.map = pTex.forearmTex;
+        rig.matForearmSleeve.needsUpdate = true;
+        rig.matBot.color.setHex(0xffffff);
+        rig.matBot.map = pTex.pantsTex;
+        rig.matBot.needsUpdate = true;
+        rig.matHair.color.setHex(0xffffff);
+        rig.matHair.map = pTex.hairTex;
+        rig.matHair.needsUpdate = true;
+
+        rig.matAccent.color.setHex(profile.accentHex);
+        rig.matHijab.color.setHex(profile.hijabHex);
+        rig.matHairAccessory.color.setHex(profile.hairAccessoryHex);
+        rig.matShoe.color.setHex(profile.shoeUpperHex);
+
+        rig.chest.scale.set(
+          isPed ? (isFemale ? 0.96 : 1.02) : isFemale ? 0.95 : 1.18,
+          isFemale || isPed ? 0.96 : 1.0,
+          isFemale ? 0.76 : 0.82
+        );
+        rig.tunic.visible = profile.hasTunicSkirt;
+        rig.hoodMesh.visible = profile.hasHood;
+        rig.collarMeshes.forEach((c) => {
+          c.visible = profile.hasTailoredCollar;
+        });
+        rig.forearmMeshes.forEach((f) => {
+          f.material = profile.hasLongSleeves
+            ? rig.matForearmSleeve
+            : rig.matSkin;
+        });
+
+        rig.hairScalp.visible = false;
+        rig.hairCrown.visible = false;
+        rig.hijab.visible = false;
+        rig.hijabDrape.visible = false;
+        rig.longHair.visible = false;
+        rig.womanBun.visible = false;
+        rig.girlPigtails.visible = false;
+        rig.boyFringe.visible = false;
+        rig.afroGroup.visible = false;
+        rig.curlyBoyHairGroup.visible = false;
+
+        switch (profile.hairStyle) {
+          case 'man_side_part':
+            rig.hairScalp.visible = true;
+            rig.hairCrown.visible = true;
+            break;
+          case 'man_textured_short':
+          case 'boy_swept_fringe':
+            rig.hairScalp.visible = true;
+            rig.boyFringe.visible = true;
+            break;
+          case 'man_senior_silver':
+            rig.hairScalp.visible = true;
+            break;
+          case 'woman_hijab':
+            rig.hijab.visible = true;
+            rig.hijabDrape.visible = true;
+            break;
+          case 'woman_long_layered':
+          case 'girl_clip_bob':
+            rig.hairScalp.visible = true;
+            rig.longHair.visible = true;
+            break;
+          case 'woman_low_bun':
+            rig.hairScalp.visible = true;
+            rig.womanBun.visible = true;
+            break;
+          case 'boy_soft_curls':
+            rig.hairScalp.visible = true;
+            rig.curlyBoyHairGroup.visible = true;
+            break;
+          case 'girl_pigtails':
+            rig.hairScalp.visible = true;
+            rig.girlPigtails.visible = true;
+            break;
         }
+
+        rig.beard.visible = profile.hasBeard;
+        rig.glassesRect.visible =
+          profile.hasGlasses && profile.glassesStyle === 'rect';
+        rig.glassesRound.visible =
+          profile.hasGlasses && profile.glassesStyle === 'round';
+        // Younger children don't stare at smartphones in the waiting room
+        rig.phoneMesh.visible = rig.hasPhone && !isPed;
       });
     };
 
@@ -7964,6 +10249,19 @@ export const RadiologyRoom3D: React.FC<RadiologyRoom3DProps> = ({
       hits: THREE.Intersection<THREE.Object3D>[]
     ): THREE.Intersection<THREE.Object3D> | null => {
       if (hits.length === 0) return null;
+      if (modalityRef.current === 'ULTRASOUND') {
+        const usPriority = hits.find((h) => {
+          const t = (h.object.userData.action as SceneTargetAction | undefined)
+            ?.type;
+          return (
+            h.distance <= hits[0].distance + 0.65 &&
+            (t === 'US_TARGET_SPOT' ||
+              t === 'US_GEL_BOTTLE' ||
+              t === 'US_PROBE_HOLSTER')
+          );
+        });
+        if (usPriority) return usPriority;
+      }
       const reqHit = hits.find(
         (h) =>
           h.distance <= hits[0].distance + 0.55 &&
@@ -8152,6 +10450,38 @@ export const RadiologyRoom3D: React.FC<RadiologyRoom3DProps> = ({
             ? 'غرفة الرنين المغناطيسي (MRI) مغلقة 🔒 — غير متوفر حالياً (قريباً)'
             : 'MRI Suite Locked 🔒 — Unavailable (Coming Soon)';
         }
+        case 'ULTRASOUND_DOOR':
+          return isAr
+            ? 'باب غرفة السونار المنفصلة — انقر لفتح/إغلاق الباب'
+            : 'Separate Ultrasound Suite Door — Click to open/close';
+        case 'ULTRASOUND_MACHINE':
+          return isAr
+            ? 'جهاز السونار المتقدم (6 فحوصات · $20) — انقر لفتح لوحة الفحص'
+            : 'Advanced Ultrasound Machine (6 Exams · $20) — Click to scan';
+        case 'US_GEL_BOTTLE':
+          return isAr
+            ? 'علبة جل السونار — انقر لإمساك العلبة بيدك'
+            : 'Ultrasound Gel Bottle — Click to hold in hand';
+        case 'US_PROBE_HOLSTER':
+          return isAr
+            ? 'بروب (مسبار) السونار — انقر لأخذ البروب بيدك'
+            : 'Ultrasound Probe — Click to pick up in hand';
+        case 'US_TARGET_SPOT': {
+          const spot = ULTRASOUND_TARGET_SPOTS[usTargetRegionRef.current];
+          if (usHandToolRef.current === 'GEL_BOTTLE') {
+            return isAr
+              ? `انقر لوضع الجل هنا (${spot.zoneAr})`
+              : `Click to apply gel here (${spot.zoneEn})`;
+          }
+          if (usHandToolRef.current === 'PROBE' || usProbePlacedRef.current) {
+            return isAr
+              ? `انقر لوضع البروب على المكان المناسب (${spot.zoneAr})`
+              : `Click to place probe on target (${spot.zoneEn})`;
+          }
+          return isAr
+            ? `منطقة الفحص: ${spot.zoneAr} — أمسك علبة الجل أولاً`
+            : `Target Area: ${spot.zoneEn} — Pick up gel bottle first`;
+        }
         case 'CONSOLE':
           return isAr
             ? 'لوحة التحكم — اضبط kVp و mAs وأطلق الأشعة'
@@ -8234,6 +10564,40 @@ export const RadiologyRoom3D: React.FC<RadiologyRoom3DProps> = ({
       if (pausedRef.current || document.hidden) {
         renderer.render(scene, camera);
       }
+    };
+
+    applyGraphicsQualityRef.current = (q: GraphicsQuality) => {
+      graphicsQualityRef.current = q;
+      runtimeLowSpec = q === 'low';
+      const enableShadows = !isSoftwareGl && (q === 'high' || q === 'ultra');
+      const targetShadowRes = q === 'ultra' ? 2048 : 1024;
+
+      renderer.shadowMap.enabled = enableShadows;
+      keyLight.castShadow = enableShadows;
+      if (
+        enableShadows &&
+        (keyLight.shadow.mapSize.width !== targetShadowRes ||
+          keyLight.shadow.mapSize.height !== targetShadowRes)
+      ) {
+        keyLight.shadow.mapSize.set(targetShadowRes, targetShadowRes);
+        if (keyLight.shadow.map) {
+          keyLight.shadow.map.dispose();
+          keyLight.shadow.map = null;
+        }
+      }
+      renderer.shadowMap.needsUpdate = true;
+
+      if (envRenderTarget) {
+        scene.environment = q === 'low' ? null : envRenderTarget.texture;
+        scene.environmentIntensity =
+          q === 'ultra' ? 0.56 : q === 'high' ? 0.42 : 0.26;
+      }
+
+      const w = container.clientWidth || initWidth;
+      const h = container.clientHeight || initHeight;
+      renderer.setPixelRatio(getOptimalPixelRatio(q));
+      renderer.setSize(w, h);
+      renderer.render(scene, camera);
     };
 
     const handleContainerResize = () => {
@@ -8398,7 +10762,8 @@ export const RadiologyRoom3D: React.FC<RadiologyRoom3DProps> = ({
             doorClosedRef.current,
             canEnterCt,
             canEnterMri,
-            waitingDoorOpenRef.current
+            waitingDoorOpenRef.current,
+            usDoorOpenRef.current
           )
         ) {
           nextX = curX + stepX;
@@ -8412,7 +10777,8 @@ export const RadiologyRoom3D: React.FC<RadiologyRoom3DProps> = ({
             doorClosedRef.current,
             canEnterCt,
             canEnterMri,
-            waitingDoorOpenRef.current
+            waitingDoorOpenRef.current,
+            usDoorOpenRef.current
           )
         ) {
           nextZ = curZ + stepZ;
@@ -8424,7 +10790,7 @@ export const RadiologyRoom3D: React.FC<RadiologyRoom3DProps> = ({
           camera.position.x = nextX;
           camera.position.z = nextZ;
 
-          // Update React zone state seamlessly as radiographer crosses the doorway
+          // Update React zone state seamlessly as radiographer crosses doorways
           if (
             nextZ >= 2.22 &&
             nextX <= -0.55 &&
@@ -8433,7 +10799,19 @@ export const RadiologyRoom3D: React.FC<RadiologyRoom3DProps> = ({
             suppressAutoCamRef.current = true;
             techLocationRef.current = 'BOOTH';
             onTechZoneChangeRef.current?.('BOOTH');
-          } else if (nextZ <= 1.88 && techLocationRef.current !== 'ROOM') {
+          } else if (
+            nextZ <= -5.0 &&
+            nextX >= 1.25 &&
+            techLocationRef.current !== 'ULTRASOUND_ROOM'
+          ) {
+            suppressAutoCamRef.current = true;
+            techLocationRef.current = 'ULTRASOUND_ROOM';
+            onTechZoneChangeRef.current?.('ULTRASOUND_ROOM');
+          } else if (
+            nextZ <= 1.88 &&
+            nextZ >= -4.65 &&
+            techLocationRef.current !== 'ROOM'
+          ) {
             suppressAutoCamRef.current = true;
             techLocationRef.current = 'ROOM';
             onTechZoneChangeRef.current?.('ROOM');
@@ -8445,6 +10823,9 @@ export const RadiologyRoom3D: React.FC<RadiologyRoom3DProps> = ({
         if (techLocationRef.current === 'BOOTH') {
           _camGoalPos.set(-3.15, 1.58, 4.18);
           _camGoalTarget.set(-3.15, 1.15, 1.75);
+        } else if (techLocationRef.current === 'ULTRASOUND_ROOM') {
+          _camGoalPos.set(4.25, 1.56, -5.82);
+          _camGoalTarget.set(4.78, 1.04, -7.38);
         } else if (isErect && !isBoreScan) {
           _camGoalPos.set(0.15, 1.56, 1.55);
           _camGoalTarget.set(2.0, 1.15, -0.35);
@@ -8506,7 +10887,45 @@ export const RadiologyRoom3D: React.FC<RadiologyRoom3DProps> = ({
       const cState = cassetteStateRef.current;
       const holdingCassette =
         cState === 'IN_HAND' || cState === 'EXPOSED_IN_HAND';
+      const holdingUsGel =
+        modalityRef.current === 'ULTRASOUND' &&
+        usHandToolRef.current === 'GEL_BOTTLE';
+      const holdingUsProbe =
+        modalityRef.current === 'ULTRASOUND' &&
+        usHandToolRef.current === 'PROBE' &&
+        !usProbePlacedRef.current;
+
       handheldCassette.visible = holdingCassette;
+      handheldGelBottle.visible = holdingUsGel;
+      handheldUsProbe.visible = holdingUsProbe;
+
+      // Sync cart bottle/probe visibility & interactive highlight rings
+      const showUsOnCart = modalityRef.current === 'ULTRASOUND';
+      usGelBottle.visible = !holdingUsGel;
+      usGelCap.visible = !holdingUsGel;
+      usProbeHandle.visible =
+        !(
+          modalityRef.current === 'ULTRASOUND' &&
+          (usHandToolRef.current === 'PROBE' || usProbePlacedRef.current)
+        );
+      usProbeHead.visible = usProbeHandle.visible;
+      usGelGlowMat.opacity =
+        showUsOnCart && !usGelAppliedRef.current && !holdingUsGel
+          ? 0.45 + Math.sin(elapsed * 5.2) * 0.25
+          : 0;
+      usProbeGlowMat.opacity =
+        showUsOnCart &&
+        usGelAppliedRef.current &&
+        !usProbePlacedRef.current &&
+        !holdingUsProbe
+          ? 0.45 + Math.sin(elapsed * 5.2) * 0.25
+          : 0;
+
+      // Tilt gel bottle gently downward when squeezing gel onto patient
+      if (holdingUsGel) {
+        const squeezeTilt = Math.sin(handReachImpulseRef.current * Math.PI) * 0.65;
+        handheldGelBottle.rotation.x = -0.46 - squeezeTilt;
+      }
 
       // Tint cassette LED strip amber when exposed (ready for CR Reader)
       matLedStrip.emissive.setHex(
@@ -8548,21 +10967,29 @@ export const RadiologyRoom3D: React.FC<RadiologyRoom3DProps> = ({
       const idleBobY = Math.sin(elapsed * 2.2) * 0.005;
       handsGroup.position.set(
         walkSwayX,
-        -0.25 + idleBobY + walkBobY + (holdingCassette ? 0.03 : 0),
+        -0.25 +
+          idleBobY +
+          walkBobY +
+          (holdingCassette || holdingUsGel || holdingUsProbe ? 0.035 : 0),
         -0.42 - reachForward
       );
 
-      // Hands move slightly inward to cradle cassette when holding it
-      const handSpreadX = holdingCassette ? 0.145 : 0.22;
+      // Hands move slightly inward to cradle cassette or bring held US tool into view
+      const leftGoalX = holdingCassette ? -0.145 : -0.22;
+      const rightGoalX = holdingCassette
+        ? 0.145
+        : holdingUsGel || holdingUsProbe
+          ? 0.155
+          : 0.22;
       leftTechHand.position.x = THREE.MathUtils.damp(
         leftTechHand.position.x,
-        -handSpreadX,
+        leftGoalX,
         10,
         delta
       );
       rightTechHand.position.x = THREE.MathUtils.damp(
         rightTechHand.position.x,
-        handSpreadX,
+        rightGoalX,
         10,
         delta
       );
@@ -8582,6 +11009,18 @@ export const RadiologyRoom3D: React.FC<RadiologyRoom3DProps> = ({
         7.0,
         delta
       );
+
+      usDoorPivot.rotation.y = THREE.MathUtils.damp(
+        usDoorPivot.rotation.y,
+        usDoorOpenRef.current ? 1.32 : 0,
+        7.0,
+        delta
+      );
+
+      usMonitorMat.emissiveIntensity =
+        modalityRef.current === 'ULTRASOUND' && isExposingRef.current
+          ? 1.25 + Math.sin(elapsed * 16) * 0.25
+          : 0.85;
 
       // Lifelike idle breathing, blinking, phone glances & weight-shifting in Waiting Room (throttled for low CPU usage)
       const waitStride = runtimeLowSpec ? 4 : 2;
@@ -8640,7 +11079,8 @@ export const RadiologyRoom3D: React.FC<RadiologyRoom3DProps> = ({
           if (!rig.seated) {
             const sway = Math.sin(phase * 0.6) * 0.028;
             rig.root.position.x = rig.baseX + sway;
-            rig.root.position.y = rig.baseY + Math.abs(Math.sin(phase * 0.6)) * 0.008;
+            rig.root.position.y =
+              rig.activeBaseY + Math.abs(Math.sin(phase * 0.6)) * 0.008;
             rig.legPivots[0].rotation.z = -sway * 1.1;
             rig.legPivots[1].rotation.z = -sway * 1.1;
           }
@@ -8745,7 +11185,88 @@ export const RadiologyRoom3D: React.FC<RadiologyRoom3DProps> = ({
       }
 
       // 5. Realistic Patient Walk-In Choreography + Posture & Articulated Kinematics
-      const targetErect = isErect && !isBoreScan ? 1 : 0;
+      const isUltrasoundExam = modalityRef.current === 'ULTRASOUND';
+      if (isUltrasoundExam && patientAppearanceRef.current.hasPatient) {
+        const activeUsSpot = ULTRASOUND_TARGET_SPOTS[usTargetRegionRef.current];
+        computeUsTorsoSurface(activeUsSpot.x, activeUsSpot.y, _usTargetSurfTmp);
+
+        // Position target guide ring directly over the required anatomical window
+        pUsTargetRingGroup.visible = true;
+        pUsTargetRingGroup.position.set(
+          _usTargetSurfTmp.x,
+          _usTargetSurfTmp.y,
+          _usTargetSurfTmp.z + 0.008
+        );
+        const probeAlignedNow =
+          usProbePlacedRef.current &&
+          isUltrasoundProbeAligned(
+            usProbePosRef.current,
+            usTargetRegionRef.current
+          );
+        const ringHex = !usGelAppliedRef.current
+          ? 0x38bdf8
+          : probeAlignedNow
+            ? 0x10b981
+            : 0xf59e0b;
+        matUsTargetOuter.color.setHex(ringHex);
+        matUsTargetFill.color.setHex(ringHex);
+        const pulseScale = probeAlignedNow
+          ? 1.0
+          : 1.0 + Math.sin(elapsed * 4.6) * 0.08;
+        pUsTargetRingGroup.scale.setScalar(pulseScale);
+        matUsTargetOuter.opacity = probeAlignedNow
+          ? 0.92
+          : 0.72 + Math.sin(elapsed * 4.6) * 0.2;
+
+        // Position glossy acoustic gel directly on the active anatomical target spot
+        pUsGelGroup.visible = usGelAppliedRef.current;
+        if (pUsGelGroup.visible) {
+          pUsGelGroup.position.set(
+            _usTargetSurfTmp.x,
+            _usTargetSurfTmp.y,
+            _usTargetSurfTmp.z + 0.004
+          );
+          matUsGel.emissiveIntensity = isExposingRef.current
+            ? 0.45 + Math.sin(elapsed * 14) * 0.2
+            : 0.16;
+        }
+
+        // Position & smoothly slide 3D transducer probe + gloved hand on patient's skin
+        pPlacedUsProbeGroup.visible = usProbePlacedRef.current;
+        if (pPlacedUsProbeGroup.visible) {
+          computeUsTorsoSurface(
+            usProbePosRef.current.x,
+            usProbePosRef.current.y,
+            _usProbeSurfTmp
+          );
+          pPlacedUsProbeGroup.position.x = THREE.MathUtils.damp(
+            pPlacedUsProbeGroup.position.x,
+            _usProbeSurfTmp.x,
+            12,
+            delta
+          );
+          pPlacedUsProbeGroup.position.y = THREE.MathUtils.damp(
+            pPlacedUsProbeGroup.position.y,
+            _usProbeSurfTmp.y,
+            12,
+            delta
+          );
+          pPlacedUsProbeGroup.position.z = THREE.MathUtils.damp(
+            pPlacedUsProbeGroup.position.z,
+            _usProbeSurfTmp.z + 0.005,
+            12,
+            delta
+          );
+          pPlacedUsProbeGroup.rotation.y = isExposingRef.current
+            ? Math.sin(elapsed * 9) * 0.14
+            : Math.sin(elapsed * 1.8) * 0.03;
+        }
+      } else {
+        pUsTargetRingGroup.visible = false;
+        pUsGelGroup.visible = false;
+        pPlacedUsProbeGroup.visible = false;
+      }
+      const targetErect = isErect && !isBoreScan && !isUltrasoundExam ? 1 : 0;
       erectBlend = THREE.MathUtils.damp(erectBlend, targetErect, 6.2, delta);
 
       if (patientEnterAnimRef.current > 0) {
@@ -8764,20 +11285,27 @@ export const RadiologyRoom3D: React.FC<RadiologyRoom3DProps> = ({
       const lyingY = baseLyingY - (1 - childScale) * 0.06;
       const standingY = 0.96 * childScale;
 
-      let anchorGoalX = THREE.MathUtils.lerp(
-        slidingTableGroup.position.x,
-        ERECT_PATIENT_X,
-        erectBlend
-      );
-      let anchorGoalY =
-        THREE.MathUtils.lerp(lyingY, standingY, erectBlend) + arcLift;
-      let anchorGoalZ = THREE.MathUtils.lerp(0, ERECT_Z, erectBlend);
-      let anchorRollZ = THREE.MathUtils.lerp(Math.PI / 2, 0, erectBlend);
+      let anchorGoalX = isUltrasoundExam
+        ? US_BED_X
+        : THREE.MathUtils.lerp(
+            slidingTableGroup.position.x,
+            ERECT_PATIENT_X,
+            erectBlend
+          );
+      let anchorGoalY = isUltrasoundExam
+        ? 1.04 - (1 - childScale) * 0.05
+        : THREE.MathUtils.lerp(lyingY, standingY, erectBlend) + arcLift;
+      let anchorGoalZ = isUltrasoundExam
+        ? US_BED_Z
+        : THREE.MathUtils.lerp(0, ERECT_Z, erectBlend);
+      let anchorRollZ = isUltrasoundExam
+        ? Math.PI / 2
+        : THREE.MathUtils.lerp(Math.PI / 2, 0, erectBlend);
       let walkAmp = 0;
       let walkCycle = 0;
       let walkYawOverride: number | null = null;
 
-      if (enterP > 0.001) {
+      if (enterP > 0.001 && !isUltrasoundExam) {
         if (targetErect === 1) {
           // Walk smoothly from Waiting Room Door area (-1.2, -3.15) to Wall Bucky standing spot
           const walkProgress = 1 - enterP;
@@ -8832,7 +11360,9 @@ export const RadiologyRoom3D: React.FC<RadiologyRoom3DProps> = ({
       const patientTargetYaw =
         walkYawOverride !== null
           ? walkYawOverride
-          : getTargetBodyYaw(isBoreScan ? 'SUPINE' : posture);
+          : getTargetBodyYaw(
+              isBoreScan || isUltrasoundExam ? 'SUPINE' : posture
+            );
       patientLocalBody.rotation.y = dampAngle(
         patientLocalBody.rotation.y,
         patientTargetYaw,
@@ -9133,16 +11663,17 @@ export const RadiologyRoom3D: React.FC<RadiologyRoom3DProps> = ({
         delta
       );
 
-      // 7. Exposure Beam Flash + Warning Beacon
+      // 7. Exposure Beam Flash + Warning Beacon (hidden during non-ionizing Ultrasound)
+      beamCone.visible = !isUltrasoundExam;
       beamMat.opacity = THREE.MathUtils.damp(
         beamMat.opacity,
-        isExposingRef.current ? 0.72 : 0.14,
+        isExposingRef.current && !isUltrasoundExam ? 0.72 : 0.14,
         15,
         delta
       );
       matWarningBeacon.emissiveIntensity = THREE.MathUtils.damp(
         matWarningBeacon.emissiveIntensity,
-        isExposingRef.current ? 2.5 : 0.14,
+        isExposingRef.current && !isUltrasoundExam ? 2.5 : 0.14,
         14,
         delta
       );
@@ -9152,6 +11683,7 @@ export const RadiologyRoom3D: React.FC<RadiologyRoom3DProps> = ({
       processorGroup.visible =
         ownedUpgradesRef.current.includes('auto_processor');
       leadApronMesh.visible =
+        !isUltrasoundExam &&
         patientWorldAnchor.visible &&
         shieldUsedRef.current &&
         selectedRegionRef.current !== 'pelvis' &&
@@ -9180,14 +11712,21 @@ export const RadiologyRoom3D: React.FC<RadiologyRoom3DProps> = ({
 
       renderer.render(scene, camera);
 
-      // Adaptive performance guard: automatically lighten older devices if frame time stays high
+      // Adaptive performance guard: only downgrade automatically when not explicitly on Ultra
       const renderMs = performance.now() - frameStartMs;
-      if (!runtimeLowSpec && renderMs > 28) {
+      if (
+        !runtimeLowSpec &&
+        graphicsQualityRef.current !== 'ultra' &&
+        renderMs > 30
+      ) {
         slowFrameStreak += 1;
-        if (slowFrameStreak >= 16) {
+        if (slowFrameStreak >= 20) {
           runtimeLowSpec = true;
           renderer.shadowMap.enabled = false;
-          renderer.setPixelRatio(1);
+          keyLight.castShadow = false;
+          renderer.setPixelRatio(
+            graphicsQualityRef.current === 'low' ? 0.75 : 1
+          );
         }
       } else if (slowFrameStreak > 0 && renderMs < 18) {
         slowFrameStreak -= 1;
@@ -9265,6 +11804,7 @@ export const RadiologyRoom3D: React.FC<RadiologyRoom3DProps> = ({
       window.removeEventListener('keydown', onKeyDown);
       window.removeEventListener('keyup', onKeyUp);
       applyBrightnessRef.current = null;
+      applyGraphicsQualityRef.current = null;
       envRenderTarget?.dispose();
       disposables.forEach((d) => d.dispose());
       renderer.dispose();

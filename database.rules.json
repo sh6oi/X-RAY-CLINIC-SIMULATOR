@@ -32,6 +32,9 @@
           "films": {
             ".validate": "newData.isNumber() && newData.val() >= 0 && newData.val() <= 1000000"
           },
+          "gelUses": {
+            ".validate": "newData.isNumber() && newData.val() >= 0 && newData.val() <= 10000"
+          },
           "cartonsBought": {
             ".validate": "newData.isNumber() && newData.val() >= 0 && newData.val() <= 100000"
           },
@@ -145,7 +148,7 @@
                 ".validate": "newData.isString() && newData.val().length <= 50000"
               },
               "modality": {
-                ".validate": "newData.val() === 'XRAY' || newData.val() === 'CT' || newData.val() === 'MRI'"
+                ".validate": "newData.val() === 'XRAY' || newData.val() === 'CT' || newData.val() === 'MRI' || newData.val() === 'ULTRASOUND'"
               },
               "sideUsed": {
                 ".validate": "newData.val() === 'LEFT' || newData.val() === 'RIGHT' || newData.val() === 'NONE'"
@@ -177,6 +180,30 @@
               "$other": {
                 ".validate": false
               }
+            }
+          },
+          "challenge100": {
+            ".validate": "newData.hasChildren(['status', 'patientsCompleted', 'rewardClaimed'])",
+            "status": {
+              ".validate": "newData.val() === 'AVAILABLE' || newData.val() === 'ACTIVE' || newData.val() === 'COMPLETED' || newData.val() === 'EXPIRED'"
+            },
+            "startedAt": {
+              ".validate": "newData.isNumber() && newData.val() > 0"
+            },
+            "expiresAt": {
+              ".validate": "newData.isNumber() && newData.val() > 0"
+            },
+            "patientsCompleted": {
+              ".validate": "newData.isNumber() && newData.val() >= 0 && newData.val() <= 100"
+            },
+            "rewardClaimed": {
+              ".validate": "newData.isBoolean()"
+            },
+            "completedAt": {
+              ".validate": "newData.isNumber() && newData.val() > 0"
+            },
+            "$other": {
+              ".validate": false
             }
           },
           "$other": {

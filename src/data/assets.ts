@@ -5,6 +5,8 @@ import patientManYoungImg from '../assets/images/patient_avatar_man_young_179509
 import patientManSeniorImg from '../assets/images/patient_avatar_man_senior_1795096862344.jpg';
 import patientWomanYoungImg from '../assets/images/patient_avatar_woman_young_1795096861141.jpg';
 import patientWomanSeniorImg from '../assets/images/patient_avatar_woman_senior_1795096861795.jpg';
+import patientChildBoyImg from '../assets/images/patient_avatar_child_boy_1796270938293.jpg';
+import patientChildGirlImg from '../assets/images/patient_avatar_child_girl_1796270937146.jpg';
 
 import xrayChestImg from '../assets/images/radiology_xray_chest_1795095951127.jpg';
 import xrayChestLatImg from '../assets/images/xray_chest_lat_1795568744761.jpg';
@@ -79,6 +81,14 @@ import mriLumbarImg from '../assets/images/radiology_mri_lumbar_1795096862005.jp
 import mriBrainSagittalImg from '../assets/images/mri_brain_sagittal_1795568767268.jpg';
 import mriKneeSagittalImg from '../assets/images/mri_knee_sagittal_1795568826532.jpg';
 
+import usRenalNormalImg from '../assets/images/us_renal_normal_1796262793028.jpg';
+import usRenalStoneImg from '../assets/images/us_renal_stone_1796262793444.jpg';
+import usPregnancyAbdomenImg from '../assets/images/us_pregnancy_abdomen_1796262794064.jpg';
+import usLiverGallbladderImg from '../assets/images/us_liver_gallbladder_1796329193357.jpg';
+import usThyroidDopplerImg from '../assets/images/us_thyroid_doppler_1796329194581.jpg';
+import usCardiacEchoImg from '../assets/images/us_cardiac_echo_1796329193832.jpg';
+import usPelvisBladderImg from '../assets/images/us_pelvis_bladder_1796329194503.jpg';
+
 import shopFilmCartonImg from '../assets/images/shop_film_carton_1795096862415.jpg';
 import shopLeadApronImg from '../assets/images/shop_lead_apron_1795096861793.jpg';
 import shopAutoProcessorImg from '../assets/images/shop_auto_processor_1795096862083.jpg';
@@ -99,6 +109,7 @@ import shopAecSensorImg from '../assets/images/shop_aec_sensor_1795572902165.jpg
 import shopTablePadImg from '../assets/images/shop_table_pad_1795572903141.jpg';
 import shopHepaSterilizerImg from '../assets/images/shop_hepa_sterilizer_1795572903582.jpg';
 import shopTeleradiologyImg from '../assets/images/shop_teleradiology_1795572904239.jpg';
+import shopUltrasoundGelImg from '../assets/images/shop_ultrasound_gel_1796265567857.jpg';
 
 export const ASSETS = {
   clinicRoomImg,
@@ -107,6 +118,8 @@ export const ASSETS = {
   patientManSeniorImg,
   patientWomanYoungImg,
   patientWomanSeniorImg,
+  patientChildBoyImg,
+  patientChildGirlImg,
   xrayChestImg,
   xrayChestLatImg,
   xrayChestObliqueImg,
@@ -167,6 +180,13 @@ export const ASSETS = {
   mriLumbarImg,
   mriBrainSagittalImg,
   mriKneeSagittalImg,
+  usRenalNormalImg,
+  usRenalStoneImg,
+  usPregnancyAbdomenImg,
+  usLiverGallbladderImg,
+  usThyroidDopplerImg,
+  usCardiacEchoImg,
+  usPelvisBladderImg,
   shopFilmCartonImg,
   shopLeadApronImg,
   shopAutoProcessorImg,
@@ -187,4 +207,5 @@ export const ASSETS = {
   shopTablePadImg,
   shopHepaSterilizerImg,
   shopTeleradiologyImg,
+  shopUltrasoundGelImg,
 };

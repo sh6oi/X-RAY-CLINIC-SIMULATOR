@@ -42,6 +42,8 @@ export const PatientRequisitionModal: React.FC<PatientRequisitionModalProps> = (
 
   const postureLabelEn = POSTURE_LABELS_I18N.en[requestedExam.recommendedPosture];
 
+  const isUltrasound = requestedExam.modality === 'ULTRASOUND';
+
   return (
     <div
       onPointerDown={(e) => {
@@ -56,7 +58,13 @@ export const PatientRequisitionModal: React.FC<PatientRequisitionModalProps> = (
         className="w-full max-w-[440px] max-h-[calc(var(--stage-h,100vh)-1rem)] flex flex-col rounded-2xl border-2 border-slate-300 bg-[#FAF7EE] text-slate-900 shadow-[0_26px_70px_rgba(0,0,0,0.85)] overflow-hidden"
       >
         {/* Top Medical Slip Header Bar */}
-        <div className="shrink-0 px-4 py-2.5 bg-[#0E3A5D] text-white flex items-center justify-between gap-2 border-b-4 border-cyan-500">
+        <div
+          className={`shrink-0 px-4 py-2.5 text-white flex items-center justify-between gap-2 border-b-4 ${
+            isUltrasound
+              ? 'bg-[#0D4F4A] border-teal-400'
+              : 'bg-[#0E3A5D] border-cyan-500'
+          }`}
+        >
           <div className="flex items-center gap-2 min-w-0">
             <div className="w-7 h-7 rounded-lg bg-white/10 border border-white/25 flex items-center justify-center shrink-0">
               <FileText className="w-4 h-4 text-cyan-200" />
@@ -65,7 +73,7 @@ export const PatientRequisitionModal: React.FC<PatientRequisitionModalProps> = (
               dir="ltr"
               className="text-xs sm:text-sm font-extrabold tracking-wide uppercase truncate text-left"
             >
-              RADIOLOGY ORDER
+              {isUltrasound ? 'ULTRASOUND ORDER · SONAR' : 'RADIOLOGY ORDER'}
             </div>
           </div>
 
@@ -81,8 +89,18 @@ export const PatientRequisitionModal: React.FC<PatientRequisitionModalProps> = (
 
         {/* Paper Body — Exam Name + Patient Posture */}
         <div className="p-4 sm:p-5 space-y-3 bg-[linear-gradient(to_bottom,rgba(14,58,93,0.03)_1px,transparent_1px)] bg-[length:100%_26px]">
-          <div className="rounded-xl border-2 border-[#0E3A5D]/80 bg-[#EFF7FC] p-4 space-y-2 shadow-sm text-center">
-            <div className="text-[11px] font-extrabold uppercase tracking-wider text-[#0E3A5D]">
+          <div
+            className={`rounded-xl border-2 p-4 space-y-2 shadow-sm text-center ${
+              isUltrasound
+                ? 'border-[#0D4F4A]/80 bg-[#ECFDF9]'
+                : 'border-[#0E3A5D]/80 bg-[#EFF7FC]'
+            }`}
+          >
+            <div
+              className={`text-[11px] font-extrabold uppercase tracking-wider ${
+                isUltrasound ? 'text-[#0D4F4A]' : 'text-[#0E3A5D]'
+              }`}
+            >
               {isAr ? 'اسم الفحص المطلوب' : 'Requested Examination'}
             </div>
 
@@ -92,6 +110,14 @@ export const PatientRequisitionModal: React.FC<PatientRequisitionModalProps> = (
             >
               {requestedExam.titleEn}
             </div>
+
+            {isUltrasound && (
+              <div className="pt-0.5 text-xs font-extrabold text-teal-900">
+                {isAr
+                  ? `${requestedExam.titleAr} · غرفة السونار المنفصلة · $${requestedExam.baseFee}`
+                  : `Separate Ultrasound Suite · $${requestedExam.baseFee}`}
+              </div>
+            )}
 
             {showSide && (
               <div className="pt-0.5">

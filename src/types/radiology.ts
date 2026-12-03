@@ -9,6 +9,12 @@ export type BodyRegion =
   | 'chest'
   | 'ribs'
   | 'abdomen'
+  | 'kidney'
+  | 'pregnancy_abdomen'
+  | 'liver_gallbladder'
+  | 'thyroid'
+  | 'cardiac_echo'
+  | 'pelvis_bladder'
   | 'shoulder'
   | 'clavicle'
   | 'humerus'
@@ -28,7 +34,7 @@ export type BodyRegion =
 
 export type BodySide = 'LEFT' | 'RIGHT' | 'NONE';
 
-export type Modality = 'XRAY' | 'CT' | 'MRI';
+export type Modality = 'XRAY' | 'CT' | 'MRI' | 'ULTRASOUND';
 
 export type ProjectionType =
   | 'PA'
@@ -36,7 +42,37 @@ export type ProjectionType =
   | 'LATERAL'
   | 'OBLIQUE'
   | 'AXIAL'
-  | 'SAGITTAL';
+  | 'SAGITTAL'
+  | 'SONOGRAM';
+
+export type UltrasoundProbeType = 'CONVEX' | 'LINEAR' | 'PHASED';
+export type UltrasoundScanPlane = 'LONGITUDINAL' | 'TRANSVERSE' | 'OBLIQUE';
+export type UltrasoundMode = 'B_MODE' | 'COLOR_DOPPLER' | 'M_MODE';
+export type UltrasoundTargetRegion =
+  | 'kidney'
+  | 'pregnancy_abdomen'
+  | 'liver_gallbladder'
+  | 'thyroid'
+  | 'cardiac_echo'
+  | 'pelvis_bladder';
+export type UltrasoundHandTool = 'NONE' | 'GEL_BOTTLE' | 'PROBE';
+export interface UltrasoundBodyPos {
+  x: number;
+  y: number;
+}
+
+export type GraphicsQuality = 'low' | 'medium' | 'high' | 'ultra';
+
+export type ChallengeStatus = 'AVAILABLE' | 'ACTIVE' | 'COMPLETED' | 'EXPIRED';
+
+export interface Challenge100State {
+  status: ChallengeStatus;
+  startedAt?: number;
+  expiresAt?: number;
+  patientsCompleted: number;
+  rewardClaimed?: boolean;
+  completedAt?: number;
+}
 
 export type PatientPosture =
   | 'SUPINE'
@@ -73,6 +109,9 @@ export interface ExamProtocol {
   postureLabelAr: string;
   kvpRange: [number, number];
   masRange: [number, number];
+  frequencyRangeMhz?: [number, number];
+  depthRangeCm?: [number, number];
+  probeType?: string;
   rfFrequencyMhz?: number;
   magneticFieldTesla?: number;
   rfSequence?: string;
@@ -86,7 +125,9 @@ export interface PatientCase {
   nameAr: string;
   age: number;
   isPediatric?: boolean;
+  isPregnant?: boolean;
   gender: 'M' | 'F';
+  characterId?: string;
   avatarPath: string;
   complaintAr: string;
   examId: string;
@@ -133,6 +174,8 @@ export interface CompletedCase {
   earned: number;
   kvpUsed: number;
   masUsed: number;
+  frequencyMhzUsed?: number;
+  depthCmUsed?: number;
   shieldUsed: boolean;
   postureUsed?: PatientPosture;
   timestamp: number;
@@ -169,6 +212,7 @@ export interface UpgradeItem {
   subtitleAr: string;
   descriptionAr: string;
   cost: number;
+  installReward?: number;
   category: 'safety' | 'efficiency' | 'modality' | 'staff';
   benefitSummaryAr: string;
   imagePath: string;
@@ -201,7 +245,7 @@ export interface JoystickConfig {
   customY: number;
 }
 
-export type TechLocation = 'ROOM' | 'BOOTH';
+export type TechLocation = 'ROOM' | 'BOOTH' | 'ULTRASOUND_ROOM';
 export type CassetteState =
   | 'RACK'
   | 'IN_HAND'
@@ -231,6 +275,7 @@ export interface ClinicSaveState {
   cash: number;
   totalRevenue: number;
   films: number;
+  gelUses?: number;
   cartonsBought: number;
   patientsServed: number;
   retakesCount: number;
@@ -249,4 +294,5 @@ export interface ClinicSaveState {
   dailyFilmsUsed?: number;
   dayCompletedAwaitingNext?: boolean;
   dayHistory?: DaySummaryRecord[];
+  challenge100?: Challenge100State;
 }

@@ -41,7 +41,10 @@ interface ClinicPCModalProps {
   hasAutoProc: boolean;
   kvp: number;
   mas: number;
+  usFrequencyMhz?: number;
+  usDepthCm?: number;
   filmsRemaining: number;
+  gelUses: number;
   onApproveAndCollect: () => void;
   onRetake: () => void;
   cash: number;
@@ -49,7 +52,9 @@ interface ClinicPCModalProps {
   patientsServed: number;
   ownedUpgrades: UpgradeId[];
   onBuyCarton: (count: 0.5 | 1 | 5 | 10) => void;
+  onBuyGelBottle: () => void;
   onTakeEmergencyLoan: () => void;
+  onTakeEmergencyGel: () => void;
   onBuyUpgrade: (id: UpgradeId) => void;
   completedCases: CompletedCase[];
   totalRevenue: number;
@@ -72,7 +77,10 @@ export const ClinicPCModal: React.FC<ClinicPCModalProps> = ({
   hasAutoProc,
   kvp,
   mas,
+  usFrequencyMhz,
+  usDepthCm,
   filmsRemaining,
+  gelUses,
   onApproveAndCollect,
   onRetake,
   cash,
@@ -80,7 +88,9 @@ export const ClinicPCModal: React.FC<ClinicPCModalProps> = ({
   patientsServed,
   ownedUpgrades,
   onBuyCarton,
+  onBuyGelBottle,
   onTakeEmergencyLoan,
+  onTakeEmergencyGel,
   onBuyUpgrade,
   completedCases,
   totalRevenue,
@@ -213,6 +223,8 @@ export const ClinicPCModal: React.FC<ClinicPCModalProps> = ({
                   actualSide={actualSide}
                   kvp={kvp}
                   mas={mas}
+                  usFrequencyMhz={usFrequencyMhz}
+                  usDepthCm={usDepthCm}
                   filmsRemaining={filmsRemaining}
                   hasDR={hasDR}
                   onApproveAndCollect={onApproveAndCollect}
@@ -232,13 +244,17 @@ export const ClinicPCModal: React.FC<ClinicPCModalProps> = ({
                         : 'No Radiograph Loaded Yet'}
                     </h3>
                     <p className="text-xs text-slate-400 leading-relaxed">
-                      {isAr
-                        ? hasDR
-                          ? 'أدخل المريض وحدد وضعيته، ضع الكاسيت، ثم اخرج وأغلق الباب وأطلق الجرعة لتصل الصورة فوراً للحاسوب.'
-                          : 'أدخل المريض وحدد وضعيته، ضع الكاسيت وأطلق الجرعة، ثم أحضر الكاسيت المصوَّر وضعه داخل قارئ الكاسيت (CR) لتظهر الصورة هنا.'
-                        : hasDR
-                          ? 'Position the patient, place detector, close lead door and fire exposure for instant DR transfer.'
-                          : 'Position the patient, insert cassette, trigger exposure, then retrieve the exposed cassette and insert it into the CR Reader.'}
+                      {requestedExam.modality === 'ULTRASOUND'
+                        ? isAr
+                          ? 'ادخل إلى غرفة السونار المنفصلة، اختر الفحص المطلوب (الكلى أو البطن للحوامل)، ضع الجل الصوتي واضبط التردد والعمق ثم ابدأ المسح.'
+                          : 'Enter the separate Ultrasound Suite, select the requested exam (Renal or Obstetric Abdomen), apply gel, tune MHz/Depth, and start the scan.'
+                        : isAr
+                          ? hasDR
+                            ? 'أدخل المريض وحدد وضعيته، ضع الكاسيت، ثم اخرج وأغلق الباب وأطلق الجرعة لتصل الصورة فوراً للحاسوب.'
+                            : 'أدخل المريض وحدد وضعيته، ضع الكاسيت وأطلق الجرعة، ثم أحضر الكاسيت المصوَّر وضعه داخل قارئ الكاسيت (CR) لتظهر الصورة هنا.'
+                          : hasDR
+                            ? 'Position the patient, place detector, close lead door and fire exposure for instant DR transfer.'
+                            : 'Position the patient, insert cassette, trigger exposure, then retrieve the exposed cassette and insert it into the CR Reader.'}
                     </p>
                   </div>
                   <button
@@ -265,11 +281,14 @@ export const ClinicPCModal: React.FC<ClinicPCModalProps> = ({
             <ShopView
               cash={cash}
               films={filmsRemaining}
+              gelUses={gelUses}
               filmDebt={filmDebt}
               patientsServed={patientsServed}
               ownedUpgrades={ownedUpgrades}
               onBuyCarton={onBuyCarton}
+              onBuyGelBottle={onBuyGelBottle}
               onTakeEmergencyLoan={onTakeEmergencyLoan}
+              onTakeEmergencyGel={onTakeEmergencyGel}
               onBuyUpgrade={onBuyUpgrade}
             />
           )}

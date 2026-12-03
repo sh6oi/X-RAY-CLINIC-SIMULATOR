@@ -20,6 +20,7 @@ const MODALITY_FILTERS: {
 }[] = [
   {id: 'ALL', labelAr: 'الكل', labelEn: 'All'},
   {id: 'XRAY', labelAr: 'أشعة سينية (X-Ray)', labelEn: 'X-Ray'},
+  {id: 'ULTRASOUND', labelAr: 'السونار (Ultrasound)', labelEn: 'Ultrasound (US)'},
   {id: 'CT', labelAr: 'مقطعية (CT)', labelEn: 'CT Scan'},
   {id: 'MRI', labelAr: 'رنين مغناطيسي (MRI)', labelEn: 'MRI'},
 ];
@@ -52,6 +53,12 @@ const REGION_KEYS: ('ALL' | BodyRegion)[] = [
   'ankle',
   'foot',
   'toes',
+  'kidney',
+  'pregnancy_abdomen',
+  'liver_gallbladder',
+  'thyroid',
+  'cardiac_echo',
+  'pelvis_bladder',
 ];
 
 export const ProtocolsView: React.FC = () => {
@@ -155,8 +162,8 @@ export const ProtocolsView: React.FC = () => {
             const label =
               rKey === 'ALL'
                 ? isAr
-                  ? 'كل المناطق (26)'
-                  : 'All Regions (26)'
+                  ? 'كل المناطق (28)'
+                  : 'All Regions (28)'
                 : REGION_SHORT_I18N[lang][rKey];
             return (
               <button
@@ -221,9 +228,11 @@ export const ProtocolsView: React.FC = () => {
                         className={
                           exam.modality === 'MRI'
                             ? 'text-emerald-400 font-semibold'
-                            : exam.modality === 'CT'
-                              ? 'text-amber-300 font-semibold'
-                              : 'text-cyan-300 font-semibold'
+                            : exam.modality === 'ULTRASOUND'
+                              ? 'text-teal-300 font-semibold'
+                              : exam.modality === 'CT'
+                                ? 'text-amber-300 font-semibold'
+                                : 'text-cyan-300 font-semibold'
                         }
                       >
                         {MODALITY_LABELS_I18N[lang][exam.modality]}
@@ -273,6 +282,25 @@ export const ProtocolsView: React.FC = () => {
                         </div>
                       </div>
                     </>
+                  ) : exam.modality === 'ULTRASOUND' ? (
+                    <>
+                      <div>
+                        <div className="text-slate-400 text-[9.5px] sm:text-[10.5px]">
+                          {isAr ? 'التردد (MHz)' : 'Frequency'}
+                        </div>
+                        <div className="mt-0.5 font-mono-num font-semibold text-teal-300 truncate">
+                          {exam.frequencyRangeMhz?.[0] ?? 3.0}–{exam.frequencyRangeMhz?.[1] ?? 5.0} MHz
+                        </div>
+                      </div>
+                      <div>
+                        <div className="text-slate-400 text-[9.5px] sm:text-[10.5px]">
+                          {isAr ? 'العمق (Depth)' : 'Depth'}
+                        </div>
+                        <div className="mt-0.5 font-mono-num font-semibold text-white truncate">
+                          {exam.depthRangeCm?.[0] ?? 12}–{exam.depthRangeCm?.[1] ?? 18} cm
+                        </div>
+                      </div>
+                    </>
                   ) : (
                     <>
                       <div>
@@ -300,11 +328,15 @@ export const ProtocolsView: React.FC = () => {
                     ? isAr
                       ? exam.clinicalTipAr
                       : `MRI operates using ${exam.rfFrequencyMhz ?? 63.9} MHz Radiofrequency (RF) waves in a ${exam.magneticFieldTesla ?? 1.5}T magnetic field (no kVp or mAs X-ray radiation) — ${exam.rfSequence ?? 'T1 / T2 RF'}.`
-                    : isAr
-                      ? ageGroup === 'PEDIATRIC'
-                        ? `جرعة الأطفال المخفّضة: ${ranges.kvpRange[0]}–${ranges.kvpRange[1]} kVp و ${ranges.masRange[0]}–${ranges.masRange[1]} mAs. ${exam.clinicalTipAr}`
-                        : exam.clinicalTipAr
-                      : `Recommended ${POSTURE_SHORT_I18N.en[exam.recommendedPosture]} positioning at ${ranges.kvpRange[0]}–${ranges.kvpRange[1]} kVp and ${ranges.masRange[0]}–${ranges.masRange[1]} mAs.`}
+                    : exam.modality === 'ULTRASOUND'
+                      ? isAr
+                        ? exam.clinicalTipAr
+                        : `Performed in the separate Ultrasound Suite ($${exam.baseFee}) using a curvilinear probe (${exam.frequencyRangeMhz?.[0] ?? 3.0}–${exam.frequencyRangeMhz?.[1] ?? 5.0} MHz, depth ${exam.depthRangeCm?.[0] ?? 12}–${exam.depthRangeCm?.[1] ?? 18} cm) with acoustic gel.`
+                      : isAr
+                        ? ageGroup === 'PEDIATRIC'
+                          ? `جرعة الأطفال المخفّضة: ${ranges.kvpRange[0]}–${ranges.kvpRange[1]} kVp و ${ranges.masRange[0]}–${ranges.masRange[1]} mAs. ${exam.clinicalTipAr}`
+                          : exam.clinicalTipAr
+                        : `Recommended ${POSTURE_SHORT_I18N.en[exam.recommendedPosture]} positioning at ${ranges.kvpRange[0]}–${ranges.kvpRange[1]} kVp and ${ranges.masRange[0]}–${ranges.masRange[1]} mAs.`}
                 </p>
               </div>
             </div>

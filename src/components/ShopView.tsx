@@ -10,6 +10,7 @@ import {
   AlertCircle,
   Lock,
   Clock,
+  Droplets,
 } from 'lucide-react';
 import type {UpgradeId, UpgradeItem} from '../types/radiology';
 import {
@@ -19,6 +20,9 @@ import {
   FILM_CARTON_COST,
   FILM_CARTON_IMAGE,
   FILM_CARTON_SIZE,
+  GEL_BOTTLE_COST,
+  GEL_BOTTLE_IMAGE,
+  GEL_BOTTLE_USES,
   MEGA_CRATE_COST,
   MEGA_CRATE_SIZE,
   MINI_PACK_COST,
@@ -30,11 +34,14 @@ import {UPGRADE_EN, useLanguage} from '../i18n/translations';
 interface ShopViewProps {
   cash: number;
   films: number;
+  gelUses: number;
   filmDebt: number;
   patientsServed: number;
   ownedUpgrades: UpgradeId[];
   onBuyCarton: (count: 0.5 | 1 | 5 | 10) => void;
+  onBuyGelBottle: () => void;
   onTakeEmergencyLoan: () => void;
+  onTakeEmergencyGel: () => void;
   onBuyUpgrade: (id: UpgradeId) => void;
 }
 
@@ -93,11 +100,14 @@ const ShopImageFrame: React.FC<{
 export const ShopView: React.FC<ShopViewProps> = ({
   cash,
   films,
+  gelUses,
   filmDebt,
   patientsServed,
   ownedUpgrades,
   onBuyCarton,
+  onBuyGelBottle,
   onTakeEmergencyLoan,
+  onTakeEmergencyGel,
   onBuyUpgrade,
 }) => {
   const {lang} = useLanguage();
@@ -110,6 +120,7 @@ export const ShopView: React.FC<ShopViewProps> = ({
   const hasDR = ownedUpgrades.includes('digital_dr');
   const needsEmergencyLoan =
     !hasDR && films === 0 && cash < MINI_PACK_COST;
+  const needsEmergencyGel = gelUses === 0 && cash < GEL_BOTTLE_COST;
 
   const visibleUpgrades = useMemo(
     () =>
@@ -181,6 +192,18 @@ export const ShopView: React.FC<ShopViewProps> = ({
                   : `${films} films`}
             </span>
           </div>
+          <div>
+            <span className="text-slate-400">
+              {isAr ? 'جل السونار: ' : 'US Gel: '}
+            </span>
+            <span
+              className={`font-mono-num font-bold text-sm sm:text-base ${
+                gelUses <= 2 ? 'text-amber-400' : 'text-teal-300'
+              }`}
+            >
+              {isAr ? `${gelUses} مرضى` : `${gelUses} pts`}
+            </span>
+          </div>
         </div>
       </div>
 
@@ -210,6 +233,36 @@ export const ShopView: React.FC<ShopViewProps> = ({
             {isAr
               ? `استلام 10 أفلام طارئة (آجل $${EMERGENCY_LOAN_DEBT})`
               : `Get 10 Emergency Films ($${EMERGENCY_LOAN_DEBT})`}
+          </button>
+        </div>
+      )}
+
+      {/* Emergency Ultrasound Gel Credit Banner */}
+      {needsEmergencyGel && (
+        <div className="rounded-xl border border-teal-500/60 bg-teal-950/35 p-3.5 sm:p-4 flex flex-wrap items-center justify-between gap-3">
+          <div className="flex items-start gap-2.5 max-w-2xl">
+            <Droplets className="w-4 h-4 sm:w-5 sm:h-5 text-teal-300 shrink-0 mt-0.5" />
+            <div>
+              <h3 className="text-xs sm:text-sm font-bold text-teal-200">
+                {isAr
+                  ? 'توريد طارئ لعلبة جل السونار'
+                  : 'Emergency Ultrasound Gel Supply'}
+              </h3>
+              <p className="mt-0.5 text-[11px] sm:text-xs text-teal-100/80 leading-relaxed">
+                {isAr
+                  ? `نفد جل السونار ولا تملك $${GEL_BOTTLE_COST} حالياً. يمكنك استلام علبة جل (${GEL_BOTTLE_USES} مرضى) بالآجل وتُسدد قيمتها ($${GEL_BOTTLE_COST}) تلقائياً من الفحوصات القادمة.`
+                  : `Out of ultrasound gel and below $${GEL_BOTTLE_COST}. Request 1 emergency bottle (${GEL_BOTTLE_USES} patients) on $${GEL_BOTTLE_COST} credit.`}
+              </p>
+            </div>
+          </div>
+          <button
+            type="button"
+            onClick={onTakeEmergencyGel}
+            className="px-3.5 py-2 rounded-lg bg-teal-400 hover:bg-teal-300 text-slate-950 font-bold text-xs sm:text-sm whitespace-nowrap shrink-0 cursor-pointer transition-colors"
+          >
+            {isAr
+              ? `استلام علبة جل (${GEL_BOTTLE_USES} مرضى · آجل $${GEL_BOTTLE_COST})`
+              : `Get 1 Gel Bottle ($${GEL_BOTTLE_COST} Credit)`}
           </button>
         </div>
       )}
@@ -470,6 +523,86 @@ export const ShopView: React.FC<ShopViewProps> = ({
         </div>
       </section>
 
+      {/* Section 1B: Ultrasound Gel Supply ($25 per bottle, 7 patients) */}
+      <section className="space-y-2.5 sm:space-y-3">
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <div>
+            <h3 className="hud-shop-sec-title text-sm sm:text-lg font-bold text-teal-100 flex items-center gap-2">
+              <Droplets className="w-4 h-4 sm:w-5 sm:h-5 text-teal-400 shrink-0" />
+              <span>
+                {isAr
+                  ? 'مستلزمات جهاز السونار (جل السونار الطبي)'
+                  : 'Ultrasound Suite Consumables'}
+              </span>
+            </h3>
+            <p className="text-[11px] sm:text-xs text-teal-300/85 mt-0.5">
+              {isAr
+                ? `الرصيد الحالي من الجل: ${gelUses} مرضى — العلبة الواحدة بسعر $${GEL_BOTTLE_COST} وتكفي لـ ${GEL_BOTTLE_USES} مرضى`
+                : `Current gel stock: ${gelUses} patients — 1 bottle costs $${GEL_BOTTLE_COST} and serves ${GEL_BOTTLE_USES} patients`}
+            </p>
+          </div>
+        </div>
+
+        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-2.5 sm:gap-3.5">
+          <div className="hud-shop-card rounded-xl border border-teal-500/40 bg-[#0F1E26] p-3 sm:p-4 flex flex-col justify-between gap-3">
+            <div className="hud-shop-card-top space-y-2">
+              <ShopImageFrame
+                src={GEL_BOTTLE_IMAGE}
+                alt={
+                  isAr
+                    ? 'علبة جل السونار الطبي (تكفي 7 مرضى)'
+                    : 'Medical Ultrasound Gel Bottle (7 Patients)'
+                }
+                fallbackIcon={<Droplets className="w-6 h-6 text-teal-400" />}
+              />
+
+              <div className="min-w-0 space-y-1">
+                <div className="flex items-start justify-between gap-2">
+                  <div className="min-w-0">
+                    <h4 className="hud-shop-title text-xs sm:text-sm font-bold text-white truncate">
+                      {isAr
+                        ? `علبة جل سونار (${GEL_BOTTLE_USES} مرضى)`
+                        : `Ultrasound Gel Bottle (${GEL_BOTTLE_USES} pts)`}
+                    </h4>
+                    <div className="text-[10.5px] sm:text-[11px] text-teal-300/90 truncate">
+                      {isAr
+                        ? `تكفي لـ ${GEL_BOTTLE_USES} مرضى · شراء غير محدود`
+                        : `Covers ${GEL_BOTTLE_USES} patients · Unlimited restock`}
+                    </div>
+                  </div>
+                  <span className="font-mono-num text-sm sm:text-base font-bold text-emerald-400 shrink-0">
+                    ${GEL_BOTTLE_COST}
+                  </span>
+                </div>
+                <p className="hud-shop-desc text-[10.5px] sm:text-xs text-slate-300/90 leading-snug">
+                  {isAr
+                    ? 'جل صوتي مائي شفاف ضروري لجميع فحوصات السونار (الكلى والبطن للحوامل) لمنع تداخل الهواء وضمان وضوح الصورة.'
+                    : 'Clear aqueous acoustic transmission gel required for Renal and Obstetric Ultrasound exams.'}
+                </p>
+              </div>
+            </div>
+
+            <button
+              type="button"
+              disabled={cash < GEL_BOTTLE_COST}
+              onClick={onBuyGelBottle}
+              className="hud-shop-btn w-full py-2 px-3 rounded-lg bg-teal-400 hover:bg-teal-300 disabled:bg-slate-800 disabled:text-slate-500 text-slate-950 font-bold text-xs flex items-center justify-center gap-1.5 cursor-pointer disabled:cursor-not-allowed transition-colors"
+            >
+              <ShoppingCart className="w-3.5 h-3.5 shrink-0" />
+              <span className="truncate">
+                {cash >= GEL_BOTTLE_COST
+                  ? isAr
+                    ? `شراء علبة جل (${GEL_BOTTLE_USES} مرضى) — $${GEL_BOTTLE_COST}`
+                    : `Buy Gel Bottle (${GEL_BOTTLE_USES} pts) — $${GEL_BOTTLE_COST}`
+                  : isAr
+                    ? `رصيد غير كافٍ ($${GEL_BOTTLE_COST})`
+                    : `Need $${GEL_BOTTLE_COST}`}
+              </span>
+            </button>
+          </div>
+        </div>
+      </section>
+
       {/* Section 2: Equipment & Clinic Upgrades */}
       <section className="space-y-2.5 sm:space-y-3">
         <div className="flex flex-wrap items-center justify-between gap-2">
@@ -571,6 +704,17 @@ export const ShopView: React.FC<ShopViewProps> = ({
                         {benefit}
                       </span>
                     </div>
+                    {!isComingSoon && (item.installReward ?? 0) > 0 && (
+                      <div className="text-[10px] sm:text-[11px] font-bold text-emerald-300 font-mono-num">
+                        {isOwned
+                          ? isAr
+                            ? `تم صرف مكافأة التركيب: +$${(item.installReward ?? 0).toLocaleString('en-US')}`
+                            : `Install Grant Claimed: +$${(item.installReward ?? 0).toLocaleString('en-US')}`
+                          : isAr
+                            ? `مكافأة شراء فورية: +$${(item.installReward ?? 0).toLocaleString('en-US')}`
+                            : `Instant Purchase Reward: +$${(item.installReward ?? 0).toLocaleString('en-US')}`}
+                      </div>
+                    )}
                     <p className="hud-shop-desc text-[10.5px] sm:text-xs text-slate-300/90 leading-snug line-clamp-2">
                       {description}
                     </p>
