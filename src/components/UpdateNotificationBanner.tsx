@@ -1,32 +1,68 @@
-import React, {useState} from 'react';
+import React, {useEffect, useRef, useState} from 'react';
 import {Download, RefreshCw, ShieldCheck, Sparkles} from 'lucide-react';
 import {useLanguage} from '../i18n/translations';
 
 interface UpdateNotificationBannerProps {
   visible: boolean;
   remoteVersion: string | null;
+  autoApply?: boolean;
   onUpdateNow: () => Promise<void>;
   onDismiss?: () => void;
 }
 
 export const UpdateNotificationBanner: React.FC<
   UpdateNotificationBannerProps
-> = ({visible, remoteVersion, onUpdateNow}) => {
+> = ({visible, remoteVersion, autoApply = true, onUpdateNow}) => {
   const {lang} = useLanguage();
   const isAr = lang === 'ar';
   const [updating, setUpdating] = useState(false);
+  const [countdown, setCountdown] = useState(3);
+  const triggeredRef = useRef(false);
+  const onUpdateNowRef = useRef(onUpdateNow);
+  onUpdateNowRef.current = onUpdateNow;
 
-  if (!visible) return null;
-
-  const handleUpdate = async () => {
-    if (updating) return;
+  const runUpdate = async () => {
+    if (triggeredRef.current) return;
+    triggeredRef.current = true;
     setUpdating(true);
     try {
-      await onUpdateNow();
+      await onUpdateNowRef.current();
     } finally {
-      window.setTimeout(() => setUpdating(false), 3500);
+      window.setTimeout(() => {
+        triggeredRef.current = false;
+        setUpdating(false);
+      }, 4000);
     }
   };
+
+  // Automatically flush save & apply the new update after a short 3-second countdown
+  useEffect(() => {
+    if (!visible) {
+      triggeredRef.current = false;
+      setUpdating(false);
+      setCountdown(3);
+      return;
+    }
+    if (!autoApply) return;
+
+    setCountdown(3);
+    const tick = window.setInterval(() => {
+      setCountdown((prev) => {
+        if (prev <= 1) {
+          window.clearInterval(tick);
+          void runUpdate();
+          return 0;
+        }
+        return prev - 1;
+      });
+    }, 1000);
+
+    return () => {
+      window.clearInterval(tick);
+    };
+  }, [visible, autoApply, remoteVersion]);
+
+  if (!visible) return null;
 
   return (
     <div
@@ -42,7 +78,7 @@ export const UpdateNotificationBanner: React.FC<
         <div className="space-y-2">
           <div className="flex flex-wrap items-center justify-center gap-2">
             <h2 className="text-lg sm:text-xl font-display font-bold text-white">
-              {isAr ? 'يتوفر تحديث إجباري جديد!' : 'Mandatory Update Required'}
+              {isAr ? 'يتوفر تحديث جديد للعبة!' : 'New Game Update Available!'}
             </h2>
             {remoteVersion && (
               <span className="px-2 py-0.5 rounded bg-cyan-500/20 border border-cyan-400/50 text-cyan-200 font-mono-num text-xs font-semibold">
@@ -52,9 +88,17 @@ export const UpdateNotificationBanner: React.FC<
           </div>
 
           <p className="text-xs sm:text-sm text-slate-300 leading-relaxed">
-            {isAr
-              ? 'تم إصدار نسخة جديدة من اللعبة. يجب تحديث اللعبة الآن للمتابعة — لا يمكن إكمال اللعب قبل إتمام التحديث.'
-              : 'A new version of the game is available. You must update now to continue — gameplay is locked until updated.'}
+            {updating
+              ? isAr
+                ? 'جاري حفظ تقدمك وتثبيت النسخة الأحدث تلقائياً الآن...'
+                : 'Saving your progress and installing the latest version automatically...'
+              : autoApply
+                ? isAr
+                  ? `تم إصدار نسخة جديدة من اللعبة. سيتم التحديث تلقائياً خلال ${countdown} ثوانٍ.`
+                  : `A new version of the game is ready. Updating automatically in ${countdown}s.`
+                : isAr
+                  ? 'تم إصدار نسخة جديدة من اللعبة. اضغط لتحديث اللعبة الآن للمتابعة.'
+                  : 'A new version of the game is available. Tap below to update now.'}
           </p>
         </div>
 
@@ -62,15 +106,15 @@ export const UpdateNotificationBanner: React.FC<
           <ShieldCheck className="w-4 h-4 shrink-0" />
           <span>
             {isAr
-              ? 'تقدّمك وعيادتك محفوظان بالكامل ولن يضيع أي شيء.'
-              : 'Your clinic and progress are safely saved.'}
+              ? 'تقدّمك وتحديك وعيادتك محفوظون بالكامل ولن يضيع أي شيء.'
+              : 'Your clinic, progress, and challenge are safely saved.'}
           </span>
         </div>
 
         <button
           type="button"
           disabled={updating}
-          onClick={() => void handleUpdate()}
+          onClick={() => void runUpdate()}
           className="w-full py-3 px-4 rounded-xl bg-gradient-to-r from-cyan-400 to-emerald-400 hover:from-cyan-300 hover:to-emerald-300 text-slate-950 font-bold text-sm flex items-center justify-center gap-2 cursor-pointer transition-all disabled:opacity-75 shadow-[0_0_24px_rgba(34,211,238,0.35)]"
         >
           {updating ? (
@@ -84,7 +128,7 @@ export const UpdateNotificationBanner: React.FC<
                 ? 'جاري التحديث وإعادة التشغيل...'
                 : 'Updating & Reloading...'
               : isAr
-                ? 'تحديث اللعبة الآن'
+                ? 'تحديث اللعبة الآن فوراً'
                 : 'Update Game Now'}
           </span>
         </button>

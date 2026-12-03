@@ -3004,6 +3004,7 @@ export default function App() {
     <UpdateNotificationBanner
       visible={appUpdate.isBannerVisible}
       remoteVersion={appUpdate.remoteVersion}
+      autoApply={!appUpdate.autoUpdateBlocked}
       onUpdateNow={handleApplyAppUpdate}
     />
   );

@@ -70,6 +70,7 @@ export default defineConfig(() => {
           clientsClaim: true,
           maximumFileSizeToCacheInBytes: 5 * 1024 * 1024,
           globPatterns: ['**/*.{js,css,html,ico,png,svg,woff,woff2}'],
+          globIgnores: ['**/version.json'],
           navigateFallbackDenylist: [/version\.json/],
           runtimeCaching: [
             {
@@ -151,9 +152,11 @@ export default defineConfig(() => {
             ),
             'utf8'
           );
+          // Ensure GitHub Pages serves underscore/hashed assets cleanly in both dist/ and docs/
+          fs.writeFileSync(path.join(resolvedOutDir, '.nojekyll'), '', 'utf8');
         },
       },
-      // Copies src/assets into dist/ so root-relative URLs like
+      // Copies src/assets into output dir so root-relative URLs like
       // "/src/assets/images/..." (e.g. generate_image output) still resolve
       // in production builds. Do not remove.
       {
@@ -163,11 +166,10 @@ export default defineConfig(() => {
           if (error) {
             return;
           }
-          const distDir = path.resolve(__dirname, 'dist');
           const srcAssets = path.resolve(__dirname, 'src/assets');
-          const distAssets = path.resolve(distDir, 'src/assets');
-          if (fs.existsSync(distDir) && fs.existsSync(srcAssets)) {
-            fs.cpSync(srcAssets, distAssets, {recursive: true, force: true});
+          const outAssets = path.resolve(resolvedOutDir, 'src/assets');
+          if (fs.existsSync(resolvedOutDir) && fs.existsSync(srcAssets)) {
+            fs.cpSync(srcAssets, outAssets, {recursive: true, force: true});
           }
         },
       },

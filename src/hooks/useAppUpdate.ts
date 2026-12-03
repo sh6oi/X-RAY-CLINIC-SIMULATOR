@@ -14,6 +14,7 @@ export interface AppUpdateState {
   remoteBuiltAt: string | null;
   updateAvailable: boolean;
   isBannerVisible: boolean;
+  autoUpdateBlocked: boolean;
   checking: boolean;
   lastCheckedAt: number | null;
   lastOutcome: UpdateCheckOutcome | null;
@@ -22,9 +23,10 @@ export interface AppUpdateState {
   dismissBanner: () => void;
 }
 
-const CHECK_INTERVAL_MS = 45_000;
-const INITIAL_DELAY_MS = 1_500;
-const MIN_FOCUS_INTERVAL_MS = 10_000;
+const CHECK_INTERVAL_MS = 30_000;
+const INITIAL_DELAY_MS = 400;
+const MIN_FOCUS_INTERVAL_MS = 8_000;
+const AUTO_RELOAD_GUARD_KEY = 'radiology_auto_reloaded_version';
 
 export function useAppUpdate(): AppUpdateState {
   const currentVersion =
@@ -42,13 +44,27 @@ export function useAppUpdate(): AppUpdateState {
 
   const lastFetchTimestampRef = useRef<number>(0);
   const checkingRef = useRef<boolean>(false);
+  const remoteVersionRef = useRef<string | null>(null);
+  remoteVersionRef.current = remoteVersion;
+
+  // Clean up any cache-busting query parameter (?_v=...) after reload
+  useEffect(() => {
+    try {
+      const url = new URL(window.location.href);
+      if (url.searchParams.has('_v')) {
+        url.searchParams.delete('_v');
+        window.history.replaceState(null, '', url.toString());
+      }
+    } catch {
+      // Ignore URL cleanup errors
+    }
+  }, []);
 
   const checkForUpdates = useCallback(
     async (_manual = false): Promise<UpdateCheckOutcome> => {
       if (checkingRef.current) {
-        return remoteVersion && remoteVersion !== currentVersion
-          ? 'update'
-          : 'up-to-date';
+        const latest = remoteVersionRef.current;
+        return latest && latest !== currentVersion ? 'update' : 'up-to-date';
       }
 
       checkingRef.current = true;
@@ -97,6 +113,11 @@ export function useAppUpdate(): AppUpdateState {
           return 'update';
         }
 
+        try {
+          sessionStorage.removeItem(AUTO_RELOAD_GUARD_KEY);
+        } catch {
+          // Ignore sessionStorage errors
+        }
         setLastOutcome('up-to-date');
         return 'up-to-date';
       } catch {
@@ -107,10 +128,17 @@ export function useAppUpdate(): AppUpdateState {
         setChecking(false);
       }
     },
-    [currentVersion, remoteVersion]
+    [currentVersion]
   );
 
   const applyUpdate = useCallback(async () => {
+    const targetVer = remoteVersionRef.current || String(Date.now());
+    try {
+      sessionStorage.setItem(AUTO_RELOAD_GUARD_KEY, targetVer);
+    } catch {
+      // Ignore sessionStorage errors
+    }
+
     try {
       if ('serviceWorker' in navigator) {
         const regs = await navigator.serviceWorker.getRegistrations();
@@ -129,13 +157,15 @@ export function useAppUpdate(): AppUpdateState {
       // Ignore CacheStorage errors
     }
 
+    // Navigate with a cache-busting query param to force mobile Safari, Android PWA,
+    // and CDN edges to download the latest index.html immediately
     try {
-      await fetch(window.location.href, {cache: 'reload'});
+      const url = new URL(window.location.href);
+      url.searchParams.set('_v', targetVer);
+      window.location.replace(url.toString());
     } catch {
-      // Ignore prefetch errors
+      window.location.reload();
     }
-
-    window.location.reload();
   }, []);
 
   const dismissBanner = useCallback(() => {
@@ -162,20 +192,48 @@ export function useAppUpdate(): AppUpdateState {
       }
     };
 
+    const handleSwControllerChange = () => {
+      void checkForUpdates(false);
+    };
+
     document.addEventListener('visibilitychange', handleVisibilityOrOnline);
+    window.addEventListener('focus', handleVisibilityOrOnline);
     window.addEventListener('online', handleVisibilityOrOnline);
+    if ('serviceWorker' in navigator) {
+      navigator.serviceWorker.addEventListener(
+        'controllerchange',
+        handleSwControllerChange
+      );
+    }
 
     return () => {
       window.clearTimeout(initialTimer);
       window.clearInterval(pollTimer);
       document.removeEventListener('visibilitychange', handleVisibilityOrOnline);
+      window.removeEventListener('focus', handleVisibilityOrOnline);
       window.removeEventListener('online', handleVisibilityOrOnline);
+      if ('serviceWorker' in navigator) {
+        navigator.serviceWorker.removeEventListener(
+          'controllerchange',
+          handleSwControllerChange
+        );
+      }
     };
   }, [checkForUpdates]);
 
   const updateAvailable =
     remoteVersion !== null && remoteVersion !== currentVersion;
   const isBannerVisible = updateAvailable;
+
+  let autoUpdateBlocked = false;
+  if (updateAvailable && remoteVersion) {
+    try {
+      autoUpdateBlocked =
+        sessionStorage.getItem(AUTO_RELOAD_GUARD_KEY) === remoteVersion;
+    } catch {
+      autoUpdateBlocked = false;
+    }
+  }
 
   return {
     currentVersion,
@@ -184,6 +242,7 @@ export function useAppUpdate(): AppUpdateState {
     remoteBuiltAt,
     updateAvailable,
     isBannerVisible,
+    autoUpdateBlocked,
     checking,
     lastCheckedAt,
     lastOutcome,
