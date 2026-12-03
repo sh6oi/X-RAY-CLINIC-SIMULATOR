@@ -46,10 +46,10 @@ interface ShopViewProps {
 }
 
 const CATEGORY_ICON: Record<string, React.ReactNode> = {
-  safety: <Shield className="w-4 h-4 text-sky-400 shrink-0" />,
-  efficiency: <Cpu className="w-4 h-4 text-cyan-400 shrink-0" />,
-  modality: <Sparkles className="w-4 h-4 text-emerald-400 shrink-0" />,
-  staff: <Users className="w-4 h-4 text-amber-400 shrink-0" />,
+  safety: <Shield className="w-3.5 h-3.5 sm:w-4 sm:h-4 text-sky-400 shrink-0" />,
+  efficiency: <Cpu className="w-3.5 h-3.5 sm:w-4 sm:h-4 text-cyan-400 shrink-0" />,
+  modality: <Sparkles className="w-3.5 h-3.5 sm:w-4 sm:h-4 text-emerald-400 shrink-0" />,
+  staff: <Users className="w-3.5 h-3.5 sm:w-4 sm:h-4 text-amber-400 shrink-0" />,
 };
 
 const CATEGORY_FILTERS: {
@@ -543,8 +543,8 @@ export const ShopView: React.FC<ShopViewProps> = ({
           </div>
         </div>
 
-        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-2.5 sm:gap-3.5">
-          <div className="hud-shop-card rounded-xl border border-teal-500/40 bg-[#0F1E26] p-3 sm:p-4 flex flex-col justify-between gap-3">
+        <div className="hud-shop-films-grid grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-2.5 sm:gap-3.5">
+          <div className="hud-shop-card rounded-xl border border-teal-500/40 bg-[#0F1E26] p-2.5 sm:p-4 flex flex-col justify-between gap-2.5">
             <div className="hud-shop-card-top space-y-2">
               <ShopImageFrame
                 src={GEL_BOTTLE_IMAGE}

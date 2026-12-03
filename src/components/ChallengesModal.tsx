@@ -293,43 +293,43 @@ export const ChallengeHudWidget: React.FC<ChallengeHudWidgetProps> = ({
       type="button"
       onClick={onOpen}
       dir={isAr ? 'rtl' : 'ltr'}
-      className={`pointer-events-auto fixed top-[4.5rem] sm:top-[5.1rem] start-2 sm:start-4 z-20 text-start rounded-xl border px-2.5 sm:px-3 py-2 shadow-[0_14px_34px_rgba(2,6,23,0.72)] backdrop-blur-md transition-all cursor-pointer active:scale-[0.98] w-[188px] sm:w-[228px] ${
+      className={`hud-challenge-widget pointer-events-auto text-start rounded-xl border px-2.5 sm:px-3 py-1.5 sm:py-2 shadow-xl transition-colors cursor-pointer active:scale-[0.98] w-full sm:w-[248px] ${
         challenge.status === 'COMPLETED'
-          ? 'border-emerald-400/55 bg-[#071A15]/92 hover:border-emerald-300'
+          ? 'border-emerald-400/55 bg-[#071A15]/95 hover:border-emerald-300'
           : challenge.status === 'ACTIVE'
             ? 'border-amber-400/75 bg-[#12141E]/95 hover:border-amber-300'
-            : 'border-amber-400/65 bg-[#0A1320]/94 hover:border-amber-300'
+            : 'border-amber-400/65 bg-[#0A1320]/95 hover:border-amber-300'
       }`}
     >
-      <div className="flex items-center justify-between gap-2">
+      <div className="flex items-center justify-between gap-1.5">
         <div className="flex items-center gap-1.5 min-w-0">
           <div
-            className={`w-6 h-6 rounded-lg flex items-center justify-center shrink-0 border ${
+            className={`hud-challenge-icon w-5 h-5 sm:w-6 sm:h-6 rounded-md sm:rounded-lg flex items-center justify-center shrink-0 border ${
               challenge.status === 'COMPLETED'
                 ? 'bg-emerald-500/20 border-emerald-400/50 text-emerald-300'
                 : 'bg-amber-500/20 border-amber-400/50 text-amber-300'
             }`}
           >
             {challenge.status === 'COMPLETED' ? (
-              <CheckCircle2 className="w-3.5 h-3.5" />
+              <CheckCircle2 className="w-3 h-3 sm:w-3.5 sm:h-3.5 shrink-0" />
             ) : (
-              <Trophy className="w-3.5 h-3.5" />
+              <Trophy className="w-3 h-3 sm:w-3.5 sm:h-3.5 shrink-0" />
             )}
           </div>
-          <span className="text-[11px] sm:text-xs font-extrabold text-white truncate">
+          <span className="hud-challenge-title text-[10.5px] sm:text-xs font-extrabold text-white truncate">
             {isAr ? 'التحديات' : 'Challenges'}
           </span>
         </div>
 
-        <span className="rounded-md border border-emerald-400/45 bg-emerald-500/15 px-1.5 py-0.5 font-mono-num text-[10px] font-extrabold text-emerald-300 shrink-0 tabular-nums">
+        <span className="hud-challenge-reward font-mono-num text-[10px] sm:text-[11px] font-extrabold text-emerald-300 shrink-0 tabular-nums">
           ${CHALLENGE_100_REWARD.toLocaleString('en-US')}
         </span>
       </div>
 
       {challenge.status === 'ACTIVE' ? (
-        <div className="mt-1.5 space-y-1.5">
-          <div className="flex items-center justify-between text-[10.5px] sm:text-[11px]">
-            <span className="font-mono-num font-bold text-cyan-300 tabular-nums">
+        <div className="hud-challenge-body mt-1 space-y-1">
+          <div className="flex items-center justify-between gap-1.5 text-[10px] sm:text-[11px]">
+            <span className="font-mono-num font-bold text-cyan-300 tabular-nums truncate">
               {completedCount}/{CHALLENGE_100_TARGET}{' '}
               <span className="text-slate-400 font-normal">
                 {isAr ? 'مريض' : 'pts'}
@@ -337,13 +337,13 @@ export const ChallengeHudWidget: React.FC<ChallengeHudWidgetProps> = ({
             </span>
             <span
               dir="ltr"
-              className="flex items-center gap-1 font-mono-num font-extrabold text-amber-300 tabular-nums"
+              className="flex items-center gap-1 font-mono-num font-extrabold text-amber-300 tabular-nums shrink-0"
             >
-              <Clock className="w-3 h-3 shrink-0" />
+              <Clock className="w-2.5 h-2.5 sm:w-3 sm:h-3 shrink-0" />
               {formatCountdownHMS(remainingMs)}
             </span>
           </div>
-          <div className="h-1.5 w-full rounded-full bg-slate-800 overflow-hidden">
+          <div className="h-1 sm:h-1.5 w-full rounded-full bg-slate-800 overflow-hidden">
             <div
               style={{width: `${progressPct}%`}}
               className="h-full bg-gradient-to-r from-amber-400 to-emerald-400 transition-all duration-300"
@@ -351,22 +351,22 @@ export const ChallengeHudWidget: React.FC<ChallengeHudWidgetProps> = ({
           </div>
         </div>
       ) : challenge.status === 'COMPLETED' ? (
-        <div className="mt-1 text-[10.5px] font-semibold text-emerald-300">
+        <div className="hud-challenge-body mt-0.5 text-[10px] sm:text-[10.5px] font-semibold text-emerald-300 truncate">
           {isAr ? 'تم إنجاز 100 مريض بنجاح ✓' : '100-Patient Challenge Done ✓'}
         </div>
       ) : (
-        <div className="mt-1.5 space-y-1">
-          <div className="text-[10.5px] sm:text-[11px] font-semibold text-slate-200 leading-tight">
+        <div className="hud-challenge-body mt-1 space-y-0.5">
+          <div className="text-[10px] sm:text-[11px] font-semibold text-slate-200 leading-tight truncate">
             {isAr
               ? 'أكمل 100 مريض خلال 24 ساعة'
               : 'Complete 100 patients in 24h'}
           </div>
-          <div className="flex items-center justify-between text-[10px] font-bold text-amber-300">
-            <span className="flex items-center gap-1">
-              <Play className="w-2.5 h-2.5 fill-current" />
+          <div className="flex items-center justify-between gap-1 text-[9.5px] sm:text-[10px] font-bold text-amber-300">
+            <span className="flex items-center gap-1 truncate">
+              <Play className="w-2.5 h-2.5 fill-current shrink-0" />
               {isAr ? 'اضغط لبدء التحدي' : 'Tap to Start'}
             </span>
-            <span className="text-slate-400 font-normal">
+            <span className="text-slate-400 font-normal shrink-0">
               {isAr ? 'لمرة واحدة' : 'One-time'}
             </span>
           </div>
@@ -387,29 +387,32 @@ export const ChallengeCenterAnnouncement: React.FC<
 > = ({isOpen, onStart, onDismiss}) => {
   const {lang} = useLanguage();
   const isAr = lang === 'ar';
+  const {scrollRef, scrollHandlers} = useStageScroll<HTMLDivElement>(isOpen);
 
   if (!isOpen) return null;
 
   return (
     <div
-      className="fixed inset-0 z-[65] bg-black/70 backdrop-blur-[2px] flex items-center justify-center p-3"
+      className="fixed inset-0 z-[65] bg-black/75 flex items-center justify-center p-2.5 sm:p-4"
       onClick={onDismiss}
     >
       <div
+        ref={scrollRef}
+        {...scrollHandlers}
         onClick={(e) => e.stopPropagation()}
         dir={isAr ? 'rtl' : 'ltr'}
-        className="w-full max-w-md rounded-2xl border border-amber-400/70 bg-gradient-to-b from-[#131C2E] to-[#08101C] text-slate-100 shadow-[0_24px_70px_rgba(0,0,0,0.85)] p-5 space-y-4"
+        className="hud-modal-scroll stage-scroll-area w-full max-w-md max-h-[calc(var(--stage-h,100vh)-1rem)] overflow-y-auto rounded-2xl border border-amber-400/70 bg-gradient-to-b from-[#131C2E] to-[#08101C] text-slate-100 shadow-[0_24px_70px_rgba(0,0,0,0.85)] p-3.5 sm:p-5 space-y-3 sm:space-y-4"
       >
-        <div className="flex items-start justify-between gap-3">
-          <div className="flex items-center gap-3">
-            <div className="w-11 h-11 rounded-xl bg-amber-500/20 border border-amber-400/55 flex items-center justify-center shrink-0">
-              <Trophy className="w-6 h-6 text-amber-300" />
+        <div className="flex items-start justify-between gap-2.5">
+          <div className="flex items-center gap-2.5 min-w-0">
+            <div className="w-9 h-9 sm:w-11 sm:h-11 rounded-xl bg-amber-500/20 border border-amber-400/55 flex items-center justify-center shrink-0">
+              <Trophy className="w-5 h-5 sm:w-6 sm:h-6 text-amber-300" />
             </div>
-            <div>
-              <div className="text-[11px] font-bold tracking-wide text-amber-300">
+            <div className="min-w-0">
+              <div className="text-[10px] sm:text-[11px] font-bold tracking-wide text-amber-300">
                 {isAr ? 'إعلان تحدي العيادة' : 'CLINIC CHALLENGE ALERT'}
               </div>
-              <h3 className="text-base sm:text-lg font-display font-extrabold text-white leading-tight">
+              <h3 className="text-sm sm:text-lg font-display font-extrabold text-white leading-tight">
                 {isAr
                   ? 'اربح $1,000 خلال 24 ساعة!'
                   : 'Win $1,000 in 24 Hours!'}
@@ -421,59 +424,59 @@ export const ChallengeCenterAnnouncement: React.FC<
             type="button"
             onClick={onDismiss}
             aria-label={isAr ? 'إغلاق الإعلان' : 'Dismiss'}
-            className="p-1.5 rounded-lg bg-slate-800/90 hover:bg-slate-700 text-slate-300 cursor-pointer transition-colors"
+            className="p-1.5 rounded-lg bg-slate-800/90 hover:bg-slate-700 text-slate-300 cursor-pointer transition-colors shrink-0"
           >
             <X className="w-4 h-4" />
           </button>
         </div>
 
-        <div className="rounded-xl border border-amber-400/35 bg-slate-950/75 p-3.5 space-y-2.5">
-          <p className="text-xs sm:text-sm text-slate-200 leading-relaxed">
+        <div className="rounded-xl border border-amber-400/35 bg-slate-950/75 p-3 space-y-2">
+          <p className="text-[11.5px] sm:text-sm text-slate-200 leading-relaxed">
             {isAr
               ? 'تحدي خاص لمرة واحدة: أكمل فحص 100 مريض خلال 24 ساعة من لحظة البدء لتحصل فوراً على مكافأة نقدية قدرها $1,000 داخل اللعبة.'
               : 'One-time special challenge: complete 100 patient exams within 24 hours from start to instantly earn a $1,000 cash reward.'}
           </p>
-          <div className="grid grid-cols-3 gap-2 pt-1 text-center">
-            <div className="rounded-lg border border-slate-800 bg-slate-900/90 py-2 px-1.5">
-              <div className="font-mono-num text-sm font-black text-cyan-300 tabular-nums">
+          <div className="grid grid-cols-3 gap-2 pt-0.5 text-center">
+            <div className="rounded-lg border border-slate-800 bg-slate-900/90 py-1.5 px-1">
+              <div className="font-mono-num text-xs sm:text-sm font-black text-cyan-300 tabular-nums">
                 100
               </div>
-              <div className="text-[10px] text-slate-400">
+              <div className="text-[9.5px] sm:text-[10px] text-slate-400">
                 {isAr ? 'مريض' : 'Patients'}
               </div>
             </div>
-            <div className="rounded-lg border border-slate-800 bg-slate-900/90 py-2 px-1.5">
-              <div className="font-mono-num text-sm font-black text-amber-300 tabular-nums">
+            <div className="rounded-lg border border-slate-800 bg-slate-900/90 py-1.5 px-1">
+              <div className="font-mono-num text-xs sm:text-sm font-black text-amber-300 tabular-nums">
                 24h
               </div>
-              <div className="text-[10px] text-slate-400">
+              <div className="text-[9.5px] sm:text-[10px] text-slate-400">
                 {isAr ? 'عداد تنازلي' : 'Countdown'}
               </div>
             </div>
-            <div className="rounded-lg border border-emerald-500/40 bg-emerald-950/35 py-2 px-1.5">
-              <div className="font-mono-num text-sm font-black text-emerald-300 tabular-nums">
+            <div className="rounded-lg border border-emerald-500/40 bg-emerald-950/35 py-1.5 px-1">
+              <div className="font-mono-num text-xs sm:text-sm font-black text-emerald-300 tabular-nums">
                 $1,000
               </div>
-              <div className="text-[10px] text-emerald-200/80">
+              <div className="text-[9.5px] sm:text-[10px] text-emerald-200/80">
                 {isAr ? 'المكافأة' : 'Reward'}
               </div>
             </div>
           </div>
         </div>
 
-        <div className="flex flex-col sm:flex-row gap-2">
+        <div className="flex flex-row gap-2">
           <button
             type="button"
             onClick={onStart}
-            className="flex-1 py-2.5 px-4 rounded-xl bg-gradient-to-r from-amber-500 to-yellow-400 hover:from-amber-400 hover:to-yellow-300 text-slate-950 font-extrabold text-xs sm:text-sm flex items-center justify-center gap-2 cursor-pointer transition-all shadow-lg"
+            className="flex-1 py-2 sm:py-2.5 px-3 sm:px-4 rounded-xl bg-gradient-to-r from-amber-500 to-yellow-400 hover:from-amber-400 hover:to-yellow-300 text-slate-950 font-extrabold text-xs sm:text-sm flex items-center justify-center gap-1.5 cursor-pointer transition-all shadow-lg"
           >
-            <Play className="w-4 h-4 fill-current shrink-0" />
+            <Play className="w-3.5 h-3.5 sm:w-4 sm:h-4 fill-current shrink-0" />
             <span>{isAr ? 'بدء التحدي الآن' : 'Start Challenge Now'}</span>
           </button>
           <button
             type="button"
             onClick={onDismiss}
-            className="py-2.5 px-4 rounded-xl bg-slate-800 hover:bg-slate-700 border border-slate-700 text-slate-200 font-bold text-xs sm:text-sm cursor-pointer transition-colors"
+            className="py-2 sm:py-2.5 px-3 sm:px-4 rounded-xl bg-slate-800 hover:bg-slate-700 border border-slate-700 text-slate-200 font-bold text-xs sm:text-sm cursor-pointer transition-colors shrink-0"
           >
             {isAr ? 'لاحقاً' : 'Later'}
           </button>

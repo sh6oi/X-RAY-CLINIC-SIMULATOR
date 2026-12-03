@@ -56,6 +56,7 @@ export interface UltrasoundConsolePanelProps {
   onScan: () => void;
   isScanning: boolean;
   caseApproved: boolean;
+  joystickPreset?: string;
   onClose: () => void;
 }
 
@@ -96,6 +97,7 @@ export const UltrasoundConsolePanel: React.FC<UltrasoundConsolePanelProps> = ({
   onScan,
   isScanning,
   caseApproved,
+  joystickPreset,
   onClose,
 }) => {
   const {lang} = useLanguage();
@@ -207,53 +209,57 @@ export const UltrasoundConsolePanel: React.FC<UltrasoundConsolePanelProps> = ({
     },
   ];
 
+  const avoidBottomRight = joystickPreset === 'bottom-right';
+
   return (
     <div
       ref={scrollRef}
       {...scrollHandlers}
       dir={dir}
-      className="stage-scroll-area pointer-events-auto fixed bottom-16 sm:bottom-20 end-2 sm:end-4 z-40 w-[calc(100vw-1rem)] max-w-[385px] max-h-[calc(var(--stage-h,100vh)-7.2rem)] overflow-y-auto rounded-2xl border border-teal-400/35 bg-slate-950/94 text-slate-100 shadow-[0_24px_60px_rgba(2,6,23,0.78)]"
+      className={`hud-us-console stage-scroll-area pointer-events-auto fixed bottom-16 sm:bottom-20 start-2 sm:start-4 z-30 w-[calc(100vw-1rem)] max-w-[355px] max-h-[calc(var(--stage-h,100vh)-8.5rem)] overflow-y-auto rounded-2xl border border-teal-400/35 bg-slate-950/95 text-slate-100 shadow-[0_20px_50px_rgba(2,6,23,0.82)] ${
+        avoidBottomRight ? 'hud-us-console-avoid-bottom' : ''
+      }`}
     >
       {/* Header */}
-      <div className="flex items-center justify-between border-b border-teal-500/20 bg-gradient-to-r from-teal-950/85 via-slate-900/90 to-slate-950/90 px-3.5 py-2.5">
+      <div className="hud-us-header flex items-center justify-between gap-2 border-b border-teal-500/20 bg-gradient-to-r from-teal-950/85 via-slate-900/90 to-slate-950/90 px-3 py-2">
         <div className="flex items-center gap-2 min-w-0">
-          <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg border border-teal-400/40 bg-teal-500/15 text-teal-300">
-            <Waves className="h-4 w-4" />
+          <div className="hud-us-header-icon flex h-7 w-7 shrink-0 items-center justify-center rounded-lg border border-teal-400/40 bg-teal-500/15 text-teal-300">
+            <Waves className="h-3.5 w-3.5" />
           </div>
           <div className="min-w-0">
             <div className="flex items-center gap-1.5">
-              <h3 className="truncate text-xs font-bold tracking-wide text-teal-100">
+              <h3 className="truncate text-[11.5px] sm:text-xs font-bold tracking-wide text-teal-100">
                 {isAr ? 'لوحة فحص السونار' : 'Ultrasound Console'}
               </h3>
-              <span className="rounded border border-emerald-400/40 bg-emerald-500/15 px-1.5 py-0.5 font-mono-num text-[10px] font-bold text-emerald-300">
+              <span className="font-mono-num text-[10px] font-bold text-emerald-300 shrink-0 tabular-nums">
                 $20
               </span>
             </div>
-            <p className="truncate text-[10px] text-teal-300/80">
+            <p className="hud-us-sub truncate text-[9.5px] sm:text-[10px] text-teal-300/80">
               {isPediatric
                 ? isAr
                   ? `بروتوكول أطفال (${patientAge}س) · تردد أعلى وعمق أقل`
                   : `Pediatric (${patientAge}y) · Higher MHz, Shallower Depth`
                 : isAr
-                  ? '1. ضع الجل · 2. حرّك البروب للمكان المناسب · 3. اضبط الإعدادات'
-                  : '1. Apply Gel · 2. Move Probe to Target · 3. Adjust Settings'}
+                  ? '1. الجل · 2. البروب · 3. الإعدادات'
+                  : '1. Gel · 2. Probe · 3. Settings'}
             </p>
           </div>
         </div>
         <button
           type="button"
           onClick={onClose}
-          className="flex h-7 w-7 items-center justify-center rounded-lg border border-slate-700/70 bg-slate-900/80 text-slate-400 transition hover:border-slate-500 hover:text-white cursor-pointer"
+          className="flex h-6 w-6 sm:h-7 sm:w-7 shrink-0 items-center justify-center rounded-lg border border-slate-700/70 bg-slate-900/80 text-slate-400 transition hover:border-slate-500 hover:text-white cursor-pointer"
           aria-label={isAr ? 'إغلاق لوحة السونار' : 'Close ultrasound console'}
         >
-          <X className="h-4 w-4" />
+          <X className="h-3.5 w-3.5" />
         </button>
       </div>
 
-      <div className="space-y-2.5 p-3">
+      <div className="hud-us-body space-y-2 p-2.5 sm:p-3">
         {/* STEP 1: Hold Gel Bottle & Apply on Guided Body Area */}
         <div
-          className={`space-y-2 rounded-xl border p-2.5 transition ${
+          className={`hud-us-step space-y-1.5 rounded-xl border p-2 sm:p-2.5 transition ${
             gelApplied
               ? 'border-emerald-500/40 bg-emerald-950/20'
               : 'border-sky-400/45 bg-slate-900/85'
@@ -369,7 +375,7 @@ export const UltrasoundConsolePanel: React.FC<UltrasoundConsolePanelProps> = ({
 
         {/* STEP 2: Take Probe in Hand, Place on Belly & Move to Target Spot */}
         <div
-          className={`space-y-2 rounded-xl border p-2.5 transition ${
+          className={`hud-us-step space-y-1.5 rounded-xl border p-2 sm:p-2.5 transition ${
             probeAligned
               ? 'border-emerald-500/40 bg-emerald-950/20'
               : gelApplied
@@ -469,7 +475,7 @@ export const UltrasoundConsolePanel: React.FC<UltrasoundConsolePanelProps> = ({
                 onPointerMove={handlePadPointerMove}
                 onPointerUp={handlePadPointerUp}
                 onPointerCancel={handlePadPointerUp}
-                className="relative mx-auto h-40 w-full select-none touch-none overflow-hidden rounded-xl border border-slate-700/80 bg-slate-950 cursor-crosshair"
+                className="hud-us-pad relative mx-auto h-32 sm:h-36 w-full select-none touch-none overflow-hidden rounded-xl border border-slate-700/80 bg-slate-950 cursor-crosshair"
               >
                 {/* Clinical Torso Silhouette SVG */}
                 <svg
@@ -518,7 +524,7 @@ export const UltrasoundConsolePanel: React.FC<UltrasoundConsolePanelProps> = ({
                       left: `${targetPadPt.left}%`,
                       top: `${targetPadPt.top}%`,
                     }}
-                    className="pointer-events-none absolute h-11 w-11 -translate-x-1/2 -translate-y-1/2 rounded-full bg-sky-400/25 blur-[2px]"
+                    className="pointer-events-none absolute h-9 w-9 sm:h-11 sm:w-11 -translate-x-1/2 -translate-y-1/2 rounded-full bg-sky-400/25 blur-[2px]"
                   />
                 )}
 
@@ -528,14 +534,14 @@ export const UltrasoundConsolePanel: React.FC<UltrasoundConsolePanelProps> = ({
                     left: `${targetPadPt.left}%`,
                     top: `${targetPadPt.top}%`,
                   }}
-                  className={`pointer-events-none absolute flex h-11 w-11 -translate-x-1/2 -translate-y-1/2 items-center justify-center rounded-full border-2 border-dashed transition-colors ${
+                  className={`pointer-events-none absolute flex h-9 w-9 sm:h-11 sm:w-11 -translate-x-1/2 -translate-y-1/2 items-center justify-center rounded-full border-2 border-dashed transition-colors ${
                     probeAligned
                       ? 'border-emerald-400 bg-emerald-500/20'
                       : 'border-amber-400 bg-amber-400/15'
                   }`}
                 >
                   <div
-                    className={`h-2 w-2 rounded-full ${
+                    className={`h-1.5 w-1.5 sm:h-2 sm:w-2 rounded-full ${
                       probeAligned ? 'bg-emerald-300' : 'bg-amber-300'
                     }`}
                   />
@@ -548,13 +554,13 @@ export const UltrasoundConsolePanel: React.FC<UltrasoundConsolePanelProps> = ({
                       left: `${probePadPt.left}%`,
                       top: `${probePadPt.top}%`,
                     }}
-                    className={`pointer-events-none absolute flex h-8 w-8 -translate-x-1/2 -translate-y-1/2 items-center justify-center rounded-full border-2 shadow-lg transition-colors ${
+                    className={`pointer-events-none absolute flex h-7 w-7 sm:h-8 sm:w-8 -translate-x-1/2 -translate-y-1/2 items-center justify-center rounded-full border-2 shadow-lg transition-colors ${
                       probeAligned
                         ? 'border-white bg-emerald-500 text-slate-950'
                         : 'border-teal-200 bg-teal-500 text-slate-950'
                     }`}
                   >
-                    <Radio className="h-4 w-4" />
+                    <Radio className="h-3.5 w-3.5 sm:h-4 sm:w-4" />
                   </div>
                 )}
 
@@ -589,7 +595,7 @@ export const UltrasoundConsolePanel: React.FC<UltrasoundConsolePanelProps> = ({
         </div>
 
         {/* STEP 3: Simplified Remaining Ultrasound Settings */}
-        <div className="space-y-2.5 rounded-xl border border-slate-800/90 bg-slate-900/75 p-2.5">
+        <div className="hud-us-step space-y-2 rounded-xl border border-slate-800/90 bg-slate-900/75 p-2 sm:p-2.5">
           <div className="flex items-center justify-between">
             <span className="flex items-center gap-1.5 text-[11px] font-bold text-slate-200">
               <span className="flex h-4 w-4 items-center justify-center rounded-full bg-teal-400 text-[10px] font-extrabold text-slate-950">
@@ -817,7 +823,7 @@ export const UltrasoundConsolePanel: React.FC<UltrasoundConsolePanelProps> = ({
           type="button"
           disabled={isScanning || caseApproved}
           onClick={onScan}
-          className={`flex w-full items-center justify-center gap-2 rounded-xl px-4 py-2.5 text-sm font-extrabold tracking-wide transition cursor-pointer ${
+          className={`hud-us-cta flex w-full items-center justify-center gap-2 rounded-xl px-3.5 py-2 sm:py-2.5 text-xs sm:text-sm font-extrabold tracking-wide transition cursor-pointer ${
             isScanning
               ? 'cursor-wait bg-teal-600/80 text-white'
               : caseApproved
@@ -825,7 +831,7 @@ export const UltrasoundConsolePanel: React.FC<UltrasoundConsolePanelProps> = ({
                 : 'bg-gradient-to-r from-teal-500 to-emerald-500 text-slate-950 shadow-[0_8px_24px_rgba(20,184,166,0.35)] hover:from-teal-400 hover:to-emerald-400 active:scale-[0.99]'
           }`}
         >
-          <Play className="h-4 w-4 fill-current" />
+          <Play className="h-3.5 w-3.5 sm:h-4 sm:w-4 fill-current shrink-0" />
           {isScanning
             ? isAr
               ? 'جارٍ المسح بالموجات فوق الصوتية...'

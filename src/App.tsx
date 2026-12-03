@@ -3139,9 +3139,9 @@ export default function App() {
       {/* TOP BAR HUD */}
       <header className="hud-header-bar pointer-events-none fixed top-0 inset-x-0 z-20 p-1.5 sm:p-4 flex flex-col sm:flex-row sm:flex-wrap items-stretch sm:items-start justify-between gap-1.5 sm:gap-3">
         {/* Telemetry & Account Bar */}
-        <div className="hud-telemetry-card pointer-events-auto flex flex-wrap items-center justify-between sm:justify-start gap-1.5 sm:gap-2.5 rounded-xl border border-slate-800 bg-[#08101C]/95 px-2.5 sm:px-3.5 py-1.5 sm:py-2 shadow-xl">
-          <div className="flex items-center gap-2 sm:gap-3">
-            <div className="flex items-center gap-1 text-emerald-400 font-mono-num font-bold text-xs sm:text-sm">
+        <div className="hud-telemetry-card pointer-events-auto flex flex-wrap items-center justify-between sm:justify-start gap-1.5 sm:gap-2.5 rounded-xl border border-slate-800 bg-[#08101C]/95 px-2.5 sm:px-3.5 py-1.5 sm:py-2 shadow-xl no-scrollbar">
+          <div className="flex items-center gap-1.5 sm:gap-2.5 shrink-0">
+            <div className="flex items-center gap-1 text-emerald-400 font-mono-num font-bold text-[11px] sm:text-sm whitespace-nowrap shrink-0">
               <Coins className="w-3.5 h-3.5 sm:w-4 sm:h-4 shrink-0" />
               <span>${save.cash.toLocaleString('en-US')}</span>
             </div>
@@ -3213,14 +3213,14 @@ export default function App() {
             </div>
           </div>
 
-          <span className="hidden md:inline text-slate-700">|</span>
+          <span className="hidden lg:inline text-slate-700">|</span>
 
-          <span className="hidden md:inline text-xs text-slate-300 font-medium">
+          <span className="hidden lg:inline text-xs text-slate-300 font-medium whitespace-nowrap">
             {techProfile.name} ·{' '}
             <span className="text-cyan-300">{rankTitle}</span>
           </span>
 
-          <div className="flex items-center gap-1">
+          <div className="flex items-center gap-1 shrink-0">
             <button
               type="button"
               onClick={toggleLang}
@@ -3268,7 +3268,7 @@ export default function App() {
               }`}
             >
               <Sun className="w-3.5 h-3.5 text-amber-300 shrink-0" />
-              <span className="hidden sm:inline">
+              <span className="hud-compact-label hidden sm:inline">
                 {isAr ? 'السطوع' : 'Brightness'}
               </span>
             </button>
@@ -3332,14 +3332,15 @@ export default function App() {
               className="flex items-center gap-1 px-2 py-1 rounded-lg bg-slate-800/90 hover:bg-slate-700 text-slate-300 hover:text-white text-[11px] sm:text-xs cursor-pointer transition-colors"
             >
               <LogOut className="w-3.5 h-3.5 shrink-0" />
-              <span className="hidden sm:inline">
+              <span className="hud-compact-label hidden sm:inline">
                 {isAr ? 'خروج' : 'Exit'}
               </span>
             </button>
           </div>
         </div>
 
-        {/* Active Patient Request Card OR End-of-Day Ready Banner */}
+        {/* Opposite Side Column: Active Patient Card + Challenges Box Directly Underneath */}
+        <div className="hud-patient-column pointer-events-none flex flex-col items-end gap-1 sm:gap-1.5 w-full sm:w-auto shrink-0">
         {activePatient ? (
           <div className="hud-patient-card pointer-events-auto rounded-xl border border-slate-800 bg-[#08101C]/95 p-1.5 sm:p-2.5 shadow-xl sm:max-w-md w-full sm:w-auto flex items-center gap-2 sm:gap-2.5">
             <img
@@ -3433,6 +3434,14 @@ export default function App() {
             </button>
           </div>
         )}
+
+          {/* Challenges Box Directly Beneath Patient Info */}
+          <ChallengeHudWidget
+            challenge={challenge100}
+            nowMs={challengeNowMs}
+            onOpen={() => setChallengesModalOpen(true)}
+          />
+        </div>
       </header>
 
       {/* LOW FILMS QUICK WARNING STRIP */}
@@ -3463,7 +3472,7 @@ export default function App() {
 
       {/* LIVE FLOATING BRIGHTNESS BAR (PURE EXPOSURE ONLY, DOES NOT PAUSE SCENE) */}
       {brightnessOpen && !pcOpen && !controlsModalOpen && (
-        <div className="pointer-events-auto fixed top-[52px] sm:top-[68px] left-1/2 -translate-x-1/2 z-30 rounded-xl border border-amber-500/60 bg-[#08101C]/95 px-3 py-2 shadow-2xl flex items-center gap-2 w-[min(92vw,340px)]">
+        <div className="hud-brightness-bar pointer-events-auto fixed top-[52px] sm:top-[68px] left-1/2 -translate-x-1/2 z-30 rounded-xl border border-amber-500/60 bg-[#08101C]/95 px-3 py-2 shadow-2xl flex items-center gap-2 w-[min(92vw,340px)]">
           <Sun className="w-4 h-4 text-amber-300 shrink-0" />
           <span className="text-[11px] font-bold text-slate-200 whitespace-nowrap">
             {isAr ? 'السطوع' : 'Bright'}
@@ -3583,6 +3592,7 @@ export default function App() {
           onScan={handlePerformUltrasoundScan}
           isScanning={isExposing}
           caseApproved={caseApproved}
+          joystickPreset={joystickConfig.preset}
           onClose={() => setUsConsoleOpen(false)}
         />
       )}
@@ -3607,8 +3617,8 @@ export default function App() {
                 : joystickConfig.preset === 'top-right'
                   ? 'right-[max(0.75rem,env(safe-area-inset-right))] top-[74px] sm:top-[90px]'
                   : joystickConfig.preset === 'bottom-right'
-                    ? 'right-[max(0.75rem,env(safe-area-inset-right))] sm:bottom-6 bottom-2 min-[640px]:bottom-16 min-[900px]:bottom-6'
-                    : 'left-[max(0.75rem,env(safe-area-inset-left))] sm:bottom-6 bottom-2 min-[640px]:bottom-16 min-[900px]:bottom-6'
+                    ? 'hud-joystick-bottom right-[max(0.75rem,env(safe-area-inset-right))] sm:bottom-6 bottom-2 min-[640px]:bottom-16 min-[900px]:bottom-6'
+                    : 'hud-joystick-bottom left-[max(0.75rem,env(safe-area-inset-left))] sm:bottom-6 bottom-2 min-[640px]:bottom-16 min-[900px]:bottom-6'
           }`}
         >
           <VirtualJoystick
@@ -3783,17 +3793,17 @@ export default function App() {
               <button
                 type="button"
                 onClick={() => setUsConsoleOpen((v) => !v)}
-                className="flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-teal-500 hover:bg-teal-400 text-slate-950 font-bold text-xs whitespace-nowrap shrink-0 cursor-pointer transition-colors"
+                className="flex items-center gap-1.5 px-3 sm:px-3.5 py-1.5 sm:py-2 rounded-xl bg-teal-500 hover:bg-teal-400 text-slate-950 font-bold text-[11px] sm:text-xs whitespace-nowrap shrink-0 cursor-pointer transition-colors"
               >
-                <Waves className="w-4 h-4 shrink-0" />
+                <Waves className="w-3.5 h-3.5 sm:w-4 sm:h-4 shrink-0" />
                 <span>
                   {usConsoleOpen
                     ? isAr
-                      ? 'إخفاء لوحة السونار'
-                      : 'Hide Ultrasound'
+                      ? 'إخفاء السونار'
+                      : 'Hide Console'
                     : isAr
-                      ? 'فتح جهاز السونار'
-                      : 'Open Ultrasound'}
+                      ? 'لوحة السونار'
+                      : 'US Console'}
                 </span>
               </button>
 
@@ -3817,7 +3827,7 @@ export default function App() {
                     setUsConsoleOpen(true);
                   }
                 }}
-                className={`flex items-center gap-1.5 px-3 py-2 rounded-xl font-bold text-xs whitespace-nowrap shrink-0 cursor-pointer border transition-colors ${
+                className={`flex items-center gap-1.5 px-2.5 sm:px-3 py-1.5 sm:py-2 rounded-xl font-bold text-[11px] sm:text-xs whitespace-nowrap shrink-0 cursor-pointer border transition-colors ${
                   usProbePlaced &&
                   isUltrasoundProbeAligned(usProbePos, activeUsGuidedRegion)
                     ? 'bg-emerald-500/20 border-emerald-400/60 text-emerald-200'
@@ -3828,7 +3838,11 @@ export default function App() {
                         : 'bg-sky-500/20 border-sky-400/60 text-sky-100 hover:bg-sky-500/30'
                 }`}
               >
-                <Droplets className="w-4 h-4 shrink-0" />
+                {!usGelApplied ? (
+                  <Droplets className="w-3.5 h-3.5 sm:w-4 sm:h-4 shrink-0" />
+                ) : (
+                  <Hand className="w-3.5 h-3.5 sm:w-4 sm:h-4 shrink-0" />
+                )}
                 <span>
                   {!usGelApplied
                     ? gelUsesRemaining <= 0
@@ -3837,18 +3851,18 @@ export default function App() {
                         : `Buy Gel ($${GEL_BOTTLE_COST})`
                       : usHandTool === 'GEL_BOTTLE'
                         ? isAr
-                          ? 'ضع الجل على المريض'
-                          : 'Apply Gel Now'
+                          ? 'ضع الجل الآن'
+                          : 'Apply Gel'
                         : isAr
-                          ? `أمسك علبة الجل (${gelUsesRemaining})`
+                          ? `مسك الجل (${gelUsesRemaining})`
                           : `Hold Gel (${gelUsesRemaining})`
                     : !usProbePlaced
                       ? usHandTool === 'PROBE'
                         ? isAr
-                          ? 'ضع البروب على البطن'
+                          ? 'ضع البروب'
                           : 'Place Probe'
                         : isAr
-                          ? 'أخذ البروب بيدك'
+                          ? 'أخذ البروب'
                           : 'Pick Up Probe'
                       : isUltrasoundProbeAligned(
                             usProbePos,
@@ -3858,7 +3872,7 @@ export default function App() {
                           ? 'البروب جاهز ✓'
                           : 'Probe Ready ✓'
                         : isAr
-                          ? 'حرّك البروب للدائرة'
+                          ? 'حرّك البروب'
                           : 'Move Probe'}
                 </span>
               </button>
@@ -3869,21 +3883,19 @@ export default function App() {
                   setPcTab(currentEvaluation ? 'IMAGE' : 'LOG');
                   setPcOpen(true);
                 }}
-                className="flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-cyan-500/20 hover:bg-cyan-500/30 border border-cyan-500/45 text-cyan-200 font-bold text-xs whitespace-nowrap shrink-0 cursor-pointer transition-colors"
+                className="flex items-center gap-1.5 px-2.5 sm:px-3.5 py-1.5 sm:py-2 rounded-xl bg-cyan-500/20 hover:bg-cyan-500/30 border border-cyan-500/45 text-cyan-200 font-bold text-[11px] sm:text-xs whitespace-nowrap shrink-0 cursor-pointer transition-colors"
               >
-                <Monitor className="w-4 h-4 shrink-0" />
+                <Monitor className="w-3.5 h-3.5 sm:w-4 sm:h-4 shrink-0" />
                 <span>{isAr ? 'الحاسوب' : 'Clinic PC'}</span>
               </button>
 
               <button
                 type="button"
                 onClick={handleToggleUltrasoundRoom}
-                className="flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-slate-800 hover:bg-slate-700 border border-slate-700 text-slate-200 font-semibold text-xs whitespace-nowrap shrink-0 cursor-pointer transition-colors"
+                className="flex items-center gap-1.5 px-2.5 sm:px-3.5 py-1.5 sm:py-2 rounded-xl bg-slate-800 hover:bg-slate-700 border border-slate-700 text-slate-200 font-semibold text-[11px] sm:text-xs whitespace-nowrap shrink-0 cursor-pointer transition-colors"
               >
-                <DoorOpen className="w-4 h-4 shrink-0" />
-                <span>
-                  {isAr ? 'العودة لغرفة الأشعة' : 'Return to X-Ray Room'}
-                </span>
+                <DoorOpen className="w-3.5 h-3.5 sm:w-4 sm:h-4 shrink-0" />
+                <span>{isAr ? 'غرفة الأشعة' : 'X-Ray Room'}</span>
               </button>
 
               {currentEvaluation && !currentEvaluation.success && (
@@ -4286,13 +4298,6 @@ export default function App() {
         challenge={challenge100}
         nowMs={challengeNowMs}
         onStartChallenge={handleStartChallenge100}
-      />
-
-      {/* STANDALONE ON-SCREEN CHALLENGES BOX (INDEPENDENT HUD CARD) */}
-      <ChallengeHudWidget
-        challenge={challenge100}
-        nowMs={challengeNowMs}
-        onOpen={() => setChallengesModalOpen(true)}
       />
 
       {/* PERIODIC CENTER-SCREEN CHALLENGE ANNOUNCEMENT */}

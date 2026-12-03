@@ -32,7 +32,7 @@ export const PWAInstallButton: React.FC<PWAInstallButtonProps> = ({
         }`}
       >
         <Download className="w-3.5 h-3.5 shrink-0" />
-        <span className={compact ? 'hidden sm:inline' : ''}>
+        <span className={compact ? 'hud-compact-label hidden sm:inline' : ''}>
           {isAr ? 'تثبيت التطبيق' : 'Install App'}
         </span>
       </button>
@@ -53,7 +53,7 @@ export const PWAInstallButton: React.FC<PWAInstallButtonProps> = ({
           }`}
         >
           <Smartphone className="w-3.5 h-3.5 shrink-0" />
-          <span className={compact ? 'hidden sm:inline' : ''}>
+          <span className={compact ? 'hud-compact-label hidden sm:inline' : ''}>
             {isAr ? 'تثبيت على iPhone' : 'Install on iOS'}
           </span>
         </button>

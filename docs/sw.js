@@ -87,7 +87,7 @@ define(['./workbox-43e44e5a'], (function (workbox) { 'use strict';
     "revision": "63c1f1303ec2e4436dee1e74eb3c3806"
   }, {
     "url": "index.html",
-    "revision": "abc5f036c91a7693a5c2eefc4698e48e"
+    "revision": "432574594f6df1b2cdffc22256ef42d7"
   }, {
     "url": "favicon.ico",
     "revision": "c2dd3c7ef1f4c338ae9999a7a2d15725"
@@ -104,10 +104,10 @@ define(['./workbox-43e44e5a'], (function (workbox) { 'use strict';
     "url": "assets/workbox-window.prod.es5-Bd17z0YL.js",
     "revision": null
   }, {
-    "url": "assets/index-DW9y0Eog.js",
+    "url": "assets/index-DBz1C-4C.css",
     "revision": null
   }, {
-    "url": "assets/index-C889WJBK.css",
+    "url": "assets/index-Cqdj5iTS.js",
     "revision": null
   }, {
     "url": "assets/aistudio/xray_kvp_mas_control_console_2a94bce3.png",

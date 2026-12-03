@@ -106,22 +106,22 @@ export const ClinicPCModal: React.FC<ClinicPCModalProps> = ({
     {
       id: 'IMAGE',
       label: isAr ? 'الصورة (View & Mask)' : 'Image (View & Mask)',
-      icon: <ImageIcon className="w-4 h-4 shrink-0" />,
+      icon: <ImageIcon className="w-3.5 h-3.5 sm:w-4 sm:h-4 shrink-0" />,
     },
     {
       id: 'LOG',
       label: isAr ? 'المرضى السابقون' : 'Patient Archive',
-      icon: <ClipboardList className="w-4 h-4 shrink-0" />,
+      icon: <ClipboardList className="w-3.5 h-3.5 sm:w-4 sm:h-4 shrink-0" />,
     },
     {
       id: 'SHOP',
       label: isAr ? 'المتجر والأفلام' : 'Clinic Shop',
-      icon: <ShoppingBag className="w-4 h-4 shrink-0" />,
+      icon: <ShoppingBag className="w-3.5 h-3.5 sm:w-4 sm:h-4 shrink-0" />,
     },
     {
       id: 'PROTOCOLS',
       label: isAr ? 'البروتوكولات' : 'Protocols',
-      icon: <BookOpen className="w-4 h-4 shrink-0" />,
+      icon: <BookOpen className="w-3.5 h-3.5 sm:w-4 sm:h-4 shrink-0" />,
     },
   ];
 
@@ -129,28 +129,15 @@ export const ClinicPCModal: React.FC<ClinicPCModalProps> = ({
     <div className="fixed inset-0 z-50 bg-[#050911]/92 flex items-center justify-center p-1.5 sm:p-5">
       <div className="hud-pc-window w-full max-w-5xl h-[calc(var(--stage-h,100vh)*0.96)] sm:h-auto sm:max-h-[92vh] rounded-2xl border border-cyan-800/70 bg-[#0B121E] shadow-[0_20px_70px_rgba(0,0,0,0.85)] flex flex-col overflow-hidden">
         {/* Workstation Window Header */}
-        <div className="hud-pc-header flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2 px-3 sm:px-5 py-2.5 sm:py-3 border-b border-slate-800 bg-[#080E18]">
-          <div className="flex items-center justify-between gap-2">
-            <div className="flex items-center gap-2 text-white font-bold text-xs sm:text-sm">
-              <Monitor className="w-4 h-4 text-cyan-400 shrink-0" />
-              <span>
-                {isAr
-                  ? 'حاسوب العيادة (نظام PACS)'
-                  : 'Clinic PC (PACS Workstation)'}
-              </span>
-            </div>
-
-            <button
-              type="button"
-              onClick={onClose}
-              className="sm:hidden flex items-center gap-1 px-2.5 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-200 text-xs font-semibold cursor-pointer"
-            >
-              <X className="w-4 h-4 shrink-0" />
-              <span>{isAr ? 'إغلاق' : 'Close'}</span>
-            </button>
+        <div className="hud-pc-header flex flex-wrap sm:flex-nowrap items-center justify-between gap-2 px-3 sm:px-5 py-2 sm:py-3 border-b border-slate-800 bg-[#080E18]">
+          <div className="hud-pc-title flex items-center gap-1.5 sm:gap-2 text-white font-bold text-xs sm:text-sm shrink-0">
+            <Monitor className="w-3.5 h-3.5 sm:w-4 sm:h-4 text-cyan-400 shrink-0" />
+            <span className="whitespace-nowrap">
+              {isAr ? 'حاسوب العيادة' : 'Clinic PC'}
+            </span>
           </div>
 
-          <div className="flex items-center gap-1.5 overflow-x-auto no-scrollbar pb-0.5 sm:pb-0">
+          <div className="hud-pc-tabs flex items-center gap-1 sm:gap-1.5 overflow-x-auto no-scrollbar min-w-0 flex-1 justify-start sm:justify-center">
             {tabs.map((t) => {
               const active = activeTab === t.id;
               return (
@@ -158,7 +145,7 @@ export const ClinicPCModal: React.FC<ClinicPCModalProps> = ({
                   key={t.id}
                   type="button"
                   onClick={() => onChangeTab(t.id)}
-                  className={`flex items-center gap-1.5 px-2.5 sm:px-3 py-1.5 rounded-lg text-xs font-semibold whitespace-nowrap shrink-0 cursor-pointer transition-colors ${
+                  className={`hud-pc-tab flex items-center gap-1 sm:gap-1.5 px-2 sm:px-3 py-1 sm:py-1.5 rounded-lg text-[11px] sm:text-xs font-semibold whitespace-nowrap shrink-0 cursor-pointer transition-colors ${
                     active
                       ? 'bg-cyan-500 text-slate-950'
                       : 'bg-[#111B2B] text-slate-300 hover:text-white border border-slate-800'
@@ -174,10 +161,10 @@ export const ClinicPCModal: React.FC<ClinicPCModalProps> = ({
           <button
             type="button"
             onClick={onClose}
-            className="hidden sm:flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-200 text-xs font-semibold cursor-pointer transition-colors shrink-0"
+            className="hud-pc-close flex items-center gap-1 px-2.5 sm:px-3 py-1 sm:py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-200 text-[11px] sm:text-xs font-semibold whitespace-nowrap shrink-0 cursor-pointer transition-colors"
           >
-            <X className="w-4 h-4 shrink-0" />
-            <span>{isAr ? 'إغلاق الحاسوب' : 'Close PC'}</span>
+            <X className="w-3.5 h-3.5 sm:w-4 sm:h-4 shrink-0" />
+            <span>{isAr ? 'إغلاق' : 'Close'}</span>
           </button>
         </div>
 
