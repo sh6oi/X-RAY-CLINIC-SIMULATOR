@@ -439,7 +439,7 @@ export const AuthScreen: React.FC<AuthScreenProps> = ({
                       ? 'غرفة الأشعة الطبية التخصصية'
                       : 'Radiology Imaging Suite'
                   }
-                  referrerPolicy="no-referrer"
+                  decoding="async"
                   onError={() => setHeroError(true)}
                   className="w-full h-full object-cover"
                 />
@@ -479,9 +479,7 @@ export const AuthScreen: React.FC<AuthScreenProps> = ({
                     <img
                       src={thumb.src}
                       alt={thumb.alt}
-                      loading="lazy"
                       decoding="async"
-                      referrerPolicy="no-referrer"
                       className="w-full h-full object-cover"
                     />
                   </div>

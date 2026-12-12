@@ -70,12 +70,26 @@ export default defineConfig(() => {
           clientsClaim: true,
           maximumFileSizeToCacheInBytes: 5 * 1024 * 1024,
           globPatterns: ['**/*.{js,css,html,ico,png,svg,woff,woff2}'],
-          globIgnores: ['**/version.json'],
-          navigateFallbackDenylist: [/version\.json/],
+          globIgnores: ['**/version.json', 'assets/aistudio/**'],
+          navigateFallbackDenylist: [/version\.json/, /\/assets\//],
           runtimeCaching: [
             {
               urlPattern: /version\.json(\?.*)?$/i,
               handler: 'NetworkOnly',
+            },
+            {
+              urlPattern: /\/assets\/.*\.(?:jpg|jpeg|png|webp)$/i,
+              handler: 'StaleWhileRevalidate',
+              options: {
+                cacheName: 'radiology-assets-images',
+                expiration: {
+                  maxEntries: 160,
+                  maxAgeSeconds: 60 * 60 * 24 * 30,
+                },
+                cacheableResponse: {
+                  statuses: [200],
+                },
+              },
             },
             {
               urlPattern: /^https:\/\/fonts\.googleapis\.com\/.*/i,

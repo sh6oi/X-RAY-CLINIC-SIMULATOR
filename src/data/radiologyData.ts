@@ -71,6 +71,63 @@ export const REGION_SCAN_IMAGES: Record<BodyRegion, string> = {
 export const CT_SCAN_IMAGE = ASSETS.ctChestImg;
 export const MRI_SCAN_IMAGE = ASSETS.mriLumbarImg;
 
+const extractAssetStem = (rawUrl: string): string => {
+  const clean = rawUrl.split('?')[0].split('#')[0];
+  const fileName = clean.split('/').pop() || '';
+  return fileName
+    .replace(/\.(jpg|jpeg|png|webp|avif)$/i, '')
+    .replace(/-[A-Za-z0-9_-]{6,}$/, '');
+};
+
+const ASSET_BY_STEM: Record<string, string> = Object.values(ASSETS).reduce<
+  Record<string, string>
+>((acc, url) => {
+  const stem = extractAssetStem(url);
+  if (stem) acc[stem] = url;
+  return acc;
+}, {});
+
+export function resolveAssetUrl(
+  rawUrl: string | undefined,
+  fallback: string
+): string {
+  if (!rawUrl || typeof rawUrl !== 'string') return fallback;
+  const trimmed = rawUrl.trim();
+  if (!trimmed) return fallback;
+  const stem = extractAssetStem(trimmed);
+  if (stem && ASSET_BY_STEM[stem]) {
+    return ASSET_BY_STEM[stem];
+  }
+  if (
+    trimmed.startsWith('data:') ||
+    trimmed.startsWith('blob:') ||
+    trimmed.startsWith('./')
+  ) {
+    return trimmed;
+  }
+  return fallback;
+}
+
+export function resolveCaseExamImage(
+  rawUrl: string | undefined,
+  examTitle: string | undefined,
+  modality?: Modality
+): string {
+  const matchedExam = examTitle
+    ? EXAMS.find((e) => e.titleEn === examTitle || e.titleAr === examTitle)
+    : undefined;
+  const fallback =
+    matchedExam?.imagePath ??
+    (modality === 'CT'
+      ? CT_SCAN_IMAGE
+      : modality === 'MRI'
+        ? MRI_SCAN_IMAGE
+        : modality === 'ULTRASOUND'
+          ? ASSETS.usRenalNormalImg
+          : REGION_SCAN_IMAGES.chest);
+  return resolveAssetUrl(rawUrl, fallback);
+}
+
 export function getRadiographImage({
   region,
   modality,

@@ -6,6 +6,8 @@ import {
   PATIENT_AVATARS,
   REGION_SCAN_IMAGES,
   isPediatricPatientAge,
+  resolveAssetUrl,
+  resolveCaseExamImage,
 } from '../data/radiologyData';
 import {SIDE_SHORT_I18N, useLanguage} from '../i18n/translations';
 
@@ -116,16 +118,28 @@ export const PatientLogView: React.FC<PatientLogViewProps> = ({
                   c.sideUsed && c.sideUsed !== 'NONE'
                     ? SIDE_SHORT_I18N[lang][c.sideUsed]
                     : '';
+                const avatarSrc = resolveAssetUrl(
+                  c.patientAvatarPath,
+                  PATIENT_AVATARS.manYoung
+                );
+                const examSrc = resolveCaseExamImage(
+                  c.examImagePath,
+                  c.examTitleAr,
+                  c.modality
+                );
                 return (
                   <tr key={c.id} className="hover:bg-slate-800/30 transition-colors">
                     <td className="py-2.5 sm:py-3.5 px-3 sm:px-4 font-medium text-white whitespace-nowrap">
                       <div className="flex items-center gap-2.5">
                         <img
-                          src={c.patientAvatarPath || PATIENT_AVATARS.manYoung}
+                          src={avatarSrc}
                           alt={c.patientNameAr}
-                          loading="lazy"
                           decoding="async"
-                          referrerPolicy="no-referrer"
+                          onError={(e) => {
+                            if (e.currentTarget.src !== PATIENT_AVATARS.manYoung) {
+                              e.currentTarget.src = PATIENT_AVATARS.manYoung;
+                            }
+                          }}
                           className="w-8 h-8 sm:w-9 sm:h-9 rounded-lg object-cover border border-slate-700 shrink-0"
                         />
                         <div className="flex items-center gap-1.5">
@@ -141,11 +155,14 @@ export const PatientLogView: React.FC<PatientLogViewProps> = ({
                     <td className="py-2.5 sm:py-3.5 px-3 sm:px-4 text-slate-300 whitespace-nowrap">
                       <div className="flex items-center gap-2">
                         <img
-                          src={c.examImagePath || REGION_SCAN_IMAGES.chest}
+                          src={examSrc}
                           alt={resolveEnglishExamTitle(c.examTitleAr)}
-                          loading="lazy"
                           decoding="async"
-                          referrerPolicy="no-referrer"
+                          onError={(e) => {
+                            if (e.currentTarget.src !== REGION_SCAN_IMAGES.chest) {
+                              e.currentTarget.src = REGION_SCAN_IMAGES.chest;
+                            }
+                          }}
                           className="w-8 h-8 sm:w-9 sm:h-9 rounded-md object-cover border border-slate-800 bg-black shrink-0"
                         />
                         <span dir="ltr">

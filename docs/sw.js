@@ -67,7 +67,7 @@ if (!self.define) {
     });
   };
 }
-define(['./workbox-43e44e5a'], (function (workbox) { 'use strict';
+define(['./workbox-39895644'], (function (workbox) { 'use strict';
 
   self.skipWaiting();
   workbox.clientsClaim();
@@ -87,7 +87,7 @@ define(['./workbox-43e44e5a'], (function (workbox) { 'use strict';
     "revision": "63c1f1303ec2e4436dee1e74eb3c3806"
   }, {
     "url": "index.html",
-    "revision": "f283501959d8ef6357e444a58f12faab"
+    "revision": "e95b15e7c70121c7225368691ef34b5b"
   }, {
     "url": "favicon.ico",
     "revision": "c2dd3c7ef1f4c338ae9999a7a2d15725"
@@ -104,94 +104,10 @@ define(['./workbox-43e44e5a'], (function (workbox) { 'use strict';
     "url": "assets/workbox-window.prod.es5-Bd17z0YL.js",
     "revision": null
   }, {
-    "url": "assets/index-D4UEg6Hq.css",
+    "url": "assets/index-D-WbMu6m.js",
     "revision": null
   }, {
-    "url": "assets/index-BJBs-GtP.js",
-    "revision": null
-  }, {
-    "url": "assets/aistudio/xray_kvp_mas_control_console_2a94bce3.png",
-    "revision": null
-  }, {
-    "url": "assets/aistudio/radiology_technician_workstation_pc_9f1eb645.png",
-    "revision": null
-  }, {
-    "url": "assets/aistudio/image_fc70a674.png",
-    "revision": null
-  }, {
-    "url": "assets/aistudio/image_f3e5c7d4.png",
-    "revision": null
-  }, {
-    "url": "assets/aistudio/image_ee3f4c21.png",
-    "revision": null
-  }, {
-    "url": "assets/aistudio/image_e3184a06.png",
-    "revision": null
-  }, {
-    "url": "assets/aistudio/image_c26d358e.png",
-    "revision": null
-  }, {
-    "url": "assets/aistudio/image_b4386b0c.png",
-    "revision": null
-  }, {
-    "url": "assets/aistudio/image_a877a59d.png",
-    "revision": null
-  }, {
-    "url": "assets/aistudio/image_9eb1e90b.png",
-    "revision": null
-  }, {
-    "url": "assets/aistudio/image_8981a0c0.png",
-    "revision": null
-  }, {
-    "url": "assets/aistudio/image_87ed8fd1.png",
-    "revision": null
-  }, {
-    "url": "assets/aistudio/image_7ba5c804.png",
-    "revision": null
-  }, {
-    "url": "assets/aistudio/image_6789bded.png",
-    "revision": null
-  }, {
-    "url": "assets/aistudio/image_5da34c3c.png",
-    "revision": null
-  }, {
-    "url": "assets/aistudio/image_5c51567d.png",
-    "revision": null
-  }, {
-    "url": "assets/aistudio/image_4b854da1.png",
-    "revision": null
-  }, {
-    "url": "assets/aistudio/image_419d4ca2.png",
-    "revision": null
-  }, {
-    "url": "assets/aistudio/image_40da1391.png",
-    "revision": null
-  }, {
-    "url": "assets/aistudio/image_34040988.png",
-    "revision": null
-  }, {
-    "url": "assets/aistudio/image_2f44f9e9.png",
-    "revision": null
-  }, {
-    "url": "assets/aistudio/image_21697ca4.png",
-    "revision": null
-  }, {
-    "url": "assets/aistudio/image_1e24a3aa.png",
-    "revision": null
-  }, {
-    "url": "assets/aistudio/image_03d1f6a5.png",
-    "revision": null
-  }, {
-    "url": "assets/aistudio/image_02f3793f.png",
-    "revision": null
-  }, {
-    "url": "assets/aistudio/cr_xray_cassette_reader_49b2fe96.png",
-    "revision": null
-  }, {
-    "url": "assets/aistudio/Screenshot_2026-11-29_155637_8cd9d4e4.png",
-    "revision": null
-  }, {
-    "url": "assets/aistudio/518b9ec1-b903-4780-b49a-50f66e8d4ec2_1359ad11.png",
+    "url": "assets/index-B2F6FS__.css",
     "revision": null
   }, {
     "url": "apple-touch-icon.png",
@@ -220,9 +136,18 @@ define(['./workbox-43e44e5a'], (function (workbox) { 'use strict';
   }], {});
   workbox.cleanupOutdatedCaches();
   workbox.registerRoute(new workbox.NavigationRoute(workbox.createHandlerBoundToURL("index.html"), {
-    denylist: [/version\.json/]
+    denylist: [/version\.json/, /\/assets\//]
   }));
   workbox.registerRoute(/version\.json(\?.*)?$/i, new workbox.NetworkOnly(), 'GET');
+  workbox.registerRoute(/\/assets\/.*\.(?:jpg|jpeg|png|webp)$/i, new workbox.StaleWhileRevalidate({
+    "cacheName": "radiology-assets-images",
+    plugins: [new workbox.ExpirationPlugin({
+      maxEntries: 160,
+      maxAgeSeconds: 2592000
+    }), new workbox.CacheableResponsePlugin({
+      statuses: [200]
+    })]
+  }), 'GET');
   workbox.registerRoute(/^https:\/\/fonts\.googleapis\.com\/.*/i, new workbox.CacheFirst({
     "cacheName": "google-fonts-cache",
     plugins: [new workbox.ExpirationPlugin({

@@ -25,8 +25,11 @@ import type {
 } from '../types/radiology';
 import {
   FILM_CARTON_COST,
+  PATIENT_AVATARS,
+  REGION_SCAN_IMAGES,
   getRadiographImage,
   isPediatricPatientAge,
+  resolveAssetUrl,
 } from '../data/radiologyData';
 import {
   MODALITY_LABELS_I18N,
@@ -415,9 +418,14 @@ export const RadiographDisplay: React.FC<RadiographDisplayProps> = ({
       <div className="rounded-xl border border-slate-800 bg-[#0D1624] px-3.5 py-3 flex flex-wrap items-center justify-between gap-3">
         <div className="flex items-center gap-3 min-w-0">
           <img
-            src={patient.avatarPath}
+            src={resolveAssetUrl(patient.avatarPath, PATIENT_AVATARS.manYoung)}
             alt={patient.nameAr}
-            referrerPolicy="no-referrer"
+            decoding="async"
+            onError={(e) => {
+              if (e.currentTarget.src !== PATIENT_AVATARS.manYoung) {
+                e.currentTarget.src = PATIENT_AVATARS.manYoung;
+              }
+            }}
             className="w-10 h-10 rounded-lg object-cover border border-cyan-500/40 shrink-0"
           />
           <div className="min-w-0">
@@ -471,7 +479,7 @@ export const RadiographDisplay: React.FC<RadiographDisplayProps> = ({
         <div className="hud-radiograph-viewport min-[600px]:col-span-7 rounded-xl border border-slate-800 bg-[#08101C] p-2.5 sm:p-4 flex flex-col items-center gap-2.5 sm:gap-3">
           <div className="hud-radiograph-box relative w-full max-w-[240px] sm:max-w-[275px] lg:max-w-[380px] aspect-square rounded-xl bg-[#04080F] border-2 border-cyan-900/60 overflow-hidden flex items-center justify-center shadow-[0_0_45px_rgba(34,211,238,0.12)]">
             <div
-              className="w-full h-full flex items-center justify-center transition-transform duration-200"
+              className="absolute inset-0 flex items-center justify-center transition-transform duration-200"
               style={{
                 filter: exposureFilter,
                 transform: `scale(${zoomPct / 100}) rotate(${rotationDeg}deg) scaleX(${(flippedX !== autoMirrorX) ? -1 : 1})`,
@@ -490,9 +498,9 @@ export const RadiographDisplay: React.FC<RadiographDisplayProps> = ({
                 }}
               >
                 <img
-                  src={imageSrc}
+                  src={resolveAssetUrl(imageSrc, REGION_SCAN_IMAGES.chest)}
                   alt={regionLabel}
-                  referrerPolicy="no-referrer"
+                  decoding="async"
                   onLoad={(e) => {
                     const {naturalWidth, naturalHeight} = e.currentTarget;
                     if (naturalWidth && naturalHeight) {
@@ -500,6 +508,11 @@ export const RadiographDisplay: React.FC<RadiographDisplayProps> = ({
                         src: imageSrc,
                         ratio: naturalWidth / naturalHeight,
                       });
+                    }
+                  }}
+                  onError={(e) => {
+                    if (e.currentTarget.src !== REGION_SCAN_IMAGES.chest) {
+                      e.currentTarget.src = REGION_SCAN_IMAGES.chest;
                     }
                   }}
                   className="w-full h-full object-contain block"

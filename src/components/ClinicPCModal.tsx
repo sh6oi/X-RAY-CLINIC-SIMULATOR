@@ -17,7 +17,6 @@ import type {
   ScanEvaluation,
   UpgradeId,
   WorkspaceTab,
-  XrRewardId,
 } from '../types/radiology';
 import {RadiographDisplay} from './RadiographDisplay';
 import {PatientLogView} from './PatientLogView';
@@ -59,7 +58,6 @@ interface ClinicPCModalProps {
   onTakeEmergencyLoan: () => void;
   onTakeEmergencyGel: () => void;
   onBuyUpgrade: (id: UpgradeId) => void;
-  onRedeemXrReward: (id: XrRewardId) => void;
   completedCases: CompletedCase[];
   totalRevenue: number;
   retakesCount: number;
@@ -98,7 +96,6 @@ export const ClinicPCModal: React.FC<ClinicPCModalProps> = ({
   onTakeEmergencyLoan,
   onTakeEmergencyGel,
   onBuyUpgrade,
-  onRedeemXrReward,
   completedCases,
   totalRevenue,
   retakesCount,
@@ -286,7 +283,6 @@ export const ClinicPCModal: React.FC<ClinicPCModalProps> = ({
               onTakeEmergencyLoan={onTakeEmergencyLoan}
               onTakeEmergencyGel={onTakeEmergencyGel}
               onBuyUpgrade={onBuyUpgrade}
-              onRedeemXrReward={onRedeemXrReward}
             />
           )}
 

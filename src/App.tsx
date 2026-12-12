@@ -57,7 +57,6 @@ import type {
   UltrasoundTargetRegion,
   UpgradeId,
   WorkspaceTab,
-  XrRewardId,
 } from './types/radiology';
 import {
   BULK_CARTON_COST,
@@ -72,9 +71,9 @@ import {
   MEGA_CRATE_SIZE,
   MINI_PACK_COST,
   MINI_PACK_SIZE,
+  PATIENT_AVATARS,
   ULTRASOUND_TARGET_SPOTS,
   UPGRADES,
-  XR_REWARDS,
   evaluateExposure,
   evaluateUltrasoundScan,
   generatePatient,
@@ -85,6 +84,8 @@ import {
   getRadiographImage,
   isPediatricPatientAge,
   isUltrasoundProbeAligned,
+  resolveAssetUrl,
+  resolveCaseExamImage,
 } from './data/radiologyData';
 import {
   POSTURE_SHORT_I18N,
@@ -267,7 +268,18 @@ function sanitizeSaveState(
         : GEL_BOTTLE_USES,
     ownedUpgrades: upgrades,
     completedCases: Array.isArray(raw.completedCases)
-      ? raw.completedCases
+      ? raw.completedCases.map((c) => ({
+          ...c,
+          patientAvatarPath: resolveAssetUrl(
+            c.patientAvatarPath,
+            PATIENT_AVATARS.manYoung
+          ),
+          examImagePath: resolveCaseExamImage(
+            c.examImagePath,
+            c.examTitleAr,
+            c.modality
+          ),
+        }))
       : [],
     currentDay:
       typeof raw.currentDay === 'number' && raw.currentDay >= 1
@@ -3044,46 +3056,6 @@ export default function App() {
     }
   };
 
-  const handleRedeemXrReward = (id: XrRewardId) => {
-    const reward = XR_REWARDS.find((r) => r.id === id);
-    if (!reward) return;
-    if (reward.rewardFilms && hasDR) {
-      soundFx.playError();
-      showToast(
-        isAr
-          ? 'نظام التصوير الرقمي DR مفعّل لديك — لا تحتاج إلى أفلام.'
-          : 'Digital DR is active — X-Ray films are not needed.'
-      );
-      return;
-    }
-    const currentXr = save.xrPoints ?? 0;
-    if (currentXr < reward.xrCost) {
-      soundFx.playError();
-      showToast(
-        isAr
-          ? `رصيد نقاط XR غير كافٍ (تحتاج ${reward.xrCost} XR).`
-          : `Insufficient XR points (need ${reward.xrCost} XR).`
-      );
-      return;
-    }
-
-    soundFx.playCashEarned();
-    commitSaveUpdate((prev) => ({
-      ...prev,
-      xrPoints: Math.max(0, (prev.xrPoints ?? 0) - reward.xrCost),
-      cash: prev.cash + (reward.rewardCash ?? 0),
-      totalRevenue: prev.totalRevenue + (reward.rewardCash ?? 0),
-      dailyEarned: (prev.dailyEarned ?? 0) + (reward.rewardCash ?? 0),
-      films: prev.films + (reward.rewardFilms ?? 0),
-    }));
-
-    showToast(
-      isAr
-        ? `تم استبدال ${reward.xrCost} XR بنجاح (${reward.titleAr})!`
-        : `Redeemed ${reward.xrCost} XR for ${reward.titleEn}!`
-    );
-  };
-
   const mandatoryUpdateOverlay = (
     <UpdateNotificationBanner
       visible={appUpdate.isBannerVisible}
@@ -3232,22 +3204,13 @@ export default function App() {
 
             <span className="text-slate-700">|</span>
 
-            <button
-              type="button"
-              onClick={() => {
-                setPcTab('SHOP');
-                setPcOpen(true);
-              }}
-              className="flex items-center gap-1 text-amber-300 hover:text-amber-200 font-mono-num font-bold text-[11px] sm:text-sm whitespace-nowrap shrink-0 cursor-pointer transition-colors"
-              title={
-                isAr
-                  ? 'نقاط XR — اضغط لاستبدالها في المتجر'
-                  : 'XR Points — click to exchange in Shop'
-              }
+            <div
+              className="flex items-center gap-1 text-amber-300 font-mono-num font-bold text-[11px] sm:text-sm whitespace-nowrap shrink-0"
+              title={isAr ? 'رصيد نقاط XR' : 'XR Points Balance'}
             >
               <Zap className="w-3.5 h-3.5 sm:w-4 sm:h-4 text-amber-400 shrink-0" />
               <span>{(save.xrPoints ?? 0).toLocaleString('en-US')} XR</span>
-            </button>
+            </div>
 
             <span className="text-slate-700">|</span>
 
@@ -3447,10 +3410,17 @@ export default function App() {
         {activePatient ? (
           <div className="hud-patient-card pointer-events-auto rounded-xl border border-slate-800 bg-[#08101C]/95 p-1.5 sm:p-2.5 shadow-xl sm:max-w-md w-full sm:w-auto flex items-center gap-2 sm:gap-2.5">
             <img
-              src={activePatient.avatarPath}
+              src={resolveAssetUrl(
+                activePatient.avatarPath,
+                PATIENT_AVATARS.manYoung
+              )}
               alt={activePatient.nameAr}
               decoding="async"
-              referrerPolicy="no-referrer"
+              onError={(e) => {
+                if (e.currentTarget.src !== PATIENT_AVATARS.manYoung) {
+                  e.currentTarget.src = PATIENT_AVATARS.manYoung;
+                }
+              }}
               className="hud-patient-avatar w-9 h-9 sm:w-11 sm:h-11 rounded-lg object-cover border border-slate-700 shrink-0"
             />
             <div className="hud-patient-meta min-w-0 flex-1 space-y-0.5 text-[10px] sm:text-xs leading-snug">
@@ -4360,7 +4330,6 @@ export default function App() {
         onBuyGelBottle={handleBuyGelBottle}
         onTakeEmergencyGel={handleTakeEmergencyGel}
         onBuyUpgrade={handleBuyUpgrade}
-        onRedeemXrReward={handleRedeemXrReward}
         completedCases={save.completedCases}
         totalRevenue={save.totalRevenue}
         retakesCount={save.retakesCount}

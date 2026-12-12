@@ -11823,7 +11823,7 @@ export const RadiologyRoom3D: React.FC<RadiologyRoom3DProps> = ({
           <img
             src={CLINIC_ROOM_IMAGE}
             alt={language === 'ar' ? 'غرفة الأشعة' : 'Radiology Room'}
-            referrerPolicy="no-referrer"
+            decoding="async"
             className="w-full h-full object-cover opacity-80"
           />
         </div>

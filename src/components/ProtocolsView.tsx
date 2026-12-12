@@ -2,6 +2,7 @@ import React, {useMemo, useState} from 'react';
 import type {BodyRegion, Modality} from '../types/radiology';
 import {
   EXAMS,
+  REGION_SCAN_IMAGES,
   getEffectiveExamRanges,
   getRadiographImage,
 } from '../data/radiologyData';
@@ -206,7 +207,12 @@ export const ProtocolsView: React.FC = () => {
                     <img
                       src={src}
                       alt={exam.titleEn}
-                      referrerPolicy="no-referrer"
+                      decoding="async"
+                      onError={(e) => {
+                        if (e.currentTarget.src !== REGION_SCAN_IMAGES.chest) {
+                          e.currentTarget.src = REGION_SCAN_IMAGES.chest;
+                        }
+                      }}
                       style={mirrorX ? {transform: 'scaleX(-1)'} : undefined}
                       className="w-full h-full object-cover"
                     />
