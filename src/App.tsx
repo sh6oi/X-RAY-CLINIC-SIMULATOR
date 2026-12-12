@@ -3059,24 +3059,28 @@ export default function App() {
   const mandatoryUpdateOverlay = (
     <UpdateNotificationBanner
       visible={appUpdate.isBannerVisible}
+      currentVersion={appUpdate.currentVersion}
       remoteVersion={appUpdate.remoteVersion}
-      autoApply={!appUpdate.autoUpdateBlocked}
       onUpdateNow={handleApplyAppUpdate}
     />
   );
 
   // =========================================================================
-  // RENDER: AUTH LOADING CHECK
+  // RENDER: AUTH LOADING CHECK (AND MANDATORY INITIAL VERSION GATE)
   // =========================================================================
-  if (authChecking) {
+  if (authChecking || !appUpdate.startupCheckDone) {
     return (
       <div className="app-landscape-stage">
         <div className="auth-check-screen min-h-[var(--stage-h,100vh)] bg-[#09111C] text-slate-100 flex flex-col items-center justify-center gap-4">
           <div className="w-10 h-10 rounded-full border-2 border-cyan-500/30 border-t-cyan-400 animate-spin" />
           <p className="text-sm text-slate-300">
-            {isAr
-              ? 'جاري استرجاع حساب تقني الأشعة وتجهيز الغرفة...'
-              : 'Restoring radiographer account & preparing 3D suite...'}
+            {!appUpdate.startupCheckDone
+              ? isAr
+                ? 'جاري التحقق من توفر آخر تحديث للعبة...'
+                : 'Checking for the latest game update...'
+              : isAr
+                ? 'جاري استرجاع حساب تقني الأشعة وتجهيز الغرفة...'
+                : 'Restoring radiographer account & preparing 3D suite...'}
           </p>
         </div>
         {mandatoryUpdateOverlay}

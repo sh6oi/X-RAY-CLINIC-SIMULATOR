@@ -33,6 +33,12 @@ jobs:
           fi
       - name: Build
         run: npm run build
+      - name: Expose /docs/ route on GitHub Pages
+        run: |
+          rm -rf dist/docs .pages_docs_tmp
+          mkdir -p .pages_docs_tmp
+          cp -a dist/. .pages_docs_tmp/
+          mv .pages_docs_tmp dist/docs
       - name: Setup Pages
         uses: actions/configure-pages@v5
       - name: Upload artifact

@@ -14,6 +14,7 @@ export interface AppUpdateState {
   remoteBuiltAt: string | null;
   updateAvailable: boolean;
   isBannerVisible: boolean;
+  startupCheckDone: boolean;
   autoUpdateBlocked: boolean;
   checking: boolean;
   lastCheckedAt: number | null;
@@ -23,9 +24,9 @@ export interface AppUpdateState {
   dismissBanner: () => void;
 }
 
-const CHECK_INTERVAL_MS = 30_000;
-const INITIAL_DELAY_MS = 400;
-const MIN_FOCUS_INTERVAL_MS = 8_000;
+const CHECK_INTERVAL_MS = 15_000;
+const MIN_FOCUS_INTERVAL_MS = 3_000;
+const STARTUP_GATE_MAX_WAIT_MS = 2_500;
 const AUTO_RELOAD_GUARD_KEY = 'radiology_auto_reloaded_version';
 
 export function useAppUpdate(): AppUpdateState {
@@ -36,6 +37,8 @@ export function useAppUpdate(): AppUpdateState {
 
   const [remoteVersion, setRemoteVersion] = useState<string | null>(null);
   const [remoteBuiltAt, setRemoteBuiltAt] = useState<string | null>(null);
+  const [swUpdateDetected, setSwUpdateDetected] = useState<boolean>(false);
+  const [startupCheckDone, setStartupCheckDone] = useState<boolean>(false);
   const [checking, setChecking] = useState<boolean>(false);
   const [lastCheckedAt, setLastCheckedAt] = useState<number | null>(null);
   const [lastOutcome, setLastOutcome] = useState<UpdateCheckOutcome | null>(
@@ -47,12 +50,20 @@ export function useAppUpdate(): AppUpdateState {
   const remoteVersionRef = useRef<string | null>(null);
   remoteVersionRef.current = remoteVersion;
 
-  // Clean up any cache-busting query parameter (?_v=...) after reload
+  // Clean up any cache-busting query parameters (?_v=...&_t=...) after reload
   useEffect(() => {
     try {
       const url = new URL(window.location.href);
+      let modified = false;
       if (url.searchParams.has('_v')) {
         url.searchParams.delete('_v');
+        modified = true;
+      }
+      if (url.searchParams.has('_t')) {
+        url.searchParams.delete('_t');
+        modified = true;
+      }
+      if (modified) {
         window.history.replaceState(null, '', url.toString());
       }
     } catch {
@@ -78,7 +89,8 @@ export function useAppUpdate(): AppUpdateState {
             .catch(() => {});
         }
 
-        const res = await fetch(`./version.json?t=${Date.now()}`, {
+        const cacheBust = `${Date.now()}-${Math.random().toString(36).slice(2, 8)}`;
+        const res = await fetch(`./version.json?t=${cacheBust}`, {
           cache: 'no-store',
           headers: {
             'Cache-Control': 'no-cache, no-store, must-revalidate',
@@ -126,6 +138,7 @@ export function useAppUpdate(): AppUpdateState {
       } finally {
         checkingRef.current = false;
         setChecking(false);
+        setStartupCheckDone(true);
       }
     },
     [currentVersion]
@@ -142,7 +155,18 @@ export function useAppUpdate(): AppUpdateState {
     try {
       if ('serviceWorker' in navigator) {
         const regs = await navigator.serviceWorker.getRegistrations();
-        await Promise.all(regs.map((reg) => reg.unregister()));
+        await Promise.all(
+          regs.map(async (reg) => {
+            if (reg.waiting) {
+              try {
+                reg.waiting.postMessage({type: 'SKIP_WAITING'});
+              } catch {
+                // Ignore message errors
+              }
+            }
+            return reg.unregister();
+          })
+        );
       }
     } catch {
       // Ignore service worker unregister errors
@@ -157,11 +181,12 @@ export function useAppUpdate(): AppUpdateState {
       // Ignore CacheStorage errors
     }
 
-    // Navigate with a cache-busting query param to force mobile Safari, Android PWA,
+    // Navigate with cache-busting query params to force mobile Safari, Android PWA,
     // and CDN edges to download the latest index.html immediately
     try {
       const url = new URL(window.location.href);
       url.searchParams.set('_v', targetVer);
+      url.searchParams.set('_t', String(Date.now()));
       window.location.replace(url.toString());
     } catch {
       window.location.reload();
@@ -173,11 +198,12 @@ export function useAppUpdate(): AppUpdateState {
   }, []);
 
   useEffect(() => {
-    const initialTimer = window.setTimeout(() => {
-      if (document.visibilityState === 'visible') {
-        void checkForUpdates(false);
-      }
-    }, INITIAL_DELAY_MS);
+    // Run immediate startup check without waiting so old versions are caught right away
+    void checkForUpdates(true);
+
+    const startupFallbackTimer = window.setTimeout(() => {
+      setStartupCheckDone(true);
+    }, STARTUP_GATE_MAX_WAIT_MS);
 
     const pollTimer = window.setInterval(() => {
       if (document.visibilityState === 'visible') {
@@ -192,37 +218,43 @@ export function useAppUpdate(): AppUpdateState {
       }
     };
 
-    const handleSwControllerChange = () => {
-      void checkForUpdates(false);
+    const handleSwUpdateSignal = () => {
+      setSwUpdateDetected(true);
+      void checkForUpdates(true);
     };
 
     document.addEventListener('visibilitychange', handleVisibilityOrOnline);
     window.addEventListener('focus', handleVisibilityOrOnline);
+    window.addEventListener('pageshow', handleVisibilityOrOnline);
     window.addEventListener('online', handleVisibilityOrOnline);
+    window.addEventListener('radiology-sw-update', handleSwUpdateSignal);
     if ('serviceWorker' in navigator) {
       navigator.serviceWorker.addEventListener(
         'controllerchange',
-        handleSwControllerChange
+        handleSwUpdateSignal
       );
     }
 
     return () => {
-      window.clearTimeout(initialTimer);
+      window.clearTimeout(startupFallbackTimer);
       window.clearInterval(pollTimer);
       document.removeEventListener('visibilitychange', handleVisibilityOrOnline);
       window.removeEventListener('focus', handleVisibilityOrOnline);
+      window.removeEventListener('pageshow', handleVisibilityOrOnline);
       window.removeEventListener('online', handleVisibilityOrOnline);
+      window.removeEventListener('radiology-sw-update', handleSwUpdateSignal);
       if ('serviceWorker' in navigator) {
         navigator.serviceWorker.removeEventListener(
           'controllerchange',
-          handleSwControllerChange
+          handleSwUpdateSignal
         );
       }
     };
   }, [checkForUpdates]);
 
   const updateAvailable =
-    remoteVersion !== null && remoteVersion !== currentVersion;
+    (remoteVersion !== null && remoteVersion !== currentVersion) ||
+    swUpdateDetected;
   const isBannerVisible = updateAvailable;
 
   let autoUpdateBlocked = false;
@@ -242,6 +274,7 @@ export function useAppUpdate(): AppUpdateState {
     remoteBuiltAt,
     updateAvailable,
     isBannerVisible,
+    startupCheckDone,
     autoUpdateBlocked,
     checking,
     lastCheckedAt,
