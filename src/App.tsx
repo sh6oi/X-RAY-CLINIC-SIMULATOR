@@ -359,7 +359,10 @@ function buildDayInitialQueue(
 export default function App() {
   const {lang, toggleLang} = useLanguage();
   const isAr = lang === 'ar';
-  const appUpdate = useAppUpdate();
+  const beforeAutoUpdateRef = useRef<(() => Promise<void>) | null>(null);
+  const appUpdate = useAppUpdate({
+    onBeforeApply: () => beforeAutoUpdateRef.current?.(),
+  });
 
   const [authChecking, setAuthChecking] = useState<boolean>(true);
   const [techProfile, setTechProfile] = useState<TechProfile | null>(null);
@@ -1422,9 +1425,11 @@ export default function App() {
     }
   }, []);
 
+  beforeAutoUpdateRef.current = flushProgressBeforeNavigation;
+
   const handleApplyAppUpdate = useCallback(async () => {
     await flushProgressBeforeNavigation();
-    await appUpdate.applyUpdate();
+    await appUpdate.applyUpdate(true);
   }, [flushProgressBeforeNavigation, appUpdate]);
 
   const handleLogout = async () => {
@@ -3061,6 +3066,8 @@ export default function App() {
       visible={appUpdate.isBannerVisible}
       currentVersion={appUpdate.currentVersion}
       remoteVersion={appUpdate.remoteVersion}
+      autoUpdating={appUpdate.autoUpdating}
+      autoUpdateBlocked={appUpdate.autoUpdateBlocked}
       onUpdateNow={handleApplyAppUpdate}
     />
   );

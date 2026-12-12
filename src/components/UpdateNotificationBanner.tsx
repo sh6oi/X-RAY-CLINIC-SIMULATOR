@@ -1,4 +1,4 @@
-import React, {useEffect, useRef, useState} from 'react';
+import React, {useRef, useState} from 'react';
 import {
   AlertTriangle,
   Download,
@@ -13,41 +13,42 @@ interface UpdateNotificationBannerProps {
   visible: boolean;
   currentVersion?: string;
   remoteVersion: string | null;
+  autoUpdating?: boolean;
+  autoUpdateBlocked?: boolean;
   onUpdateNow: () => Promise<void>;
   onDismiss?: () => void;
 }
 
 export const UpdateNotificationBanner: React.FC<
   UpdateNotificationBannerProps
-> = ({visible, currentVersion, remoteVersion, onUpdateNow}) => {
+> = ({
+  visible,
+  currentVersion,
+  remoteVersion,
+  autoUpdating = false,
+  autoUpdateBlocked = false,
+  onUpdateNow,
+}) => {
   const {lang} = useLanguage();
   const isAr = lang === 'ar';
   const {scrollRef, scrollHandlers} = useStageScroll<HTMLDivElement>(visible);
-  const [updating, setUpdating] = useState(false);
-  const triggeredRef = useRef(false);
+  const [manualTriggering, setManualTriggering] = useState(false);
   const onUpdateNowRef = useRef(onUpdateNow);
   onUpdateNowRef.current = onUpdateNow;
 
-  const runUpdate = async () => {
-    if (triggeredRef.current) return;
-    triggeredRef.current = true;
-    setUpdating(true);
+  const isBusy = (autoUpdating && !autoUpdateBlocked) || manualTriggering;
+
+  const runManualRetry = async () => {
+    if (manualTriggering) return;
+    setManualTriggering(true);
     try {
       await onUpdateNowRef.current();
     } finally {
       window.setTimeout(() => {
-        triggeredRef.current = false;
-        setUpdating(false);
+        setManualTriggering(false);
       }, 4000);
     }
   };
-
-  useEffect(() => {
-    if (!visible) {
-      triggeredRef.current = false;
-      setUpdating(false);
-    }
-  }, [visible]);
 
   if (!visible) return null;
 
@@ -61,18 +62,32 @@ export const UpdateNotificationBanner: React.FC<
       <div
         ref={scrollRef}
         {...scrollHandlers}
-        className="hud-modal-scroll stage-scroll-area w-full max-w-md max-h-[calc(var(--stage-h,100vh)-1rem)] overflow-y-auto rounded-2xl border-2 border-amber-400/80 bg-gradient-to-b from-[#0C1A2C] to-[#08101C] text-slate-100 shadow-[0_24px_80px_rgba(0,0,0,0.95)] p-4 sm:p-6 text-center space-y-3 sm:space-y-4"
+        className="hud-modal-scroll stage-scroll-area w-full max-w-md max-h-[calc(var(--stage-h,100vh)-1rem)] overflow-y-auto rounded-2xl border-2 border-cyan-400/70 bg-gradient-to-b from-[#0C1A2C] to-[#08101C] text-slate-100 shadow-[0_24px_80px_rgba(0,0,0,0.95)] p-4 sm:p-6 text-center space-y-3 sm:space-y-4"
       >
         <div className="flex flex-col items-center gap-2">
-          <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-lg bg-amber-500/20 border border-amber-400/60 text-amber-300 text-xs font-extrabold tracking-wide">
-            <AlertTriangle className="w-3.5 h-3.5 shrink-0" />
+          <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-lg bg-cyan-500/15 border border-cyan-400/50 text-cyan-200 text-xs font-extrabold tracking-wide">
+            {isBusy ? (
+              <RefreshCw className="w-3.5 h-3.5 animate-spin shrink-0" />
+            ) : (
+              <AlertTriangle className="w-3.5 h-3.5 text-amber-300 shrink-0" />
+            )}
             <span>
-              {isAr ? 'تحديث إجباري مطلوب' : 'MANDATORY UPDATE REQUIRED'}
+              {isBusy
+                ? isAr
+                  ? 'تحديث تلقائي إلى آخر إصدار'
+                  : 'AUTO-UPDATING TO LATEST'
+                : isAr
+                  ? 'بانتظار إكمال التحديث'
+                  : 'UPDATE RETRY NEEDED'}
             </span>
           </span>
 
           <div className="w-12 h-12 sm:w-14 sm:h-14 mx-auto rounded-2xl bg-cyan-500/20 border border-cyan-400/60 flex items-center justify-center shadow-[0_0_25px_rgba(34,211,238,0.28)]">
-            <Sparkles className="w-6 h-6 sm:w-7 sm:h-7 text-cyan-300" />
+            {isBusy ? (
+              <RefreshCw className="w-6 h-6 sm:w-7 sm:h-7 text-cyan-300 animate-spin" />
+            ) : (
+              <Sparkles className="w-6 h-6 sm:w-7 sm:h-7 text-cyan-300" />
+            )}
           </div>
         </div>
 
@@ -81,9 +96,13 @@ export const UpdateNotificationBanner: React.FC<
             id="mandatory-update-title"
             className="text-lg sm:text-xl font-display font-bold text-white"
           >
-            {isAr
-              ? 'يتوفر إصدار جديد من اللعبة!'
-              : 'New Game Version Available!'}
+            {isBusy
+              ? isAr
+                ? 'جاري تحميل آخر إصدار تلقائياً...'
+                : 'Installing Latest Version Automatically...'
+              : isAr
+                ? 'يتوفر إصدار جديد من اللعبة'
+                : 'New Game Version Available'}
           </h2>
 
           <div className="flex flex-wrap items-center justify-center gap-2 text-xs font-mono-num">
@@ -100,13 +119,13 @@ export const UpdateNotificationBanner: React.FC<
           </div>
 
           <p className="text-xs sm:text-sm text-slate-200 leading-relaxed pt-1">
-            {updating
+            {isBusy
               ? isAr
-                ? 'جاري حفظ تقدمك ومسح الذاكرة المؤقتة وتحميل آخر إصدار الآن...'
-                : 'Saving your progress, clearing old cache, and loading the latest version...'
+                ? 'يتم الآن حفظ تقدّمك وتنظيف النسخة القديمة وتشغيل أحدث إصدار تلقائياً.'
+                : 'Saving your progress, clearing old cache, and launching the latest release automatically.'
               : isAr
-                ? 'هذا التحديث إجباري ولا يمكن اللعب أو الاستمرار بالإصدار القديم. اضغط على زر التحديث أدناه لتحميل آخر إصدار.'
-                : 'This update is mandatory. You cannot continue playing on an older version. Tap Update Now to install the latest release.'}
+                ? 'قد تكون شبكة المتصفح ما زالت تحتفظ بنسخة مؤقتة. اضغط لإعادة المحاولة وتحميل آخر إصدار.'
+                : 'Your browser network cache may still be refreshing. Tap below to retry loading the latest release.'}
           </p>
         </div>
 
@@ -114,32 +133,24 @@ export const UpdateNotificationBanner: React.FC<
           <ShieldCheck className="w-4 h-4 shrink-0" />
           <span>
             {isAr
-              ? 'تقدّمك ورصيدك ونقاط XR وعيادتك محفوظون بالكامل ولن يضيع أي شيء.'
+              ? 'تقدّمك ورصيدك ونقاط XR وعيادتك محفوظون بالكامل.'
               : 'Your clinic, cash, XR balance, and progress are safely saved.'}
           </span>
         </div>
 
-        <button
-          type="button"
-          disabled={updating}
-          onClick={() => void runUpdate()}
-          className="w-full py-3.5 px-4 rounded-xl bg-gradient-to-r from-cyan-400 to-emerald-400 hover:from-cyan-300 hover:to-emerald-300 text-slate-950 font-extrabold text-sm flex items-center justify-center gap-2 cursor-pointer transition-all disabled:opacity-75 shadow-[0_0_24px_rgba(34,211,238,0.4)] active:scale-[0.98]"
-        >
-          {updating ? (
-            <RefreshCw className="w-4 h-4 animate-spin shrink-0" />
-          ) : (
+        {!isBusy && (
+          <button
+            type="button"
+            disabled={manualTriggering}
+            onClick={() => void runManualRetry()}
+            className="w-full py-3.5 px-4 rounded-xl bg-gradient-to-r from-cyan-400 to-emerald-400 hover:from-cyan-300 hover:to-emerald-300 text-slate-950 font-extrabold text-sm flex items-center justify-center gap-2 cursor-pointer transition-all disabled:opacity-75 shadow-[0_0_24px_rgba(34,211,238,0.4)] active:scale-[0.98]"
+          >
             <Download className="w-4 h-4 shrink-0" />
-          )}
-          <span>
-            {updating
-              ? isAr
-                ? 'جاري التحديث وإعادة التشغيل...'
-                : 'Updating & Reloading...'
-              : isAr
-                ? 'تحديث اللعبة الآن إلى آخر إصدار'
-                : 'Update to Latest Version Now'}
-          </span>
-        </button>
+            <span>
+              {isAr ? 'إعادة تحميل آخر إصدار' : 'Reload Latest Version'}
+            </span>
+          </button>
+        )}
       </div>
     </div>
   );

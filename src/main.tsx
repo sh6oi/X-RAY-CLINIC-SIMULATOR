@@ -5,26 +5,35 @@ import App from './App.tsx';
 import {LanguageProvider} from './i18n/translations.tsx';
 import './index.css';
 
+const hadInitialController =
+  typeof navigator !== 'undefined' &&
+  'serviceWorker' in navigator &&
+  Boolean(navigator.serviceWorker.controller);
+
 try {
   registerSW({
     immediate: true,
     onNeedRefresh() {
-      window.dispatchEvent(new CustomEvent('radiology-sw-update'));
+      if (hadInitialController) {
+        window.dispatchEvent(new CustomEvent('radiology-sw-update'));
+      }
     },
     onRegisteredSW(_swUrl, registration) {
       if (!registration) return;
-      registration.addEventListener('updatefound', () => {
-        const installing = registration.installing;
-        if (!installing) return;
-        installing.addEventListener('statechange', () => {
-          if (
-            installing.state === 'installed' ||
-            installing.state === 'activated'
-          ) {
-            window.dispatchEvent(new CustomEvent('radiology-sw-update'));
-          }
+      if (hadInitialController) {
+        registration.addEventListener('updatefound', () => {
+          const installing = registration.installing;
+          if (!installing) return;
+          installing.addEventListener('statechange', () => {
+            if (
+              installing.state === 'installed' &&
+              navigator.serviceWorker.controller
+            ) {
+              window.dispatchEvent(new CustomEvent('radiology-sw-update'));
+            }
+          });
         });
-      });
+      }
       void registration.update().catch(() => {});
     },
   });
