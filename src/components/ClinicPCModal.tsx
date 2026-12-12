@@ -17,6 +17,7 @@ import type {
   ScanEvaluation,
   UpgradeId,
   WorkspaceTab,
+  XrRewardId,
 } from '../types/radiology';
 import {RadiographDisplay} from './RadiographDisplay';
 import {PatientLogView} from './PatientLogView';
@@ -48,6 +49,8 @@ interface ClinicPCModalProps {
   onApproveAndCollect: () => void;
   onRetake: () => void;
   cash: number;
+  xrPoints: number;
+  totalXrEarned: number;
   filmDebt: number;
   patientsServed: number;
   ownedUpgrades: UpgradeId[];
@@ -56,6 +59,7 @@ interface ClinicPCModalProps {
   onTakeEmergencyLoan: () => void;
   onTakeEmergencyGel: () => void;
   onBuyUpgrade: (id: UpgradeId) => void;
+  onRedeemXrReward: (id: XrRewardId) => void;
   completedCases: CompletedCase[];
   totalRevenue: number;
   retakesCount: number;
@@ -84,6 +88,8 @@ export const ClinicPCModal: React.FC<ClinicPCModalProps> = ({
   onApproveAndCollect,
   onRetake,
   cash,
+  xrPoints,
+  totalXrEarned,
   filmDebt,
   patientsServed,
   ownedUpgrades,
@@ -92,6 +98,7 @@ export const ClinicPCModal: React.FC<ClinicPCModalProps> = ({
   onTakeEmergencyLoan,
   onTakeEmergencyGel,
   onBuyUpgrade,
+  onRedeemXrReward,
   completedCases,
   totalRevenue,
   retakesCount,
@@ -260,6 +267,7 @@ export const ClinicPCModal: React.FC<ClinicPCModalProps> = ({
             <PatientLogView
               cases={completedCases}
               totalRevenue={totalRevenue}
+              totalXrEarned={totalXrEarned}
               retakesCount={retakesCount}
             />
           )}
@@ -267,6 +275,7 @@ export const ClinicPCModal: React.FC<ClinicPCModalProps> = ({
           {activeTab === 'SHOP' && (
             <ShopView
               cash={cash}
+              xrPoints={xrPoints}
               films={filmsRemaining}
               gelUses={gelUses}
               filmDebt={filmDebt}
@@ -277,6 +286,7 @@ export const ClinicPCModal: React.FC<ClinicPCModalProps> = ({
               onTakeEmergencyLoan={onTakeEmergencyLoan}
               onTakeEmergencyGel={onTakeEmergencyGel}
               onBuyUpgrade={onBuyUpgrade}
+              onRedeemXrReward={onRedeemXrReward}
             />
           )}
 

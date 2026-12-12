@@ -825,7 +825,9 @@ export const RadiographDisplay: React.FC<RadiographDisplayProps> = ({
                 <span>
                   {isAr ? 'اعتماد الصورة واستلام' : 'Approve & Collect'}
                 </span>
-                <span className="font-mono-num">${evaluation.totalEarned}</span>
+                <span className="font-mono-num">
+                  ${evaluation.totalEarned} · +{evaluation.xrEarned} XR
+                </span>
               </button>
             ) : outOfFilms ? (
               <button

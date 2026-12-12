@@ -29,6 +29,12 @@
           "totalRevenue": {
             ".validate": "newData.isNumber() && newData.val() >= 0 && newData.val() <= 100000000"
           },
+          "xrPoints": {
+            ".validate": "newData.isNumber() && newData.val() >= 0 && newData.val() <= 100000000"
+          },
+          "totalXrEarned": {
+            ".validate": "newData.isNumber() && newData.val() >= 0 && newData.val() <= 100000000"
+          },
           "films": {
             ".validate": "newData.isNumber() && newData.val() >= 0 && newData.val() <= 1000000"
           },
@@ -65,6 +71,9 @@
           "dailyEarned": {
             ".validate": "newData.isNumber() && newData.val() >= 0 && newData.val() <= 100000000"
           },
+          "dailyXrEarned": {
+            ".validate": "newData.isNumber() && newData.val() >= 0 && newData.val() <= 10000000"
+          },
           "dailySpentPurchases": {
             ".validate": "newData.isNumber() && newData.val() >= 0 && newData.val() <= 100000000"
           },
@@ -93,6 +102,9 @@
                 ".validate": "newData.isNumber() && newData.val() >= 0"
               },
               "earned": {
+                ".validate": "newData.isNumber() && newData.val() >= 0"
+              },
+              "xrEarned": {
                 ".validate": "newData.isNumber() && newData.val() >= 0"
               },
               "spentPurchases": {
@@ -161,6 +173,9 @@
               },
               "earned": {
                 ".validate": "newData.isNumber() && newData.val() >= 0 && newData.val() <= 100000"
+              },
+              "xrEarned": {
+                ".validate": "newData.isNumber() && newData.val() >= 0 && newData.val() <= 10000"
               },
               "kvpUsed": {
                 ".validate": "newData.isNumber() && newData.val() >= 0 && newData.val() <= 300"

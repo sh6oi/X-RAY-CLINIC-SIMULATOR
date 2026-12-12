@@ -157,6 +157,7 @@ export interface ScanEvaluation {
   safetyBonus: number;
   qualityBonus: number;
   totalEarned: number;
+  xrEarned: number;
   filmConsumed: number;
 }
 
@@ -172,6 +173,7 @@ export interface CompletedCase {
   hasFracture?: boolean;
   findingAr: string;
   earned: number;
+  xrEarned?: number;
   kvpUsed: number;
   masUsed: number;
   frequencyMhzUsed?: number;
@@ -220,6 +222,23 @@ export interface UpgradeItem {
   comingSoon?: boolean;
 }
 
+export type XrRewardId =
+  | 'xr_film_pack'
+  | 'xr_cash_small'
+  | 'xr_cash_medium'
+  | 'xr_cash_large';
+
+export interface XrRewardItem {
+  id: XrRewardId;
+  titleAr: string;
+  titleEn: string;
+  descriptionAr: string;
+  descriptionEn: string;
+  xrCost: number;
+  rewardCash?: number;
+  rewardFilms?: number;
+}
+
 export interface ClinicRank {
   id: string;
   titleAr: string;
@@ -262,6 +281,7 @@ export interface DaySummaryRecord {
   patientsTarget: number;
   patientsCompleted: number;
   earned: number;
+  xrEarned?: number;
   spentPurchases: number;
   spentExpenses: number;
   doctorDeduction: number;
@@ -274,6 +294,8 @@ export interface DaySummaryRecord {
 export interface ClinicSaveState {
   cash: number;
   totalRevenue: number;
+  xrPoints?: number;
+  totalXrEarned?: number;
   films: number;
   gelUses?: number;
   cartonsBought: number;
@@ -288,6 +310,7 @@ export interface ClinicSaveState {
   dailyTargetPatients?: number;
   dailyPatientsHandled?: number;
   dailyEarned?: number;
+  dailyXrEarned?: number;
   dailySpentPurchases?: number;
   dailySpentExpenses?: number;
   dailyRetakes?: number;
