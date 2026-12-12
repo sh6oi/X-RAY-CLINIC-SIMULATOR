@@ -31,6 +31,7 @@ import {
   VolumeX,
   Waves,
   X,
+  Zap,
 } from 'lucide-react';
 import type {
   BodyRegion,
@@ -56,10 +57,12 @@ import type {
   UltrasoundTargetRegion,
   UpgradeId,
   WorkspaceTab,
+  XrRewardId,
 } from './types/radiology';
 import {
   BULK_CARTON_COST,
   BULK_CARTON_SIZE,
+  DAILY_COMPLETION_XR_BONUS,
   EMERGENCY_LOAN_DEBT,
   FILM_CARTON_COST,
   FILM_CARTON_SIZE,
@@ -71,6 +74,7 @@ import {
   MINI_PACK_SIZE,
   ULTRASOUND_TARGET_SPOTS,
   UPGRADES,
+  XR_REWARDS,
   evaluateExposure,
   evaluateUltrasoundScan,
   generatePatient,
@@ -198,6 +202,8 @@ function sanitizeChallenge100(
 const INITIAL_SAVE: ClinicSaveState = {
   cash: 0,
   totalRevenue: 0,
+  xrPoints: 0,
+  totalXrEarned: 0,
   films: 20,
   gelUses: GEL_BOTTLE_USES,
   cartonsBought: 0,
@@ -211,6 +217,7 @@ const INITIAL_SAVE: ClinicSaveState = {
   dailyTargetPatients: 12,
   dailyPatientsHandled: 0,
   dailyEarned: 0,
+  dailyXrEarned: 0,
   dailySpentPurchases: 0,
   dailySpentExpenses: 0,
   dailyRetakes: 0,
@@ -244,6 +251,16 @@ function sanitizeSaveState(
   return {
     ...INITIAL_SAVE,
     ...raw,
+    xrPoints:
+      typeof raw.xrPoints === 'number' && Number.isFinite(raw.xrPoints) && raw.xrPoints >= 0
+        ? Math.round(raw.xrPoints)
+        : 0,
+    totalXrEarned:
+      typeof raw.totalXrEarned === 'number' &&
+      Number.isFinite(raw.totalXrEarned) &&
+      raw.totalXrEarned >= 0
+        ? Math.round(raw.totalXrEarned)
+        : 0,
     gelUses:
       typeof raw.gelUses === 'number' && raw.gelUses >= 0
         ? raw.gelUses
@@ -263,6 +280,12 @@ function sanitizeSaveState(
         ? raw.dailyPatientsHandled
         : 0,
     dailyEarned: typeof raw.dailyEarned === 'number' ? raw.dailyEarned : 0,
+    dailyXrEarned:
+      typeof raw.dailyXrEarned === 'number' &&
+      Number.isFinite(raw.dailyXrEarned) &&
+      raw.dailyXrEarned >= 0
+        ? Math.round(raw.dailyXrEarned)
+        : 0,
     dailySpentPurchases:
       typeof raw.dailySpentPurchases === 'number'
         ? raw.dailySpentPurchases
@@ -868,6 +891,14 @@ export default function App() {
 
       const restored = sanitizeSaveState({
         ...rawCloud,
+        ...(typeof rawCloud.xrPoints !== 'number' &&
+        typeof cur.xrPoints === 'number'
+          ? {
+              xrPoints: cur.xrPoints,
+              totalXrEarned: cur.totalXrEarned ?? cur.xrPoints,
+              dailyXrEarned: cur.dailyXrEarned ?? 0,
+            }
+          : {}),
         ...(mergedChallenge ? {challenge100: mergedChallenge} : {}),
       });
       latestSaveRef.current = restored;
@@ -1808,6 +1839,7 @@ export default function App() {
       probePlaced: usProbePlaced,
       probeAligned,
       patientAge: activePatient.age,
+      isUrgent: Boolean(activePatient.isUrgent),
       ownedUpgrades: save.ownedUpgrades,
     });
 
@@ -2484,6 +2516,7 @@ export default function App() {
       mas,
       shieldUsed: hasLeadShield && shieldUsed,
       patientPrepped: effectiveBreathHeld,
+      isUrgent: Boolean(activePatient.isUrgent),
       ownedUpgrades: save.ownedUpgrades,
     });
 
@@ -2554,6 +2587,7 @@ export default function App() {
     soundFx.playCashEarned();
 
     const gross = currentEvaluation.totalEarned;
+    const xrEarned = currentEvaluation.xrEarned ?? 0;
     const debtRepayment = Math.min(save.filmDebt, gross);
     const netToCash = gross - debtRepayment;
 
@@ -2578,6 +2612,7 @@ export default function App() {
       hasFracture: activePatient.hasFracture,
       findingAr: activePatient.findingAr,
       earned: gross,
+      xrEarned,
       kvpUsed: isUltrasoundExam ? 0 : kvp,
       masUsed: isUltrasoundExam ? 0 : mas,
       frequencyMhzUsed: isUltrasoundExam ? usFrequencyMhz : undefined,
@@ -2630,9 +2665,12 @@ export default function App() {
         ...prev,
         cash: prev.cash + netToCash + challengeBonus,
         totalRevenue: prev.totalRevenue + gross + challengeBonus,
+        xrPoints: (prev.xrPoints ?? 0) + xrEarned,
+        totalXrEarned: (prev.totalXrEarned ?? 0) + xrEarned,
         filmDebt: prev.filmDebt - debtRepayment,
         patientsServed: prev.patientsServed + 1,
         dailyEarned: (prev.dailyEarned ?? 0) + gross + challengeBonus,
+        dailyXrEarned: (prev.dailyXrEarned ?? 0) + xrEarned,
         dailySpentExpenses: (prev.dailySpentExpenses ?? 0) + debtRepayment,
         completedCases: [record, ...prev.completedCases].slice(0, 60),
         challenge100: nextCh,
@@ -2649,18 +2687,18 @@ export default function App() {
     if (challengeJustCompleted) {
       showToast(
         isAr
-          ? `تهانينا! أكملت تحدي 100 مريض خلال 24 ساعة وحصلت على مكافأة +$${CHALLENGE_100_REWARD}!`
-          : `Congratulations! 100-patient 24h challenge completed — +$${CHALLENGE_100_REWARD} awarded!`
+          ? `تهانينا! أكملت تحدي 100 مريض خلال 24 ساعة وحصلت على مكافأة +$${CHALLENGE_100_REWARD} و+${xrEarned} XR!`
+          : `Congratulations! 100-patient 24h challenge completed — +$${CHALLENGE_100_REWARD} & +${xrEarned} XR awarded!`
       );
     } else {
       showToast(
         debtRepayment > 0
           ? isAr
-            ? `تم اعتماد الصورة وتحصيل $${gross} (سُدّد $${debtRepayment}). ${isLastToday ? 'اضغط "انتهاء الفحص" ثم "إنهاء اليوم".' : 'اضغط "انتهاء الفحص" لاستقبال المريض التالي.'}`
-            : `Approved & earned $${gross} ($${debtRepayment} credit repaid). Press Finish Exam.`
+            ? `تم اعتماد الصورة وتحصيل $${gross} و+${xrEarned} XR (سُدّد $${debtRepayment}). ${isLastToday ? 'اضغط "انتهاء الفحص" ثم "إنهاء اليوم".' : 'اضغط "انتهاء الفحص" لاستقبال المريض التالي.'}`
+            : `Approved: +$${gross} & +${xrEarned} XR ($${debtRepayment} credit repaid). Press Finish Exam.`
           : isAr
-            ? `تم اعتماد الصورة واستلام $${gross}. ${isLastToday ? 'اضغط "انتهاء الفحص" ثم "إنهاء اليوم".' : 'اضغط "انتهاء الفحص" لاستقبال المريض التالي.'}`
-            : `Approved & collected $${gross}. Press Finish Exam.`
+            ? `تم اعتماد الصورة واستلام $${gross} و+${xrEarned} XR. ${isLastToday ? 'اضغط "انتهاء الفحص" ثم "إنهاء اليوم".' : 'اضغط "انتهاء الفحص" لاستقبال المريض التالي.'}`
+            : `Approved: +$${gross} & +${xrEarned} XR. Press Finish Exam.`
       );
     }
   };
@@ -2724,6 +2762,7 @@ export default function App() {
     }
 
     const earned = save.dailyEarned ?? 0;
+    const xrEarnedToday = (save.dailyXrEarned ?? 0) + DAILY_COMPLETION_XR_BONUS;
     const spentPurchases = save.dailySpentPurchases ?? 0;
     const spentExpenses = save.dailySpentExpenses ?? 0;
     const profitBeforeDoctor = earned - spentPurchases - spentExpenses;
@@ -2736,6 +2775,7 @@ export default function App() {
       patientsTarget: dailyTargetPatients,
       patientsCompleted: dailyPatientsHandled,
       earned,
+      xrEarned: xrEarnedToday,
       spentPurchases,
       spentExpenses,
       doctorDeduction,
@@ -2749,6 +2789,9 @@ export default function App() {
     commitSaveUpdate((prev) => ({
       ...prev,
       cash: Math.max(0, prev.cash - doctorDeduction),
+      xrPoints: (prev.xrPoints ?? 0) + DAILY_COMPLETION_XR_BONUS,
+      totalXrEarned: (prev.totalXrEarned ?? 0) + DAILY_COMPLETION_XR_BONUS,
+      dailyXrEarned: (prev.dailyXrEarned ?? 0) + DAILY_COMPLETION_XR_BONUS,
       dayCompletedAwaitingNext: true,
       dayHistory: [record, ...(prev.dayHistory ?? [])].slice(0, 30),
     }));
@@ -2767,6 +2810,7 @@ export default function App() {
       dailyTargetPatients: nextTarget,
       dailyPatientsHandled: 0,
       dailyEarned: 0,
+      dailyXrEarned: 0,
       dailySpentPurchases: 0,
       dailySpentExpenses: 0,
       dailyRetakes: 0,
@@ -3000,6 +3044,46 @@ export default function App() {
     }
   };
 
+  const handleRedeemXrReward = (id: XrRewardId) => {
+    const reward = XR_REWARDS.find((r) => r.id === id);
+    if (!reward) return;
+    if (reward.rewardFilms && hasDR) {
+      soundFx.playError();
+      showToast(
+        isAr
+          ? 'نظام التصوير الرقمي DR مفعّل لديك — لا تحتاج إلى أفلام.'
+          : 'Digital DR is active — X-Ray films are not needed.'
+      );
+      return;
+    }
+    const currentXr = save.xrPoints ?? 0;
+    if (currentXr < reward.xrCost) {
+      soundFx.playError();
+      showToast(
+        isAr
+          ? `رصيد نقاط XR غير كافٍ (تحتاج ${reward.xrCost} XR).`
+          : `Insufficient XR points (need ${reward.xrCost} XR).`
+      );
+      return;
+    }
+
+    soundFx.playCashEarned();
+    commitSaveUpdate((prev) => ({
+      ...prev,
+      xrPoints: Math.max(0, (prev.xrPoints ?? 0) - reward.xrCost),
+      cash: prev.cash + (reward.rewardCash ?? 0),
+      totalRevenue: prev.totalRevenue + (reward.rewardCash ?? 0),
+      dailyEarned: (prev.dailyEarned ?? 0) + (reward.rewardCash ?? 0),
+      films: prev.films + (reward.rewardFilms ?? 0),
+    }));
+
+    showToast(
+      isAr
+        ? `تم استبدال ${reward.xrCost} XR بنجاح (${reward.titleAr})!`
+        : `Redeemed ${reward.xrCost} XR for ${reward.titleEn}!`
+    );
+  };
+
   const mandatoryUpdateOverlay = (
     <UpdateNotificationBanner
       visible={appUpdate.isBannerVisible}
@@ -3145,6 +3229,25 @@ export default function App() {
               <Coins className="w-3.5 h-3.5 sm:w-4 sm:h-4 shrink-0" />
               <span>${save.cash.toLocaleString('en-US')}</span>
             </div>
+
+            <span className="text-slate-700">|</span>
+
+            <button
+              type="button"
+              onClick={() => {
+                setPcTab('SHOP');
+                setPcOpen(true);
+              }}
+              className="flex items-center gap-1 text-amber-300 hover:text-amber-200 font-mono-num font-bold text-[11px] sm:text-sm whitespace-nowrap shrink-0 cursor-pointer transition-colors"
+              title={
+                isAr
+                  ? 'نقاط XR — اضغط لاستبدالها في المتجر'
+                  : 'XR Points — click to exchange in Shop'
+              }
+            >
+              <Zap className="w-3.5 h-3.5 sm:w-4 sm:h-4 text-amber-400 shrink-0" />
+              <span>{(save.xrPoints ?? 0).toLocaleString('en-US')} XR</span>
+            </button>
 
             <span className="text-slate-700">|</span>
 
@@ -4247,6 +4350,8 @@ export default function App() {
           }
         }}
         cash={save.cash}
+        xrPoints={save.xrPoints ?? 0}
+        totalXrEarned={save.totalXrEarned ?? 0}
         filmDebt={save.filmDebt}
         patientsServed={save.patientsServed}
         ownedUpgrades={save.ownedUpgrades}
@@ -4255,6 +4360,7 @@ export default function App() {
         onBuyGelBottle={handleBuyGelBottle}
         onTakeEmergencyGel={handleTakeEmergencyGel}
         onBuyUpgrade={handleBuyUpgrade}
+        onRedeemXrReward={handleRedeemXrReward}
         completedCases={save.completedCases}
         totalRevenue={save.totalRevenue}
         retakesCount={save.retakesCount}
@@ -4389,6 +4495,7 @@ export default function App() {
         isOpen={daySummaryOpen}
         summary={activeDaySummary}
         currentCash={save.cash}
+        currentXrPoints={save.xrPoints ?? 0}
         hasWaitingRoom={hasWaitingRoom}
         dayHistory={save.dayHistory ?? []}
         onStartNewDay={handleStartNewDay}

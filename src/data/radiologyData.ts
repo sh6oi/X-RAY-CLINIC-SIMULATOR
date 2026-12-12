@@ -10,6 +10,7 @@ import type {
   ScanEvaluation,
   UpgradeId,
   UpgradeItem,
+  XrRewardItem,
 } from '../types/radiology';
 import {
   formatRegionWithSide,
@@ -433,6 +434,54 @@ export const MEGA_CRATE_COST = 1200;
 export const EMERGENCY_LOAN_DEBT = 75;
 export const GEL_BOTTLE_USES = 7;
 export const GEL_BOTTLE_COST = 25;
+export const DAILY_COMPLETION_XR_BONUS = 25;
+
+export const XR_REWARDS: XrRewardItem[] = [
+  {
+    id: 'xr_film_pack',
+    titleAr: 'منحة أفلام أشعة (25 فيلماً)',
+    titleEn: 'Clinic Film Grant (25 Films)',
+    descriptionAr:
+      'استبدل نقاط XR فوراً للحصول على 25 فيلم أشعة CR إضافياً لخزانة العيادة.',
+    descriptionEn:
+      'Redeem XR points for 25 additional CR X-Ray films for your clinic supply.',
+    xrCost: 30,
+    rewardFilms: 25,
+  },
+  {
+    id: 'xr_cash_small',
+    titleAr: 'منحة تمويل سريع ($300)',
+    titleEn: 'Quick Clinic Grant ($300)',
+    descriptionAr:
+      'تحويل نقاط XR إلى تمويل نقدي مباشر لدعم شراء الأفلام وتغطية المصاريف.',
+    descriptionEn:
+      'Convert XR points into $300 direct clinic cash for film stock and expenses.',
+    xrCost: 50,
+    rewardCash: 300,
+  },
+  {
+    id: 'xr_cash_medium',
+    titleAr: 'منحة تطوير التجهيزات ($1,000)',
+    titleEn: 'Equipment Upgrade Grant ($1,000)',
+    descriptionAr:
+      'مكافأة مالية معتبرة لتسريع شراء الأجهزة المساعدة وأنظمة الحماية.',
+    descriptionEn:
+      'Substantial funding grant to accelerate safety gear and diagnostic upgrades.',
+    xrCost: 150,
+    rewardCash: 1000,
+  },
+  {
+    id: 'xr_cash_large',
+    titleAr: 'منحة التوسعة الكبرى ($2,500)',
+    titleEn: 'Major Expansion Grant ($2,500)',
+    descriptionAr:
+      'تمويل ضخم من نقابة الأشعة لدعم مشاريع التوسعة وشراء أجهزة التصوير المتقدمة.',
+    descriptionEn:
+      'Major radiology board grant toward CT/MRI expansion and DR systems.',
+    xrCost: 320,
+    rewardCash: 2500,
+  },
+];
 
 export const REGION_LABELS_AR: Record<BodyRegion, string> = {
   head: 'الجمجمة (Skull)',
@@ -3077,6 +3126,7 @@ export function evaluateExposure(params: {
   mas: number;
   shieldUsed: boolean;
   patientPrepped: boolean;
+  isUrgent?: boolean;
   ownedUpgrades: UpgradeId[];
 }): ScanEvaluation {
   const {
@@ -3091,6 +3141,7 @@ export function evaluateExposure(params: {
     mas,
     shieldUsed,
     patientPrepped,
+    isUrgent = false,
     ownedUpgrades,
   } = params;
 
@@ -3128,6 +3179,7 @@ export function evaluateExposure(params: {
       safetyBonus: 0,
       qualityBonus: 0,
       totalEarned: 0,
+      xrEarned: 0,
       filmConsumed,
     };
   }
@@ -3152,6 +3204,7 @@ export function evaluateExposure(params: {
       safetyBonus: 0,
       qualityBonus: 0,
       totalEarned: 0,
+      xrEarned: 0,
       filmConsumed,
     };
   }
@@ -3169,6 +3222,7 @@ export function evaluateExposure(params: {
       safetyBonus: 0,
       qualityBonus: 0,
       totalEarned: 0,
+      xrEarned: 0,
       filmConsumed,
     };
   }
@@ -3186,6 +3240,7 @@ export function evaluateExposure(params: {
       safetyBonus: 0,
       qualityBonus: 0,
       totalEarned: 0,
+      xrEarned: 0,
       filmConsumed,
     };
   }
@@ -3244,6 +3299,7 @@ export function evaluateExposure(params: {
         safetyBonus: 0,
         qualityBonus: 0,
         totalEarned: 0,
+        xrEarned: 0,
         filmConsumed,
       };
     }
@@ -3265,6 +3321,7 @@ export function evaluateExposure(params: {
         safetyBonus: 0,
         qualityBonus: 0,
         totalEarned: 0,
+        xrEarned: 0,
         filmConsumed,
       };
     }
@@ -3296,6 +3353,11 @@ export function evaluateExposure(params: {
     (hasTeleradiology ? 2 : 0) +
     (hasVipLounge ? 2 : 0);
   const totalEarned = baseEarned + safetyBonus + qualityBonus;
+  const xrEarned =
+    (exam.modality === 'XRAY' ? 10 : 15) +
+    (hasShieldUpgrade && shieldUsed ? 2 : 0) +
+    (patientPrepped ? 3 : 0) +
+    (isUrgent ? 5 : 0);
 
   return {
     success: true,
@@ -3311,6 +3373,7 @@ export function evaluateExposure(params: {
     safetyBonus,
     qualityBonus,
     totalEarned,
+    xrEarned,
     filmConsumed,
   };
 }
@@ -3516,6 +3579,7 @@ export function evaluateUltrasoundScan(params: {
   probePlaced: boolean;
   probeAligned: boolean;
   patientAge?: number;
+  isUrgent?: boolean;
   ownedUpgrades: UpgradeId[];
 }): ScanEvaluation {
   const {
@@ -3528,6 +3592,7 @@ export function evaluateUltrasoundScan(params: {
     probePlaced,
     probeAligned,
     patientAge,
+    isUrgent = false,
     ownedUpgrades,
   } = params;
 
@@ -3544,6 +3609,7 @@ export function evaluateUltrasoundScan(params: {
       safetyBonus: 0,
       qualityBonus: 0,
       totalEarned: 0,
+      xrEarned: 0,
       filmConsumed: 0,
     };
   }
@@ -3563,6 +3629,7 @@ export function evaluateUltrasoundScan(params: {
       safetyBonus: 0,
       qualityBonus: 0,
       totalEarned: 0,
+      xrEarned: 0,
       filmConsumed: 0,
     };
   }
@@ -3584,6 +3651,7 @@ export function evaluateUltrasoundScan(params: {
       safetyBonus: 0,
       qualityBonus: 0,
       totalEarned: 0,
+      xrEarned: 0,
       filmConsumed: 0,
     };
   }
@@ -3609,6 +3677,7 @@ export function evaluateUltrasoundScan(params: {
       safetyBonus: 0,
       qualityBonus: 0,
       totalEarned: 0,
+      xrEarned: 0,
       filmConsumed: 0,
     };
   }
@@ -3634,6 +3703,7 @@ export function evaluateUltrasoundScan(params: {
       safetyBonus: 0,
       qualityBonus: 0,
       totalEarned: 0,
+      xrEarned: 0,
       filmConsumed: 0,
     };
   }
@@ -3654,6 +3724,7 @@ export function evaluateUltrasoundScan(params: {
       safetyBonus: 0,
       qualityBonus: 0,
       totalEarned: 0,
+      xrEarned: 0,
       filmConsumed: 0,
     };
   }
@@ -3690,6 +3761,8 @@ export function evaluateUltrasoundScan(params: {
       'تموضع مثالي للجل والبروب على منطقة الخاصرة — تروية الكلى والأنسجة واضحة بدقة تشخيصية ممتازة.',
   };
 
+  const xrEarned = 12 + (isUrgent ? 5 : 0);
+
   return {
     success: true,
     reasonCode: 'OPTIMAL',
@@ -3702,6 +3775,7 @@ export function evaluateUltrasoundScan(params: {
     safetyBonus: 0,
     qualityBonus,
     totalEarned: baseEarned + qualityBonus,
+    xrEarned,
     filmConsumed: 0,
   };
 }

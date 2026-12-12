@@ -11,8 +11,9 @@ import {
   Lock,
   Clock,
   Droplets,
+  Zap,
 } from 'lucide-react';
-import type {UpgradeId, UpgradeItem} from '../types/radiology';
+import type {UpgradeId, UpgradeItem, XrRewardId} from '../types/radiology';
 import {
   BULK_CARTON_COST,
   BULK_CARTON_SIZE,
@@ -28,11 +29,13 @@ import {
   MINI_PACK_COST,
   MINI_PACK_SIZE,
   UPGRADES,
+  XR_REWARDS,
 } from '../data/radiologyData';
 import {UPGRADE_EN, useLanguage} from '../i18n/translations';
 
 interface ShopViewProps {
   cash: number;
+  xrPoints: number;
   films: number;
   gelUses: number;
   filmDebt: number;
@@ -43,6 +46,7 @@ interface ShopViewProps {
   onTakeEmergencyLoan: () => void;
   onTakeEmergencyGel: () => void;
   onBuyUpgrade: (id: UpgradeId) => void;
+  onRedeemXrReward: (id: XrRewardId) => void;
 }
 
 const CATEGORY_ICON: Record<string, React.ReactNode> = {
@@ -99,6 +103,7 @@ const ShopImageFrame: React.FC<{
 
 export const ShopView: React.FC<ShopViewProps> = ({
   cash,
+  xrPoints,
   films,
   gelUses,
   filmDebt,
@@ -109,6 +114,7 @@ export const ShopView: React.FC<ShopViewProps> = ({
   onTakeEmergencyLoan,
   onTakeEmergencyGel,
   onBuyUpgrade,
+  onRedeemXrReward,
 }) => {
   const {lang} = useLanguage();
   const isAr = lang === 'ar';
@@ -160,6 +166,14 @@ export const ShopView: React.FC<ShopViewProps> = ({
             </span>
             <span className="font-mono-num font-bold text-emerald-400 text-sm sm:text-base">
               ${cash.toLocaleString('en-US')}
+            </span>
+          </div>
+          <div>
+            <span className="text-slate-400">
+              {isAr ? 'نقاط XR: ' : 'XR Points: '}
+            </span>
+            <span className="font-mono-num font-bold text-amber-300 text-sm sm:text-base">
+              {xrPoints.toLocaleString('en-US')} XR
             </span>
           </div>
           <div>
@@ -600,6 +614,83 @@ export const ShopView: React.FC<ShopViewProps> = ({
               </span>
             </button>
           </div>
+        </div>
+      </section>
+
+      {/* Section 1C: XR Currency Exchange & Clinic Grants */}
+      <section className="space-y-2.5 sm:space-y-3">
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <div>
+            <h3 className="hud-shop-sec-title text-sm sm:text-lg font-bold text-amber-200 flex items-center gap-2">
+              <Zap className="w-4 h-4 sm:w-5 sm:h-5 text-amber-400 shrink-0" />
+              <span>
+                {isAr
+                  ? 'مكافآت واستبدال عملة XR (النقاط)'
+                  : 'XR Points Exchange & Clinic Grants'}
+              </span>
+            </h3>
+            <p className="text-[11px] sm:text-xs text-slate-400 mt-0.5">
+              {isAr
+                ? 'تُكتسب عملة XR تلقائياً مع كل فحص معتمد وعند إتمام اليوم، ويمكن استبدالها بأفلام أو منح نقدية.'
+                : 'Earn XR points on every approved scan and daily shift completion, then exchange them for films or grants.'}
+            </p>
+          </div>
+          <span className="font-mono-num text-xs sm:text-sm font-bold text-amber-300">
+            {isAr
+              ? `الرصيد المتاح: ${xrPoints.toLocaleString('en-US')} XR`
+              : `Available: ${xrPoints.toLocaleString('en-US')} XR`}
+          </span>
+        </div>
+
+        <div className="hud-shop-films-grid grid grid-cols-1 min-[520px]:grid-cols-2 lg:grid-cols-4 gap-2.5 sm:gap-3.5">
+          {XR_REWARDS.map((reward) => {
+            const isFilmGrant = Boolean(reward.rewardFilms);
+            const blockedByDR = isFilmGrant && hasDR;
+            const canAffordXr = xrPoints >= reward.xrCost;
+            return (
+              <div
+                key={reward.id}
+                className="hud-shop-card rounded-xl border border-amber-500/35 bg-[#151A26] p-3 sm:p-3.5 flex flex-col justify-between gap-2.5"
+              >
+                <div className="space-y-1.5">
+                  <div className="flex items-start justify-between gap-2">
+                    <h4 className="hud-shop-title text-xs sm:text-sm font-bold text-white leading-snug">
+                      {isAr ? reward.titleAr : reward.titleEn}
+                    </h4>
+                    <span className="inline-flex items-center gap-1 font-mono-num text-xs sm:text-sm font-bold text-amber-300 shrink-0">
+                      <Zap className="w-3.5 h-3.5 text-amber-400 shrink-0" />
+                      {reward.xrCost}
+                    </span>
+                  </div>
+                  <p className="hud-shop-desc text-[10.5px] sm:text-xs text-slate-300/90 leading-snug">
+                    {isAr ? reward.descriptionAr : reward.descriptionEn}
+                  </p>
+                </div>
+
+                <button
+                  type="button"
+                  disabled={blockedByDR || !canAffordXr}
+                  onClick={() => onRedeemXrReward(reward.id)}
+                  className="hud-shop-btn w-full py-1.5 sm:py-2 px-2.5 rounded-lg bg-amber-400 hover:bg-amber-300 disabled:bg-slate-800 disabled:text-slate-500 text-slate-950 font-bold text-[11px] sm:text-xs flex items-center justify-center gap-1.5 cursor-pointer disabled:cursor-not-allowed transition-colors"
+                >
+                  <Zap className="w-3.5 h-3.5 shrink-0" />
+                  <span className="truncate">
+                    {blockedByDR
+                      ? isAr
+                        ? 'غير مطلوب (DR)'
+                        : 'DR Active'
+                      : canAffordXr
+                        ? isAr
+                          ? `استبدال — ${reward.xrCost} XR`
+                          : `Redeem — ${reward.xrCost} XR`
+                        : isAr
+                          ? `تحتاج ${reward.xrCost} XR`
+                          : `Need ${reward.xrCost} XR`}
+                  </span>
+                </button>
+              </div>
+            );
+          })}
         </div>
       </section>
 
