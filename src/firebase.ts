@@ -347,9 +347,6 @@ function buildRtdbCases(
         : {}),
       findingAr: String(c.findingAr || '').slice(0, 580),
       earned: Math.max(0, Number(c.earned) || 0),
-      ...(includeExtended && typeof c.xrEarned === 'number'
-        ? {xrEarned: Math.max(0, Math.round(c.xrEarned))}
-        : {}),
       kvpUsed: Math.max(0, Math.min(300, Number(c.kvpUsed) || 0)),
       masUsed: Math.max(0, Math.min(1000, Number(c.masUsed) || 0)),
       shieldUsed: Boolean(c.shieldUsed),
@@ -369,28 +366,14 @@ function buildSanitizedSavePayload(
   const cleanChallenge = sanitizeChallengeForCloud(save.challenge100);
   const cleanDayHistory = Array.isArray(save.dayHistory)
     ? save.dayHistory.slice(0, 30).map((d) => {
-        if (includeModernTopLevelFields) return d;
-        const {xrEarned: _omitXr, ...legacyDay} = d;
-        return legacyDay;
+        const {xrEarned: _omitXr, ...cleanDay} = d;
+        return cleanDay;
       })
     : [];
 
   return stripUndefined({
     cash: Math.max(0, Number(save.cash) || 0),
     totalRevenue: Math.max(0, Number(save.totalRevenue) || 0),
-    ...(includeModernTopLevelFields
-      ? {
-          xrPoints: Math.max(0, Math.round(Number(save.xrPoints) || 0)),
-          totalXrEarned: Math.max(
-            0,
-            Math.round(Number(save.totalXrEarned) || 0)
-          ),
-          dailyXrEarned: Math.max(
-            0,
-            Math.round(Number(save.dailyXrEarned) || 0)
-          ),
-        }
-      : {}),
     films: Math.max(0, Number(save.films) || 0),
     ...(includeModernTopLevelFields && typeof save.gelUses === 'number'
       ? {gelUses: Math.max(0, Math.min(10000, Math.round(save.gelUses)))}
@@ -529,8 +512,6 @@ export function getProgressScore(
     (s.cartonsBought || 0) * 10000 +
     (s.retakesCount || 0) * 1000 +
     (s.dailyFilmsUsed || 0) * 500 +
-    (s.totalXrEarned || 0) * 50 +
-    (s.xrPoints || 0) * 10 +
     (s.films || 0) * 10 +
     (s.cash || 0)
   );
@@ -685,14 +666,6 @@ export async function loadClinicProgressFromCloud(
 
       const mergedCloud: ClinicSaveState = stripUndefined({
         ...cloudData,
-        ...(typeof cloudData.xrPoints !== 'number' &&
-        typeof cleanLocal?.xrPoints === 'number'
-          ? {
-              xrPoints: cleanLocal.xrPoints,
-              totalXrEarned: cleanLocal.totalXrEarned ?? cleanLocal.xrPoints,
-              dailyXrEarned: cleanLocal.dailyXrEarned ?? 0,
-            }
-          : {}),
         ...(mergedChallenge ? {challenge100: mergedChallenge} : {}),
       });
       // If local device had a started/more advanced challenge than cloud, immediately sync it up

@@ -48,8 +48,6 @@ interface ClinicPCModalProps {
   onApproveAndCollect: () => void;
   onRetake: () => void;
   cash: number;
-  xrPoints: number;
-  totalXrEarned: number;
   filmDebt: number;
   patientsServed: number;
   ownedUpgrades: UpgradeId[];
@@ -86,8 +84,6 @@ export const ClinicPCModal: React.FC<ClinicPCModalProps> = ({
   onApproveAndCollect,
   onRetake,
   cash,
-  xrPoints,
-  totalXrEarned,
   filmDebt,
   patientsServed,
   ownedUpgrades,
@@ -264,7 +260,6 @@ export const ClinicPCModal: React.FC<ClinicPCModalProps> = ({
             <PatientLogView
               cases={completedCases}
               totalRevenue={totalRevenue}
-              totalXrEarned={totalXrEarned}
               retakesCount={retakesCount}
             />
           )}
@@ -272,7 +267,6 @@ export const ClinicPCModal: React.FC<ClinicPCModalProps> = ({
           {activeTab === 'SHOP' && (
             <ShopView
               cash={cash}
-              xrPoints={xrPoints}
               films={filmsRemaining}
               gelUses={gelUses}
               filmDebt={filmDebt}

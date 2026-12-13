@@ -157,7 +157,7 @@ export interface ScanEvaluation {
   safetyBonus: number;
   qualityBonus: number;
   totalEarned: number;
-  xrEarned: number;
+  xrEarned?: number;
   filmConsumed: number;
 }
 
@@ -220,23 +220,6 @@ export interface UpgradeItem {
   imagePath: string;
   requiredPatientsServed?: number;
   comingSoon?: boolean;
-}
-
-export type XrRewardId =
-  | 'xr_film_pack'
-  | 'xr_cash_small'
-  | 'xr_cash_medium'
-  | 'xr_cash_large';
-
-export interface XrRewardItem {
-  id: XrRewardId;
-  titleAr: string;
-  titleEn: string;
-  descriptionAr: string;
-  descriptionEn: string;
-  xrCost: number;
-  rewardCash?: number;
-  rewardFilms?: number;
 }
 
 export interface ClinicRank {

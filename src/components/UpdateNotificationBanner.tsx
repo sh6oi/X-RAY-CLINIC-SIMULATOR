@@ -133,8 +133,8 @@ export const UpdateNotificationBanner: React.FC<
           <ShieldCheck className="w-4 h-4 shrink-0" />
           <span>
             {isAr
-              ? 'تقدّمك ورصيدك ونقاط XR وعيادتك محفوظون بالكامل.'
-              : 'Your clinic, cash, XR balance, and progress are safely saved.'}
+              ? 'تقدّمك ورصيدك وعيادتك محفوظون بالكامل.'
+              : 'Your clinic, cash balance, and progress are safely saved.'}
           </span>
         </div>
 

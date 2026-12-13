@@ -10,7 +10,6 @@ import type {
   ScanEvaluation,
   UpgradeId,
   UpgradeItem,
-  XrRewardItem,
 } from '../types/radiology';
 import {
   formatRegionWithSide,
@@ -481,64 +480,16 @@ export function getRadiographImage({
 }
 
 export const MINI_PACK_SIZE = 10;
-export const MINI_PACK_COST = 80;
+export const MINI_PACK_COST = 100;
 export const FILM_CARTON_SIZE = 20;
-export const FILM_CARTON_COST = 150;
+export const FILM_CARTON_COST = 170;
 export const BULK_CARTON_SIZE = 100;
-export const BULK_CARTON_COST = 650;
+export const BULK_CARTON_COST = 670;
 export const MEGA_CRATE_SIZE = 200;
-export const MEGA_CRATE_COST = 1200;
-export const EMERGENCY_LOAN_DEBT = 75;
+export const MEGA_CRATE_COST = 1220;
+export const EMERGENCY_LOAN_DEBT = 95;
 export const GEL_BOTTLE_USES = 7;
-export const GEL_BOTTLE_COST = 25;
-export const DAILY_COMPLETION_XR_BONUS = 25;
-
-export const XR_REWARDS: XrRewardItem[] = [
-  {
-    id: 'xr_film_pack',
-    titleAr: 'منحة أفلام أشعة (25 فيلماً)',
-    titleEn: 'Clinic Film Grant (25 Films)',
-    descriptionAr:
-      'استبدل نقاط XR فوراً للحصول على 25 فيلم أشعة CR إضافياً لخزانة العيادة.',
-    descriptionEn:
-      'Redeem XR points for 25 additional CR X-Ray films for your clinic supply.',
-    xrCost: 30,
-    rewardFilms: 25,
-  },
-  {
-    id: 'xr_cash_small',
-    titleAr: 'منحة تمويل سريع ($300)',
-    titleEn: 'Quick Clinic Grant ($300)',
-    descriptionAr:
-      'تحويل نقاط XR إلى تمويل نقدي مباشر لدعم شراء الأفلام وتغطية المصاريف.',
-    descriptionEn:
-      'Convert XR points into $300 direct clinic cash for film stock and expenses.',
-    xrCost: 50,
-    rewardCash: 300,
-  },
-  {
-    id: 'xr_cash_medium',
-    titleAr: 'منحة تطوير التجهيزات ($1,000)',
-    titleEn: 'Equipment Upgrade Grant ($1,000)',
-    descriptionAr:
-      'مكافأة مالية معتبرة لتسريع شراء الأجهزة المساعدة وأنظمة الحماية.',
-    descriptionEn:
-      'Substantial funding grant to accelerate safety gear and diagnostic upgrades.',
-    xrCost: 150,
-    rewardCash: 1000,
-  },
-  {
-    id: 'xr_cash_large',
-    titleAr: 'منحة التوسعة الكبرى ($2,500)',
-    titleEn: 'Major Expansion Grant ($2,500)',
-    descriptionAr:
-      'تمويل ضخم من نقابة الأشعة لدعم مشاريع التوسعة وشراء أجهزة التصوير المتقدمة.',
-    descriptionEn:
-      'Major radiology board grant toward CT/MRI expansion and DR systems.',
-    xrCost: 320,
-    rewardCash: 2500,
-  },
-];
+export const GEL_BOTTLE_COST = 50;
 
 export const REGION_LABELS_AR: Record<BodyRegion, string> = {
   head: 'الجمجمة (Skull)',
@@ -1587,7 +1538,7 @@ export const EXAMS: ExamProtocol[] = [
       'يعمل بالموجات الراديوية (63.9 MHz RF) والمجال المغناطيسي 1.5T دون kVp أو mAs لتقييم الحبل الشوكي العنقي والانزلاق الغضروفي.',
   },
   // =========================================================================
-  // ULTRASOUND SUITE EXAMS ($20 EACH — 6 SPECIALIZED SONOGRAPHY PROTOCOLS)
+  // ULTRASOUND SUITE EXAMS ($15 EACH — 6 SPECIALIZED SONOGRAPHY PROTOCOLS)
   // =========================================================================
   {
     id: 'us_renal',
@@ -1606,7 +1557,7 @@ export const EXAMS: ExamProtocol[] = [
     frequencyRangeMhz: [3.5, 4.5],
     depthRangeCm: [12, 15],
     probeType: 'Convex 3.5–4.5 MHz',
-    baseFee: 20,
+    baseFee: 15,
     imagePath: ASSETS.usRenalNormalImg,
     clinicalTipAr:
       'بروتوكول الكلى: ضع الجل على منطقة الخاصرة، ثم خذ البروب وحركه فوق علامة الكلية، اختر المسبار المحدب (Convex)، واضبط التردد (3.5–4.5 MHz للبالغين أو 4.5–5.5 للأطفال) والعمق (12–15 cm أو 9–12 للأطفال).',
@@ -1628,7 +1579,7 @@ export const EXAMS: ExamProtocol[] = [
     frequencyRangeMhz: [3.0, 4.0],
     depthRangeCm: [15, 19],
     probeType: 'Convex 3.0–4.0 MHz',
-    baseFee: 20,
+    baseFee: 15,
     imagePath: ASSETS.usPregnancyAbdomenImg,
     clinicalTipAr:
       'بروتوكول الحمل: ضع الجل في منتصف البطن، ثم حرك البروب فوق علامة الرحم، اختر المسبار المحدب (Convex)، واضبط التردد (3.0–4.0 MHz) والعمق (15–19 cm).',
@@ -1650,7 +1601,7 @@ export const EXAMS: ExamProtocol[] = [
     frequencyRangeMhz: [3.0, 4.5],
     depthRangeCm: [13, 17],
     probeType: 'Convex 3.0–4.5 MHz',
-    baseFee: 20,
+    baseFee: 15,
     imagePath: ASSETS.usLiverGallbladderImg,
     clinicalTipAr:
       'بروتوكول الكبد والمرارة: ضع الجل أعلى يمين البطن، وحرك البروب فوق العلامة، اختر المسبار المحدب (Convex)، واضبط التردد (3.0–4.5 MHz للبالغين أو 4.0–5.0 للأطفال) والعمق (13–17 cm أو 10–13 للأطفال).',
@@ -1672,7 +1623,7 @@ export const EXAMS: ExamProtocol[] = [
     frequencyRangeMhz: [6.0, 7.0],
     depthRangeCm: [8, 10],
     probeType: 'Linear 6.0–7.0 MHz',
-    baseFee: 20,
+    baseFee: 15,
     imagePath: ASSETS.usThyroidDopplerImg,
     clinicalTipAr:
       'بروتوكول الغدة الدرقية: ضع الجل أسفل مقدمة العنق، وحرك البروب فوق العلامة، اختر المسبار الخطي السطحي (Linear)، واضبط التردد (6.0–7.0 MHz) والعمق السطحي (8–10 cm).',
@@ -1694,7 +1645,7 @@ export const EXAMS: ExamProtocol[] = [
     frequencyRangeMhz: [2.5, 3.5],
     depthRangeCm: [14, 18],
     probeType: 'Phased Array 2.5–3.5 MHz',
-    baseFee: 20,
+    baseFee: 15,
     imagePath: ASSETS.usCardiacEchoImg,
     clinicalTipAr:
       'بروتوكول إيكو القلب: ضع الجل يسار الصدر، وحرك البروب فوق علامة القلب، اختر المسبار القلبي (Phased Array)، واضبط التردد (2.5–3.5 MHz للبالغين أو 3.5–4.5 للأطفال) والعمق (14–18 cm أو 11–14 للأطفال).',
@@ -1716,7 +1667,7 @@ export const EXAMS: ExamProtocol[] = [
     frequencyRangeMhz: [3.5, 5.0],
     depthRangeCm: [12, 16],
     probeType: 'Convex 3.5–5.0 MHz',
-    baseFee: 20,
+    baseFee: 15,
     imagePath: ASSETS.usPelvisBladderImg,
     clinicalTipAr:
       'بروتوكول الحوض والمثانة: ضع الجل أسفل البطن فوق المثانة، وحرك البروب فوق العلامة، اختر المسبار المحدب (Convex)، واضبط التردد (3.5–5.0 MHz للبالغين أو 4.5–5.5 للأطفال) والعمق (12–16 cm أو 9–12 للأطفال).',
@@ -1730,7 +1681,7 @@ export const UPGRADES: UpgradeItem[] = [
     subtitleAr: 'Lead Apron & Gonadal Shield',
     descriptionAr:
       'توفير دروع الرصاص الواقية للمرضى أثناء التصوير يرفع التقييم الطبي ويضيف $1 مكافأة أمان لكل فحص + $60 منحة تركيب فورية.',
-    cost: 360,
+    cost: 3600,
     installReward: 60,
     category: 'safety',
     benefitSummaryAr: '+$1 مكافأة أمان لكل فحص · منحة $60',
@@ -1742,7 +1693,7 @@ export const UPGRADES: UpgradeItem[] = [
     subtitleAr: 'Wall Radiation Area Monitor',
     descriptionAr:
       'كاشف رقمي يراقب مستوى الإشعاع في الغرفة باستمرار ويرفع التزام السلامة المهنية بمكافأة $1 لكل فحص + $85 مكافأة شراء.',
-    cost: 520,
+    cost: 5200,
     installReward: 85,
     category: 'safety',
     benefitSummaryAr: 'مراقبة مستمرة + $1 لكل فحص · منحة $85',
@@ -1754,7 +1705,7 @@ export const UPGRADES: UpgradeItem[] = [
     subtitleAr: 'Digital Personal Dosimeter',
     descriptionAr:
       'يعرض لك مؤشر توافق الجرعة الفوري في لوحة التحكم قبل إطلاق الأشعة لتجنب تلف الأفلام ويضيف $1 أمان لكل فحص + $100 مكافأة شراء.',
-    cost: 640,
+    cost: 6400,
     installReward: 100,
     category: 'safety',
     benefitSummaryAr: 'مؤشر kVp/mAs + $1 لكل فحص · منحة $100',
@@ -1766,7 +1717,7 @@ export const UPGRADES: UpgradeItem[] = [
     subtitleAr: 'Thyroid Collar & Lead Eyewear',
     descriptionAr:
       'حماية تخصصية إضافية للرقبة والعينين من الإشعاع المشتت ترفع معايير السلامة وتضيف $1 لكل فحص + $130 مكافأة تركيب.',
-    cost: 840,
+    cost: 8400,
     installReward: 130,
     category: 'safety',
     benefitSummaryAr: '+$1 مكافأة سلامة لكل فحص · منحة $130',
@@ -1778,7 +1729,7 @@ export const UPGRADES: UpgradeItem[] = [
     subtitleAr: 'Heavy Lead-Glass Control Shield',
     descriptionAr:
       'نافذة مراقبة سميكة مُطعّمة بالرصاص تعزل غرفة التحكم تماماً عن التشتت الإشعاعي وتضيف $2 أمان لكل فحص + $160 مكافأة تركيب.',
-    cost: 1040,
+    cost: 10400,
     installReward: 160,
     category: 'safety',
     benefitSummaryAr: '+$2 مكافأة عزل لكل فحص · منحة $160',
@@ -1790,7 +1741,7 @@ export const UPGRADES: UpgradeItem[] = [
     subtitleAr: 'Automatic Film Processor',
     descriptionAr:
       'يسرّع قراءة الكاسيت في جهاز CR ويحسن التباين التشخيصي مع إضافة $1 مكافأة دقة لكل فحص + $180 مكافأة شراء.',
-    cost: 1100,
+    cost: 11000,
     installReward: 180,
     category: 'efficiency',
     benefitSummaryAr: 'قراءة أسرع + $1 لكل فحص · منحة $180',
@@ -1802,7 +1753,7 @@ export const UPGRADES: UpgradeItem[] = [
     subtitleAr: 'Positioning Wedges & Pads',
     descriptionAr:
       'يمنع اهتزاز المريض ويوسّع هامش التسامح في قيم kVp و mAs لتقليل إعادة التصوير مع $1 جودة لكل فحص + $210 مكافأة شراء.',
-    cost: 1360,
+    cost: 13600,
     installReward: 210,
     category: 'efficiency',
     benefitSummaryAr: 'توسيع هامش الجرعة + $1 لكل فحص · منحة $210',
@@ -1814,7 +1765,7 @@ export const UPGRADES: UpgradeItem[] = [
     subtitleAr: 'Anti-Scatter Carbon Bucky Grid',
     descriptionAr:
       'شبكة دقيقة من ألياف الكربون تمتص الأشعة المشتتة لإبراز تفاصيل العظام بوضوح وتوسيع هامش التعريض مع $1 جودة لكل فحص + $230 مكافأة.',
-    cost: 1480,
+    cost: 14800,
     installReward: 230,
     category: 'efficiency',
     benefitSummaryAr: 'تباين أدق + $1 لكل فحص · منحة $230',
@@ -1826,7 +1777,7 @@ export const UPGRADES: UpgradeItem[] = [
     subtitleAr: 'Precision Laser Collimator',
     descriptionAr:
       'تحديد ليزري متقاطع لحقل الأشعة يقلل التشتت الإشعاعي ويرفع التقييم التشخيصي بمقدار $1 لكل فحص + $260 مكافأة تركيب.',
-    cost: 1640,
+    cost: 16400,
     installReward: 260,
     category: 'efficiency',
     benefitSummaryAr: 'تحديد ليزري + $1 لكل فحص · منحة $260',
@@ -1838,7 +1789,7 @@ export const UPGRADES: UpgradeItem[] = [
     subtitleAr: 'Protocol Auto-Calibration',
     descriptionAr:
       'يُضيف زر ضبط تلقائي للأشعة والسونار بنقرة واحدة لمنع هدر الأفلام والأخطاء مع $1 مكافأة دقة لكل فحص + $300 مكافأة تركيب.',
-    cost: 1900,
+    cost: 19000,
     installReward: 300,
     category: 'efficiency',
     benefitSummaryAr: 'ضبط تلقائي + $1 لكل فحص · منحة $300',
@@ -1850,7 +1801,7 @@ export const UPGRADES: UpgradeItem[] = [
     subtitleAr: 'Automatic Exposure Control (AEC)',
     descriptionAr:
       'غرفة تأين ثلاثية الحقول تضبط التعريض تلقائياً لمنع احتراق أو بهتان الأفلام وتضيف $2 مكافأة دقة لكل فحص + $350 مكافأة تركيب.',
-    cost: 2200,
+    cost: 22000,
     installReward: 350,
     category: 'efficiency',
     benefitSummaryAr: 'حماية AEC ذكية + $2 لكل فحص · منحة $350',
@@ -1862,7 +1813,7 @@ export const UPGRADES: UpgradeItem[] = [
     subtitleAr: 'Waiting Room Expansion',
     descriptionAr:
       'زيادة سعة صالة الانتظار إلى 6 مرضى مع رفع عدد المراجعين اليومي للعيادة إلى 20–25 مريضاً + $400 مكافأة توسعة فورية.',
-    cost: 2400,
+    cost: 24000,
     installReward: 400,
     category: 'efficiency',
     benefitSummaryAr: '20–25 مريضاً يومياً · منحة $400',
@@ -1874,7 +1825,7 @@ export const UPGRADES: UpgradeItem[] = [
     subtitleAr: 'Radiolucent Memory-Foam Table Pad',
     descriptionAr:
       'حشوة طبية شفافة للأشعة تثبّت العمود الفقري والحوض براحة للمريض وتضيف $2 مكافأة راحة وجودة لكل فحص + $420 مكافأة تركيب.',
-    cost: 2700,
+    cost: 27000,
     installReward: 420,
     category: 'efficiency',
     benefitSummaryAr: 'ثبات وراحة + $2 لكل فحص · منحة $420',
@@ -1886,7 +1837,7 @@ export const UPGRADES: UpgradeItem[] = [
     subtitleAr: 'High-Capacity Tube Cooling',
     descriptionAr:
       'يخفض حرارة أنبوب الأشعة ويسرّع دورة التعريض وقراءة CR بنسبة 40% مع $2 كفاءة لكل فحص + $460 مكافأة تركيب.',
-    cost: 2900,
+    cost: 29000,
     installReward: 460,
     category: 'efficiency',
     benefitSummaryAr: 'سرعة مضاعفة + $2 لكل فحص · منحة $460',
@@ -1898,7 +1849,7 @@ export const UPGRADES: UpgradeItem[] = [
     subtitleAr: 'Medical HEPA & UV-C Air Sterilizer',
     descriptionAr:
       'جهاز تنقية وتعقيم متطور بالهواء النقي والأشعة فوق البنفسجية يرفع تصنيف النظافة للأشعة والسونار بمقدار $2 لكل فحص + $520 مكافأة.',
-    cost: 3300,
+    cost: 33000,
     installReward: 520,
     category: 'staff',
     benefitSummaryAr: '+$2 تعقيم وجودة لكل فحص · منحة $520',
@@ -1910,7 +1861,7 @@ export const UPGRADES: UpgradeItem[] = [
     subtitleAr: 'Dry Laser Medical Imager',
     descriptionAr:
       'طباعة طبية فائقة التباين للنتائج والأقراص للمرضى ترفع عائد كل فحص أشعة وسونار بمقدار $2 لكل فحص + $600 مكافأة تركيب.',
-    cost: 3700,
+    cost: 37000,
     installReward: 600,
     category: 'efficiency',
     benefitSummaryAr: '+$2 رسوم طباعة لكل فحص · منحة $600',
@@ -1922,7 +1873,7 @@ export const UPGRADES: UpgradeItem[] = [
     subtitleAr: 'Dual-Monitor AI PACS Suite',
     descriptionAr:
       'محطة قراءة طبية مزدوجة تساعدك على ضبط التباين والتشخيص بدقة عالية وتضيف $2 لكل فحص + $780 مكافأة تركيب.',
-    cost: 4800,
+    cost: 48000,
     installReward: 780,
     category: 'efficiency',
     benefitSummaryAr: '+$2 دقة تشخيصية لكل فحص · منحة $780',
@@ -1934,7 +1885,7 @@ export const UPGRADES: UpgradeItem[] = [
     subtitleAr: 'Encrypted Teleradiology Hub',
     descriptionAr:
       'ربط مباشر ومشفّر مع استشاريي الأشعة لإصدار تقارير فورية متخصصة، يضيف $2 عائد استشارة لكل فحص + $920 مكافأة تركيب.',
-    cost: 5700,
+    cost: 57000,
     installReward: 920,
     category: 'modality',
     benefitSummaryAr: '+$2 تقرير استشاري لكل فحص · منحة $920',
@@ -1946,7 +1897,7 @@ export const UPGRADES: UpgradeItem[] = [
     subtitleAr: 'Digital Radiography Flat-Panel',
     descriptionAr:
       'التحول من نظام CR إلى التصوير الرقمي المباشر DR! بدون استهلاك أفلام أو قارئ CR، مع مكافأة +$2 لكل فحص أشعة + $1,050 مكافأة تركيب!',
-    cost: 6400,
+    cost: 64000,
     installReward: 1050,
     category: 'modality',
     benefitSummaryAr: 'تصوير فوري بدون أفلام · +$2/فحص · منحة $1,050',
@@ -1958,7 +1909,7 @@ export const UPGRADES: UpgradeItem[] = [
     subtitleAr: 'VIP Patient Comfort Lounge',
     descriptionAr:
       'تجهيز صالة راحة فاخرة للمراجعين بإضاءة هادئة وضيافة طبية ترفع دخل العيادة بمقدار $2 لكل فحص + $1,250 مكافأة افتتاح!',
-    cost: 7600,
+    cost: 76000,
     installReward: 1250,
     category: 'modality',
     benefitSummaryAr: '+$2 عائد VIP لكل فحص · منحة $1,250',
@@ -3236,7 +3187,6 @@ export function evaluateExposure(params: {
       safetyBonus: 0,
       qualityBonus: 0,
       totalEarned: 0,
-      xrEarned: 0,
       filmConsumed,
     };
   }
@@ -3261,7 +3211,6 @@ export function evaluateExposure(params: {
       safetyBonus: 0,
       qualityBonus: 0,
       totalEarned: 0,
-      xrEarned: 0,
       filmConsumed,
     };
   }
@@ -3279,7 +3228,6 @@ export function evaluateExposure(params: {
       safetyBonus: 0,
       qualityBonus: 0,
       totalEarned: 0,
-      xrEarned: 0,
       filmConsumed,
     };
   }
@@ -3297,7 +3245,6 @@ export function evaluateExposure(params: {
       safetyBonus: 0,
       qualityBonus: 0,
       totalEarned: 0,
-      xrEarned: 0,
       filmConsumed,
     };
   }
@@ -3356,7 +3303,6 @@ export function evaluateExposure(params: {
         safetyBonus: 0,
         qualityBonus: 0,
         totalEarned: 0,
-        xrEarned: 0,
         filmConsumed,
       };
     }
@@ -3378,7 +3324,6 @@ export function evaluateExposure(params: {
         safetyBonus: 0,
         qualityBonus: 0,
         totalEarned: 0,
-        xrEarned: 0,
         filmConsumed,
       };
     }
@@ -3410,11 +3355,6 @@ export function evaluateExposure(params: {
     (hasTeleradiology ? 2 : 0) +
     (hasVipLounge ? 2 : 0);
   const totalEarned = baseEarned + safetyBonus + qualityBonus;
-  const xrEarned =
-    (exam.modality === 'XRAY' ? 10 : 15) +
-    (hasShieldUpgrade && shieldUsed ? 2 : 0) +
-    (patientPrepped ? 3 : 0) +
-    (isUrgent ? 5 : 0);
 
   return {
     success: true,
@@ -3430,7 +3370,6 @@ export function evaluateExposure(params: {
     safetyBonus,
     qualityBonus,
     totalEarned,
-    xrEarned,
     filmConsumed,
   };
 }
@@ -3666,7 +3605,6 @@ export function evaluateUltrasoundScan(params: {
       safetyBonus: 0,
       qualityBonus: 0,
       totalEarned: 0,
-      xrEarned: 0,
       filmConsumed: 0,
     };
   }
@@ -3686,7 +3624,6 @@ export function evaluateUltrasoundScan(params: {
       safetyBonus: 0,
       qualityBonus: 0,
       totalEarned: 0,
-      xrEarned: 0,
       filmConsumed: 0,
     };
   }
@@ -3708,7 +3645,6 @@ export function evaluateUltrasoundScan(params: {
       safetyBonus: 0,
       qualityBonus: 0,
       totalEarned: 0,
-      xrEarned: 0,
       filmConsumed: 0,
     };
   }
@@ -3734,7 +3670,6 @@ export function evaluateUltrasoundScan(params: {
       safetyBonus: 0,
       qualityBonus: 0,
       totalEarned: 0,
-      xrEarned: 0,
       filmConsumed: 0,
     };
   }
@@ -3760,7 +3695,6 @@ export function evaluateUltrasoundScan(params: {
       safetyBonus: 0,
       qualityBonus: 0,
       totalEarned: 0,
-      xrEarned: 0,
       filmConsumed: 0,
     };
   }
@@ -3781,12 +3715,11 @@ export function evaluateUltrasoundScan(params: {
       safetyBonus: 0,
       qualityBonus: 0,
       totalEarned: 0,
-      xrEarned: 0,
       filmConsumed: 0,
     };
   }
 
-  const baseEarned = exam.baseFee; // $20 per Ultrasound exam
+  const baseEarned = exam.baseFee; // $15 per Ultrasound exam
   const hasProtocolAssist = ownedUpgrades.includes('protocol_assist');
   const hasHepaSterilizer = ownedUpgrades.includes('hepa_sterilizer');
   const hasDryPrinter = ownedUpgrades.includes('dry_laser_printer');
@@ -3818,8 +3751,6 @@ export function evaluateUltrasoundScan(params: {
       'تموضع مثالي للجل والبروب على منطقة الخاصرة — تروية الكلى والأنسجة واضحة بدقة تشخيصية ممتازة.',
   };
 
-  const xrEarned = 12 + (isUrgent ? 5 : 0);
-
   return {
     success: true,
     reasonCode: 'OPTIMAL',
@@ -3832,7 +3763,6 @@ export function evaluateUltrasoundScan(params: {
     safetyBonus: 0,
     qualityBonus,
     totalEarned: baseEarned + qualityBonus,
-    xrEarned,
     filmConsumed: 0,
   };
 }

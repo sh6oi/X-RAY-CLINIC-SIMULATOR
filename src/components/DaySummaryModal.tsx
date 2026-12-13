@@ -12,7 +12,6 @@ import {
   TrendingUp,
   UserCheck,
   Wallet,
-  Zap,
 } from 'lucide-react';
 import type {DaySummaryRecord} from '../types/radiology';
 import {useLanguage} from '../i18n/translations';
@@ -22,7 +21,6 @@ interface DaySummaryModalProps {
   isOpen: boolean;
   summary: DaySummaryRecord | null;
   currentCash: number;
-  currentXrPoints: number;
   hasWaitingRoom: boolean;
   dayHistory: DaySummaryRecord[];
   onStartNewDay: () => void;
@@ -32,7 +30,6 @@ export const DaySummaryModal: React.FC<DaySummaryModalProps> = ({
   isOpen,
   summary,
   currentCash,
-  currentXrPoints,
   hasWaitingRoom,
   dayHistory,
   onStartNewDay,
@@ -234,32 +231,16 @@ export const DaySummaryModal: React.FC<DaySummaryModalProps> = ({
         </div>
 
         {/* Updated Clinic Balance Bar */}
-        <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
-          <div className="rounded-xl border border-slate-800 bg-[#0E1929] px-3.5 py-2.5 flex items-center justify-between gap-2 text-xs sm:text-sm">
-            <span className="flex items-center gap-2 text-slate-300 font-medium">
-              <Wallet className="w-4 h-4 text-emerald-400 shrink-0" />
-              <span>
-                {isAr ? 'رصيد العيادة الحالي:' : 'Cash Balance:'}
-              </span>
+        <div className="rounded-xl border border-slate-800 bg-[#0E1929] px-3.5 py-2.5 flex items-center justify-between gap-2 text-xs sm:text-sm">
+          <span className="flex items-center gap-2 text-slate-300 font-medium">
+            <Wallet className="w-4 h-4 text-emerald-400 shrink-0" />
+            <span>
+              {isAr ? 'رصيد العيادة الحالي:' : 'Cash Balance:'}
             </span>
-            <span className="font-mono-num font-bold text-emerald-400 text-base">
-              ${currentCash.toLocaleString('en-US')}
-            </span>
-          </div>
-
-          <div className="rounded-xl border border-amber-700/50 bg-amber-950/20 px-3.5 py-2.5 flex items-center justify-between gap-2 text-xs sm:text-sm">
-            <span className="flex items-center gap-2 text-amber-200 font-medium">
-              <Zap className="w-4 h-4 text-amber-400 shrink-0" />
-              <span>
-                {isAr
-                  ? `نقاط XR اليوم (+${(summary.xrEarned ?? 0).toLocaleString('en-US')}):`
-                  : `XR Today (+${(summary.xrEarned ?? 0).toLocaleString('en-US')}):`}
-              </span>
-            </span>
-            <span className="font-mono-num font-bold text-amber-300 text-base">
-              {currentXrPoints.toLocaleString('en-US')} XR
-            </span>
-          </div>
+          </span>
+          <span className="font-mono-num font-bold text-emerald-400 text-base">
+            ${currentCash.toLocaleString('en-US')}
+          </span>
         </div>
 
         {/* Recent Days Mini History */}

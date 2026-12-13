@@ -21,14 +21,12 @@ const resolveEnglishExamTitle = (rawTitle: string): string => {
 interface PatientLogViewProps {
   cases: CompletedCase[];
   totalRevenue: number;
-  totalXrEarned: number;
   retakesCount: number;
 }
 
 export const PatientLogView: React.FC<PatientLogViewProps> = ({
   cases,
   totalRevenue,
-  totalXrEarned,
   retakesCount,
 }) => {
   const {lang} = useLanguage();
@@ -54,14 +52,6 @@ export const PatientLogView: React.FC<PatientLogViewProps> = ({
             </span>
             <span className="font-mono-num font-bold text-emerald-400">
               ${totalRevenue.toLocaleString('en-US')}
-            </span>
-          </div>
-          <div>
-            <span className="text-slate-400">
-              {isAr ? 'نقاط XR المكتسبة: ' : 'XR Earned: '}
-            </span>
-            <span className="font-mono-num font-bold text-amber-300">
-              {totalXrEarned.toLocaleString('en-US')} XR
             </span>
           </div>
           <div>
@@ -188,11 +178,6 @@ export const PatientLogView: React.FC<PatientLogViewProps> = ({
                     </td>
                     <td className="py-2.5 sm:py-3.5 px-3 sm:px-4 font-mono-num font-bold whitespace-nowrap">
                       <span className="text-emerald-400">+${c.earned}</span>
-                      {typeof c.xrEarned === 'number' && c.xrEarned > 0 && (
-                        <span className="text-amber-300 text-[11px] mr-1.5 ml-1.5">
-                          · +{c.xrEarned} XR
-                        </span>
-                      )}
                     </td>
                   </tr>
                 );

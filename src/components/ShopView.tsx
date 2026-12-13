@@ -34,7 +34,6 @@ import {UPGRADE_EN, useLanguage} from '../i18n/translations';
 
 interface ShopViewProps {
   cash: number;
-  xrPoints: number;
   films: number;
   gelUses: number;
   filmDebt: number;
@@ -104,7 +103,6 @@ const ShopImageFrame: React.FC<{
 
 export const ShopView: React.FC<ShopViewProps> = ({
   cash,
-  xrPoints,
   films,
   gelUses,
   filmDebt,
@@ -166,14 +164,6 @@ export const ShopView: React.FC<ShopViewProps> = ({
             </span>
             <span className="font-mono-num font-bold text-emerald-400 text-sm sm:text-base">
               ${cash.toLocaleString('en-US')}
-            </span>
-          </div>
-          <div>
-            <span className="text-slate-400">
-              {isAr ? 'نقاط XR: ' : 'XR Points: '}
-            </span>
-            <span className="font-mono-num font-bold text-amber-300 text-sm sm:text-base">
-              {xrPoints.toLocaleString('en-US')} XR
             </span>
           </div>
           <div>
@@ -537,7 +527,7 @@ export const ShopView: React.FC<ShopViewProps> = ({
         </div>
       </section>
 
-      {/* Section 1B: Ultrasound Gel Supply ($25 per bottle, 7 patients) */}
+      {/* Section 1B: Ultrasound Gel Supply ($50 per bottle, 7 patients) */}
       <section className="space-y-2.5 sm:space-y-3">
         <div className="flex flex-wrap items-center justify-between gap-2">
           <div>

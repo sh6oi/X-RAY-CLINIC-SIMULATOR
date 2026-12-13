@@ -31,7 +31,6 @@ import {
   VolumeX,
   Waves,
   X,
-  Zap,
 } from 'lucide-react';
 import type {
   BodyRegion,
@@ -61,7 +60,6 @@ import type {
 import {
   BULK_CARTON_COST,
   BULK_CARTON_SIZE,
-  DAILY_COMPLETION_XR_BONUS,
   EMERGENCY_LOAN_DEBT,
   FILM_CARTON_COST,
   FILM_CARTON_SIZE,
@@ -127,6 +125,7 @@ import {DaySummaryModal} from './components/DaySummaryModal';
 import {ExposureConsolePanel} from './components/ExposureConsolePanel';
 import {UltrasoundConsolePanel} from './components/UltrasoundConsolePanel';
 import {UpdateNotificationBanner} from './components/UpdateNotificationBanner';
+import {RewardedVastAdModal} from './components/RewardedVastAdModal';
 import {PWAInstallButton} from './components/PWAInstallButton';
 import {PatientPostureMenu} from './components/PatientPostureMenu';
 import {PatientRegionMenu} from './components/PatientRegionMenu';
@@ -203,8 +202,6 @@ function sanitizeChallenge100(
 const INITIAL_SAVE: ClinicSaveState = {
   cash: 0,
   totalRevenue: 0,
-  xrPoints: 0,
-  totalXrEarned: 0,
   films: 20,
   gelUses: GEL_BOTTLE_USES,
   cartonsBought: 0,
@@ -218,7 +215,6 @@ const INITIAL_SAVE: ClinicSaveState = {
   dailyTargetPatients: 12,
   dailyPatientsHandled: 0,
   dailyEarned: 0,
-  dailyXrEarned: 0,
   dailySpentPurchases: 0,
   dailySpentExpenses: 0,
   dailyRetakes: 0,
@@ -252,16 +248,6 @@ function sanitizeSaveState(
   return {
     ...INITIAL_SAVE,
     ...raw,
-    xrPoints:
-      typeof raw.xrPoints === 'number' && Number.isFinite(raw.xrPoints) && raw.xrPoints >= 0
-        ? Math.round(raw.xrPoints)
-        : 0,
-    totalXrEarned:
-      typeof raw.totalXrEarned === 'number' &&
-      Number.isFinite(raw.totalXrEarned) &&
-      raw.totalXrEarned >= 0
-        ? Math.round(raw.totalXrEarned)
-        : 0,
     gelUses:
       typeof raw.gelUses === 'number' && raw.gelUses >= 0
         ? raw.gelUses
@@ -292,12 +278,6 @@ function sanitizeSaveState(
         ? raw.dailyPatientsHandled
         : 0,
     dailyEarned: typeof raw.dailyEarned === 'number' ? raw.dailyEarned : 0,
-    dailyXrEarned:
-      typeof raw.dailyXrEarned === 'number' &&
-      Number.isFinite(raw.dailyXrEarned) &&
-      raw.dailyXrEarned >= 0
-        ? Math.round(raw.dailyXrEarned)
-        : 0,
     dailySpentPurchases:
       typeof raw.dailySpentPurchases === 'number'
         ? raw.dailySpentPurchases
@@ -454,6 +434,13 @@ export default function App() {
   const [designerPopupOpen, setDesignerPopupOpen] = useState<boolean>(false);
   const [designerMilestoneCount, setDesignerMilestoneCount] =
     useState<number>(10);
+  const [rewardAdSession, setRewardAdSession] = useState<{
+    sessionId: string;
+    patientName: string;
+  } | null>(null);
+  const [cashPopAnim, setCashPopAnim] = useState<boolean>(false);
+  const claimedRewardSessionsRef = useRef<Set<string>>(new Set());
+  const cashPopTimerRef = useRef<number | null>(null);
 
   // Toast message
   const [toastMsg, setToastMsg] = useState<string | null>(null);
@@ -906,14 +893,6 @@ export default function App() {
 
       const restored = sanitizeSaveState({
         ...rawCloud,
-        ...(typeof rawCloud.xrPoints !== 'number' &&
-        typeof cur.xrPoints === 'number'
-          ? {
-              xrPoints: cur.xrPoints,
-              totalXrEarned: cur.totalXrEarned ?? cur.xrPoints,
-              dailyXrEarned: cur.dailyXrEarned ?? 0,
-            }
-          : {}),
         ...(mergedChallenge ? {challenge100: mergedChallenge} : {}),
       });
       latestSaveRef.current = restored;
@@ -1004,6 +983,7 @@ export default function App() {
       if (speechTimerRef.current) window.clearTimeout(speechTimerRef.current);
       if (cloudSyncTimerRef.current)
         window.clearTimeout(cloudSyncTimerRef.current);
+      if (cashPopTimerRef.current) window.clearTimeout(cashPopTimerRef.current);
     };
   }, []);
 
@@ -1139,7 +1119,8 @@ export default function App() {
     appUpdate.updateAvailable ||
     isExposing ||
     isDeveloping ||
-    challengePromoOpen;
+    challengePromoOpen ||
+    Boolean(rewardAdSession);
 
   // Periodic center-screen challenge reminder while the one-time challenge is AVAILABLE
   useEffect(() => {
@@ -2604,7 +2585,6 @@ export default function App() {
     soundFx.playCashEarned();
 
     const gross = currentEvaluation.totalEarned;
-    const xrEarned = currentEvaluation.xrEarned ?? 0;
     const debtRepayment = Math.min(save.filmDebt, gross);
     const netToCash = gross - debtRepayment;
 
@@ -2629,7 +2609,6 @@ export default function App() {
       hasFracture: activePatient.hasFracture,
       findingAr: activePatient.findingAr,
       earned: gross,
-      xrEarned,
       kvpUsed: isUltrasoundExam ? 0 : kvp,
       masUsed: isUltrasoundExam ? 0 : mas,
       frequencyMhzUsed: isUltrasoundExam ? usFrequencyMhz : undefined,
@@ -2682,12 +2661,9 @@ export default function App() {
         ...prev,
         cash: prev.cash + netToCash + challengeBonus,
         totalRevenue: prev.totalRevenue + gross + challengeBonus,
-        xrPoints: (prev.xrPoints ?? 0) + xrEarned,
-        totalXrEarned: (prev.totalXrEarned ?? 0) + xrEarned,
         filmDebt: prev.filmDebt - debtRepayment,
         patientsServed: prev.patientsServed + 1,
         dailyEarned: (prev.dailyEarned ?? 0) + gross + challengeBonus,
-        dailyXrEarned: (prev.dailyXrEarned ?? 0) + xrEarned,
         dailySpentExpenses: (prev.dailySpentExpenses ?? 0) + debtRepayment,
         completedCases: [record, ...prev.completedCases].slice(0, 60),
         challenge100: nextCh,
@@ -2704,26 +2680,64 @@ export default function App() {
     if (challengeJustCompleted) {
       showToast(
         isAr
-          ? `تهانينا! أكملت تحدي 100 مريض خلال 24 ساعة وحصلت على مكافأة +$${CHALLENGE_100_REWARD} و+${xrEarned} XR!`
-          : `Congratulations! 100-patient 24h challenge completed — +$${CHALLENGE_100_REWARD} & +${xrEarned} XR awarded!`
+          ? `تهانينا! أكملت تحدي 100 مريض خلال 24 ساعة وحصلت على مكافأة +$${CHALLENGE_100_REWARD}!`
+          : `Congratulations! 100-patient 24h challenge completed — +$${CHALLENGE_100_REWARD} awarded!`
       );
     } else {
       showToast(
         debtRepayment > 0
           ? isAr
-            ? `تم اعتماد الصورة وتحصيل $${gross} و+${xrEarned} XR (سُدّد $${debtRepayment}). ${isLastToday ? 'اضغط "انتهاء الفحص" ثم "إنهاء اليوم".' : 'اضغط "انتهاء الفحص" لاستقبال المريض التالي.'}`
-            : `Approved: +$${gross} & +${xrEarned} XR ($${debtRepayment} credit repaid). Press Finish Exam.`
+            ? `تم اعتماد الصورة وتحصيل $${gross} (سُدّد $${debtRepayment} من الآجل). ${isLastToday ? 'اضغط "انتهاء الفحص" ثم "إنهاء اليوم".' : 'اضغط "انتهاء الفحص" لاستقبال المريض التالي.'}`
+            : `Approved: +$${gross} ($${debtRepayment} credit repaid). Press Finish Exam.`
           : isAr
-            ? `تم اعتماد الصورة واستلام $${gross} و+${xrEarned} XR. ${isLastToday ? 'اضغط "انتهاء الفحص" ثم "إنهاء اليوم".' : 'اضغط "انتهاء الفحص" لاستقبال المريض التالي.'}`
-            : `Approved: +$${gross} & +${xrEarned} XR. Press Finish Exam.`
+            ? `تم اعتماد الصورة واستلام $${gross}. ${isLastToday ? 'اضغط "انتهاء الفحص" ثم "إنهاء اليوم".' : 'اضغط "انتهاء الفحص" لاستقبال المريض التالي.'}`
+            : `Approved: +$${gross}. Press Finish Exam.`
       );
     }
   };
+
+  const handleConfirmVastCashReward = useCallback(
+    (sessionId: string): boolean => {
+      if (!rewardAdSession || rewardAdSession.sessionId !== sessionId) {
+        return false;
+      }
+      if (claimedRewardSessionsRef.current.has(sessionId)) {
+        return false;
+      }
+      claimedRewardSessionsRef.current.add(sessionId);
+
+      commitSaveUpdate((prev) => ({
+        ...prev,
+        cash: prev.cash + 10,
+        totalRevenue: prev.totalRevenue + 10,
+        dailyEarned: (prev.dailyEarned ?? 0) + 10,
+      }));
+
+      soundFx.playCashEarned();
+      setCashPopAnim(true);
+      if (cashPopTimerRef.current) {
+        window.clearTimeout(cashPopTimerRef.current);
+      }
+      cashPopTimerRef.current = window.setTimeout(() => {
+        setCashPopAnim(false);
+      }, 1800);
+
+      showToast(
+        isAr
+          ? 'تمت إضافة +$10 إضافية إلى رصيدك بعد اكتمال الإعلان!'
+          : '+$10 bonus cash added to your balance after ad completion!'
+      );
+      return true;
+    },
+    [rewardAdSession, commitSaveUpdate, isAr, showToast]
+  );
 
   const handleFinishExamAndNextPatient = () => {
     if (!activePatient || isExposing || isDeveloping) return;
 
     const departingId = activePatient.id;
+    const completedPatientName = activePatient.nameAr;
+    const wasApproved = caseApproved;
     const willFinishAllToday =
       dailyPatientsHandled + 1 >= dailyTargetPatients && queue.length <= 1;
 
@@ -2767,6 +2781,14 @@ export default function App() {
           ? 'غادر المريض غرفة الفحص ودخل المريض التالي.'
           : 'Patient departed — next patient entered the room.'
     );
+
+    if (wasApproved) {
+      const uniqueSessionId = `cash-vast-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`;
+      setRewardAdSession({
+        sessionId: uniqueSessionId,
+        patientName: completedPatientName,
+      });
+    }
   };
 
   const handleEndDay = () => {
@@ -2779,7 +2801,6 @@ export default function App() {
     }
 
     const earned = save.dailyEarned ?? 0;
-    const xrEarnedToday = (save.dailyXrEarned ?? 0) + DAILY_COMPLETION_XR_BONUS;
     const spentPurchases = save.dailySpentPurchases ?? 0;
     const spentExpenses = save.dailySpentExpenses ?? 0;
     const profitBeforeDoctor = earned - spentPurchases - spentExpenses;
@@ -2792,7 +2813,6 @@ export default function App() {
       patientsTarget: dailyTargetPatients,
       patientsCompleted: dailyPatientsHandled,
       earned,
-      xrEarned: xrEarnedToday,
       spentPurchases,
       spentExpenses,
       doctorDeduction,
@@ -2806,9 +2826,6 @@ export default function App() {
     commitSaveUpdate((prev) => ({
       ...prev,
       cash: Math.max(0, prev.cash - doctorDeduction),
-      xrPoints: (prev.xrPoints ?? 0) + DAILY_COMPLETION_XR_BONUS,
-      totalXrEarned: (prev.totalXrEarned ?? 0) + DAILY_COMPLETION_XR_BONUS,
-      dailyXrEarned: (prev.dailyXrEarned ?? 0) + DAILY_COMPLETION_XR_BONUS,
       dayCompletedAwaitingNext: true,
       dayHistory: [record, ...(prev.dayHistory ?? [])].slice(0, 30),
     }));
@@ -2827,7 +2844,6 @@ export default function App() {
       dailyTargetPatients: nextTarget,
       dailyPatientsHandled: 0,
       dailyEarned: 0,
-      dailyXrEarned: 0,
       dailySpentPurchases: 0,
       dailySpentExpenses: 0,
       dailyRetakes: 0,
@@ -3195,7 +3211,8 @@ export default function App() {
             challengesModalOpen ||
             challengePromoOpen ||
             daySummaryOpen ||
-            appUpdate.updateAvailable
+            appUpdate.updateAvailable ||
+            Boolean(rewardAdSession)
           }
         ownedUpgrades={save.ownedUpgrades}
         joystickRef={joystickRef}
@@ -3208,19 +3225,15 @@ export default function App() {
         {/* Telemetry & Account Bar */}
         <div className="hud-telemetry-card pointer-events-auto flex flex-wrap items-center justify-between sm:justify-start gap-1.5 sm:gap-2.5 rounded-xl border border-slate-800 bg-[#08101C]/95 px-2.5 sm:px-3.5 py-1.5 sm:py-2 shadow-xl no-scrollbar">
           <div className="flex items-center gap-1.5 sm:gap-2.5 shrink-0">
-            <div className="flex items-center gap-1 text-emerald-400 font-mono-num font-bold text-[11px] sm:text-sm whitespace-nowrap shrink-0">
+            <div
+              className={`flex items-center gap-1 font-mono-num font-bold text-[11px] sm:text-sm whitespace-nowrap shrink-0 transition-all duration-300 ${
+                cashPopAnim
+                  ? 'scale-110 text-emerald-200 bg-emerald-500/20 ring-1 ring-emerald-400/80 px-1.5 py-0.5 rounded-lg shadow-[0_0_16px_rgba(16,185,129,0.45)]'
+                  : 'text-emerald-400'
+              }`}
+            >
               <Coins className="w-3.5 h-3.5 sm:w-4 sm:h-4 shrink-0" />
               <span>${save.cash.toLocaleString('en-US')}</span>
-            </div>
-
-            <span className="text-slate-700">|</span>
-
-            <div
-              className="flex items-center gap-1 text-amber-300 font-mono-num font-bold text-[11px] sm:text-sm whitespace-nowrap shrink-0"
-              title={isAr ? 'رصيد نقاط XR' : 'XR Points Balance'}
-            >
-              <Zap className="w-3.5 h-3.5 sm:w-4 sm:h-4 text-amber-400 shrink-0" />
-              <span>{(save.xrPoints ?? 0).toLocaleString('en-US')} XR</span>
             </div>
 
             <span className="text-slate-700">|</span>
@@ -4004,8 +4017,8 @@ export default function App() {
                   <Waves className="w-4 h-4 shrink-0" />
                   <span>
                     {isAr
-                      ? 'الدخول إلى غرفة السونار المنفصلة ($20)'
-                      : 'Enter Separate Ultrasound Suite ($20)'}
+                      ? 'الدخول إلى غرفة السونار المنفصلة ($15)'
+                      : 'Enter Separate Ultrasound Suite ($15)'}
                   </span>
                 </button>
                 <button
@@ -4331,8 +4344,6 @@ export default function App() {
           }
         }}
         cash={save.cash}
-        xrPoints={save.xrPoints ?? 0}
-        totalXrEarned={save.totalXrEarned ?? 0}
         filmDebt={save.filmDebt}
         patientsServed={save.patientsServed}
         ownedUpgrades={save.ownedUpgrades}
@@ -4475,10 +4486,19 @@ export default function App() {
         isOpen={daySummaryOpen}
         summary={activeDaySummary}
         currentCash={save.cash}
-        currentXrPoints={save.xrPoints ?? 0}
         hasWaitingRoom={hasWaitingRoom}
         dayHistory={save.dayHistory ?? []}
         onStartNewDay={handleStartNewDay}
+      />
+
+      {/* OPTIONAL REWARDED VAST AD MODAL AFTER EXAM COMPLETION */}
+      <RewardedVastAdModal
+        isOpen={Boolean(rewardAdSession)}
+        sessionId={rewardAdSession?.sessionId ?? null}
+        cash={save.cash}
+        patientName={rewardAdSession?.patientName ?? null}
+        onRewardConfirmed={handleConfirmVastCashReward}
+        onClose={() => setRewardAdSession(null)}
       />
 
       {/* DESIGNER CREDIT MILESTONE POPUP (EVERY 10 COMPLETED PATIENTS) */}

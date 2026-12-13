@@ -232,7 +232,7 @@ export const UltrasoundConsolePanel: React.FC<UltrasoundConsolePanelProps> = ({
                 {isAr ? 'لوحة فحص السونار' : 'Ultrasound Console'}
               </h3>
               <span className="font-mono-num text-[10px] font-bold text-emerald-300 shrink-0 tabular-nums">
-                $20
+                ${requestedExam.baseFee}
               </span>
             </div>
             <p className="hud-us-sub truncate text-[9.5px] sm:text-[10px] text-teal-300/80">

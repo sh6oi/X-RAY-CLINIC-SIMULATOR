@@ -3672,7 +3672,7 @@ export const RadiologyRoom3D: React.FC<RadiologyRoom3DProps> = ({
       usSignCtx.fillText('غرفة السونار · ULTRASOUND', 256, 56);
       usSignCtx.fillStyle = '#e2e8f0';
       usSignCtx.font = 'bold 22px system-ui, -apple-system, sans-serif';
-      usSignCtx.fillText('MULTI-EXAM SONOGRAPHY · $20', 256, 98);
+      usSignCtx.fillText('MULTI-EXAM SONOGRAPHY · $15', 256, 98);
     }
     const usSignTex = track(new THREE.CanvasTexture(usSignCanvas));
     usSignTex.colorSpace = THREE.SRGBColorSpace;
@@ -10456,8 +10456,8 @@ export const RadiologyRoom3D: React.FC<RadiologyRoom3DProps> = ({
             : 'Separate Ultrasound Suite Door — Click to open/close';
         case 'ULTRASOUND_MACHINE':
           return isAr
-            ? 'جهاز السونار المتقدم (6 فحوصات · $20) — انقر لفتح لوحة الفحص'
-            : 'Advanced Ultrasound Machine (6 Exams · $20) — Click to scan';
+            ? 'جهاز السونار المتقدم (6 فحوصات · $15) — انقر لفتح لوحة الفحص'
+            : 'Advanced Ultrasound Machine (6 Exams · $15) — Click to scan';
         case 'US_GEL_BOTTLE':
           return isAr
             ? 'علبة جل السونار — انقر لإمساك العلبة بيدك'
