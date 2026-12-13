@@ -60,6 +60,13 @@ export interface UltrasoundBodyPos {
   x: number;
   y: number;
 }
+export interface XrayCenterOffset {
+  /** Longitudinal offset in meters (+ = Superior/Head, - = Inferior/Feet) */
+  long: number;
+  /** Transverse offset in meters (+ = +Z table/wall axis, - = -Z table/wall axis) */
+  trans: number;
+}
+export type XraySidCm = 100 | 180;
 
 export type GraphicsQuality = 'low' | 'medium' | 'high' | 'ultra';
 
@@ -146,6 +153,8 @@ export interface ScanEvaluation {
     | 'WRONG_SIDE'
     | 'WRONG_PROJECTION'
     | 'WRONG_POSTURE'
+    | 'WRONG_CENTERING'
+    | 'WRONG_SID'
     | 'UNDEREXPOSED'
     | 'OVEREXPOSED';
   titleAr: string;

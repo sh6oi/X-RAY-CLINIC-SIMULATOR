@@ -10,6 +10,8 @@ import type {
   ScanEvaluation,
   UpgradeId,
   UpgradeItem,
+  XrayCenterOffset,
+  XraySidCm,
 } from '../types/radiology';
 import {
   formatRegionWithSide,
@@ -3122,6 +3124,111 @@ export function generatePatient(
   };
 }
 
+export const XRAY_CENTER_TOLERANCE_M = 0.055;
+export const XRAY_CENTER_MAX_OFFSET_M = 0.24;
+
+export function getRecommendedSidCm(
+  exam: ExamProtocol,
+  posture: PatientPosture
+): XraySidCm {
+  if (exam.modality !== 'XRAY') return 100;
+  if (!posture.startsWith('ERECT_')) return 100;
+  if (exam.region === 'chest') return 180;
+  if (
+    (exam.region === 'cervical' || exam.region === 'soft_tissue_neck') &&
+    posture !== 'ERECT_AP'
+  ) {
+    return 180;
+  }
+  return 100;
+}
+
+export function getXrayCollimatorFieldSize(region: BodyRegion): {
+  width: number;
+  height: number;
+} {
+  switch (region) {
+    case 'chest':
+    case 'abdomen':
+    case 'pelvis':
+    case 'ribs':
+      return {width: 0.39, height: 0.43};
+    case 'thoracic':
+    case 'lumbar':
+    case 'femur':
+    case 'tibia_fibula':
+    case 'humerus':
+    case 'forearm':
+      return {width: 0.24, height: 0.40};
+    case 'head':
+    case 'facial_bones':
+    case 'cervical':
+    case 'soft_tissue_neck':
+    case 'shoulder':
+    case 'clavicle':
+    case 'hip':
+    case 'sacrum_coccyx':
+    case 'knee':
+      return {width: 0.26, height: 0.28};
+    case 'nasal_bones':
+    case 'elbow':
+    case 'wrist':
+    case 'hand':
+    case 'ankle':
+    case 'foot':
+    case 'toes':
+    default:
+      return {width: 0.18, height: 0.22};
+  }
+}
+
+export function getXrayCenterMetrics(
+  offset: XrayCenterOffset,
+  hasLaserCollimator = false
+): {
+  distanceM: number;
+  distanceCm: number;
+  toleranceM: number;
+  accuracyPct: number;
+  aligned: boolean;
+} {
+  const distanceM = Math.hypot(offset.long, offset.trans);
+  const distanceCm = Math.round(distanceM * 100);
+  const toleranceM = hasLaserCollimator ? 0.07 : XRAY_CENTER_TOLERANCE_M;
+  const aligned = distanceM <= toleranceM;
+  const accuracyPct =
+    distanceM <= 0.015
+      ? 100
+      : Math.round(
+          Math.max(
+            0,
+            Math.min(100, (1 - Math.max(0, distanceM - 0.015) / 0.24) * 100)
+          )
+        );
+  return {
+    distanceM,
+    distanceCm,
+    toleranceM,
+    accuracyPct,
+    aligned,
+  };
+}
+
+export function getInitialXrayCenterOffset(seedId: string): XrayCenterOffset {
+  let hash = 0;
+  for (let i = 0; i < seedId.length; i++) {
+    hash = (hash * 31 + seedId.charCodeAt(i)) | 0;
+  }
+  const signLong = hash % 2 === 0 ? 1 : -1;
+  const signTrans = (hash >> 2) % 2 === 0 ? 1 : -1;
+  const longMag = 0.1 + (Math.abs(hash % 5) * 0.01);
+  const transMag = 0.06 + (Math.abs((hash >> 3) % 4) * 0.01);
+  return {
+    long: Number((signLong * longMag).toFixed(3)),
+    trans: Number((signTrans * transMag).toFixed(3)),
+  };
+}
+
 export function evaluateExposure(params: {
   exam: ExamProtocol;
   selectedRegion: BodyRegion;
@@ -3130,6 +3237,8 @@ export function evaluateExposure(params: {
   patientAge?: number;
   selectedProjection: ProjectionType;
   selectedPosture: PatientPosture;
+  xrayCenterOffset?: XrayCenterOffset;
+  xraySidCm?: XraySidCm;
   kvp: number;
   mas: number;
   shieldUsed: boolean;
@@ -3145,6 +3254,8 @@ export function evaluateExposure(params: {
     patientAge,
     selectedProjection,
     selectedPosture,
+    xrayCenterOffset,
+    xraySidCm,
     kvp,
     mas,
     shieldUsed,
@@ -3247,6 +3358,52 @@ export function evaluateExposure(params: {
       totalEarned: 0,
       filmConsumed,
     };
+  }
+
+  if (exam.modality === 'XRAY' && xraySidCm !== undefined) {
+    const recommendedSid = getRecommendedSidCm(exam, selectedPosture);
+    if (xraySidCm !== recommendedSid) {
+      return {
+        success: false,
+        reasonCode: 'WRONG_SID',
+        titleAr: 'مسافة الأنبوب (SID) غير مطابقة للبروتوكول!',
+        feedbackAr:
+          recommendedSid === 180
+            ? `فحص ${exam.titleAr} في وضعية الوقوف يتطلب إبعاد الأنبوب لمسافة SID = 180 cm لتقليل التكبير القلبي والعنقي (المضبوط حالياً: ${xraySidCm} cm).`
+            : `هذا الفحص يتطلب مسافة SID = 100 cm القياسية (المضبوط حالياً: ${xraySidCm} cm). عدّل المسافة في غرفة الأشعة وأعد التصوير.`,
+        targetRegionScanned: selectedRegion,
+        targetSideScanned: selectedSide,
+        exposureDelta: 0,
+        baseEarned: 0,
+        safetyBonus: 0,
+        qualityBonus: 0,
+        totalEarned: 0,
+        filmConsumed,
+      };
+    }
+  }
+
+  if (exam.modality === 'XRAY' && xrayCenterOffset) {
+    const centerMetrics = getXrayCenterMetrics(
+      xrayCenterOffset,
+      hasLaserCollimator
+    );
+    if (!centerMetrics.aligned) {
+      return {
+        success: false,
+        reasonCode: 'WRONG_CENTERING',
+        titleAr: 'السنتر (Central Ray) منزاح عن المنطقة!',
+        feedbackAr: `صليب ليزر الأشعة منزاح بمقدار ${centerMetrics.distanceCm} سم عن مركز ${formatRegionWithSide(selectedRegion, selectedSide, 'ar', true)} (الدقة ${centerMetrics.accuracyPct}%). وجّه السنتر إلى المنتصف حتى يصبح أخضر وأعد التصوير.`,
+        targetRegionScanned: selectedRegion,
+        targetSideScanned: selectedSide,
+        exposureDelta: 0,
+        baseEarned: 0,
+        safetyBonus: 0,
+        qualityBonus: 0,
+        totalEarned: 0,
+        filmConsumed,
+      };
+    }
   }
 
   const {
@@ -3551,12 +3708,45 @@ export const ULTRASOUND_TARGET_SPOTS: Record<
   },
 };
 
+export const ULTRASOUND_ALIGN_RADIUS = 0.14;
+
+export function getUltrasoundProbeMetrics(
+  probePos: {x: number; y: number},
+  region: keyof typeof ULTRASOUND_TARGET_SPOTS
+): {
+  distance: number;
+  accuracyPct: number;
+  aligned: boolean;
+  dx: number;
+  dy: number;
+} {
+  const spot = ULTRASOUND_TARGET_SPOTS[region];
+  const dx = spot.x - probePos.x;
+  const dy = spot.y - probePos.y;
+  const distance = Math.hypot(dx, dy);
+  const accuracyPct =
+    distance <= 0.035
+      ? 100
+      : Math.round(
+          Math.max(
+            0,
+            Math.min(100, (1 - Math.max(0, distance - 0.03) / 0.72) * 100)
+          )
+        );
+  return {
+    distance,
+    accuracyPct,
+    aligned: distance <= ULTRASOUND_ALIGN_RADIUS,
+    dx,
+    dy,
+  };
+}
+
 export function isUltrasoundProbeAligned(
   probePos: {x: number; y: number},
   region: keyof typeof ULTRASOUND_TARGET_SPOTS
 ): boolean {
-  const spot = ULTRASOUND_TARGET_SPOTS[region];
-  return Math.hypot(probePos.x - spot.x, probePos.y - spot.y) <= 0.28;
+  return getUltrasoundProbeMetrics(probePos, region).aligned;
 }
 
 export function evaluateUltrasoundScan(params: {
@@ -3574,6 +3764,7 @@ export function evaluateUltrasoundScan(params: {
   gelApplied: boolean;
   probePlaced: boolean;
   probeAligned: boolean;
+  probeAccuracyPct?: number;
   patientAge?: number;
   isUrgent?: boolean;
   ownedUpgrades: UpgradeId[];
@@ -3587,6 +3778,7 @@ export function evaluateUltrasoundScan(params: {
     gelApplied,
     probePlaced,
     probeAligned,
+    probeAccuracyPct,
     patientAge,
     isUrgent = false,
     ownedUpgrades,
@@ -3629,15 +3821,19 @@ export function evaluateUltrasoundScan(params: {
   }
 
   if (!probePlaced || !probeAligned) {
+    const accLabel =
+      typeof probeAccuracyPct === 'number'
+        ? ` (الدقة الحالية ${probeAccuracyPct}% — المطلوب 85% فأكثر)`
+        : '';
     return {
       success: false,
       reasonCode: 'WRONG_POSTURE',
       titleAr: !probePlaced
-        ? 'لم يتم وضع البروب على المريض!'
-        : 'موضع البروب بعيد عن منطقة الفحص!',
+        ? 'لم يتم مسك البروب ووضعه على المريض!'
+        : 'موضع البروب يحتاج تحديداً أدق!',
       feedbackAr: !probePlaced
-        ? `خذ بروب السونار بيدك وضعه على ${targetSpot.zoneAr} قبل بدء المسح.`
-        : `حرّك بروب السونار فوق الدائرة المضيئة عند ${targetSpot.zoneAr} حتى يتطابق باللون الأخضر ثم ابدأ الفحص.`,
+        ? `أمسك بروب السونار بيدك ثم وجّهه وضعه بدقة على ${targetSpot.zoneAr} قبل بدء المسح.`
+        : `حرّك البروب بيدك فوق جسم المريض أو من اللوحة حتى يتركز داخل الدائرة الخضراء عند ${targetSpot.zoneAr}${accLabel}.`,
       targetRegionScanned: selectedTarget,
       targetSideScanned: 'NONE',
       exposureDelta: 0,

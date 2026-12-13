@@ -1,5 +1,9 @@
 import React, {useRef} from 'react';
 import {
+  ArrowDown,
+  ArrowLeft,
+  ArrowRight,
+  ArrowUp,
   CheckCircle2,
   Crosshair,
   Droplets,
@@ -22,9 +26,11 @@ import type {
   UltrasoundTargetRegion,
 } from '../types/radiology';
 import {
+  GEL_BOTTLE_COST,
+  GEL_BOTTLE_USES,
   ULTRASOUND_TARGET_SPOTS,
+  getUltrasoundProbeMetrics,
   isPediatricPatientAge,
-  isUltrasoundProbeAligned,
 } from '../data/radiologyData';
 import {useLanguage} from '../i18n/translations';
 import {useStageScroll} from '../hooks/useStageScroll';
@@ -121,11 +127,33 @@ export const UltrasoundConsolePanel: React.FC<UltrasoundConsolePanelProps> = ({
       ? (requestedExam.region as UltrasoundTargetRegion)
       : selectedTarget;
   const targetSpot = ULTRASOUND_TARGET_SPOTS[guidedRegion];
-  const probeAligned =
-    probePlaced && isUltrasoundProbeAligned(probePos, guidedRegion);
+  const probeMetrics = getUltrasoundProbeMetrics(probePos, guidedRegion);
+  const probeAligned = probePlaced && probeMetrics.aligned;
 
   const targetPadPt = toPadPercent(targetSpot);
   const probePadPt = toPadPercent(probePos);
+
+  const nudgeProbe = (dx: number, dy: number) => {
+    if (!gelApplied) return;
+    if (!probePlaced && handTool !== 'PROBE') {
+      onPickUpProbe();
+    }
+    const nextPos: UltrasoundBodyPos = {
+      x:
+        Math.round(
+          Math.max(-0.92, Math.min(0.92, probePos.x + dx)) * 100
+        ) / 100,
+      y:
+        Math.round(
+          Math.max(-0.92, Math.min(0.92, probePos.y + dy)) * 100
+        ) / 100,
+    };
+    if (!probePlaced) {
+      onPlaceProbe(nextPos);
+    } else {
+      onMoveProbe(nextPos);
+    }
+  };
 
   const updateProbeFromClientPoint = (clientX: number, clientY: number) => {
     const el = padRef.current;
@@ -312,8 +340,8 @@ export const UltrasoundConsolePanel: React.FC<UltrasoundConsolePanelProps> = ({
               <span className="flex items-center gap-2">
                 <Droplets className="h-4 w-4 text-amber-300 shrink-0" />
                 {isAr
-                  ? 'نفد الجل — شراء علبة ($25 / 7 مرضى)'
-                  : 'Out of Gel — Buy Bottle ($25 / 7 pts)'}
+                  ? `نفد الجل — شراء علبة ($${GEL_BOTTLE_COST} / ${GEL_BOTTLE_USES} مرضى)`
+                  : `Out of Gel — Buy Bottle ($${GEL_BOTTLE_COST} / ${GEL_BOTTLE_USES} pts)`}
               </span>
               <span className="rounded bg-amber-400 px-1.5 py-0.5 font-mono-num text-[10px] font-extrabold text-slate-950">
                 {isAr ? 'المتجر' : 'SHOP'}
@@ -465,8 +493,8 @@ export const UltrasoundConsolePanel: React.FC<UltrasoundConsolePanelProps> = ({
               <div className="flex items-center justify-between text-[10px] text-slate-400">
                 <span>
                   {isAr
-                    ? 'اسحب البروب فوق جسم المريض حتى يطابق الدائرة المضيئة:'
-                    : 'Drag probe across patient body onto the glowing ring:'}
+                    ? 'وجّه البروب بيدك فوق المريض 3D أو اسحب بدقة هنا:'
+                    : 'Guide probe by hand on 3D patient or drag accurately here:'}
                 </span>
               </div>
               <div
@@ -475,7 +503,7 @@ export const UltrasoundConsolePanel: React.FC<UltrasoundConsolePanelProps> = ({
                 onPointerMove={handlePadPointerMove}
                 onPointerUp={handlePadPointerUp}
                 onPointerCancel={handlePadPointerUp}
-                className="hud-us-pad relative mx-auto h-32 sm:h-36 w-full select-none touch-none overflow-hidden rounded-xl border border-slate-700/80 bg-slate-950 cursor-crosshair"
+                className="hud-us-pad relative mx-auto h-36 sm:h-40 w-full select-none touch-none overflow-hidden rounded-xl border border-slate-700/80 bg-slate-950 cursor-crosshair"
               >
                 {/* Clinical Torso Silhouette SVG */}
                 <svg
@@ -524,43 +552,45 @@ export const UltrasoundConsolePanel: React.FC<UltrasoundConsolePanelProps> = ({
                       left: `${targetPadPt.left}%`,
                       top: `${targetPadPt.top}%`,
                     }}
-                    className="pointer-events-none absolute h-9 w-9 sm:h-11 sm:w-11 -translate-x-1/2 -translate-y-1/2 rounded-full bg-sky-400/25 blur-[2px]"
+                    className="pointer-events-none absolute h-8 w-8 sm:h-9 sm:w-9 -translate-x-1/2 -translate-y-1/2 rounded-full bg-sky-400/25 blur-[2px]"
                   />
                 )}
 
-                {/* Guided Target Spot Circle */}
+                {/* Guided Precision Target Spot Circle (matches 0.14 tolerance) */}
                 <div
                   style={{
                     left: `${targetPadPt.left}%`,
                     top: `${targetPadPt.top}%`,
                   }}
-                  className={`pointer-events-none absolute flex h-9 w-9 sm:h-11 sm:w-11 -translate-x-1/2 -translate-y-1/2 items-center justify-center rounded-full border-2 border-dashed transition-colors ${
+                  className={`pointer-events-none absolute flex h-6 w-6 sm:h-7 sm:w-7 -translate-x-1/2 -translate-y-1/2 items-center justify-center rounded-full border-2 border-dashed transition-colors ${
                     probeAligned
-                      ? 'border-emerald-400 bg-emerald-500/20'
+                      ? 'border-emerald-400 bg-emerald-500/25'
                       : 'border-amber-400 bg-amber-400/15'
                   }`}
                 >
                   <div
-                    className={`h-1.5 w-1.5 sm:h-2 sm:w-2 rounded-full ${
+                    className={`h-1.5 w-1.5 rounded-full ${
                       probeAligned ? 'bg-emerald-300' : 'bg-amber-300'
                     }`}
                   />
                 </div>
 
-                {/* Draggable Probe Marker */}
+                {/* Draggable Hand-Held Probe Crosshair Marker */}
                 {probePlaced && (
                   <div
                     style={{
                       left: `${probePadPt.left}%`,
                       top: `${probePadPt.top}%`,
                     }}
-                    className={`pointer-events-none absolute flex h-7 w-7 sm:h-8 sm:w-8 -translate-x-1/2 -translate-y-1/2 items-center justify-center rounded-full border-2 shadow-lg transition-colors ${
+                    className={`pointer-events-none absolute flex h-6 w-6 sm:h-7 sm:w-7 -translate-x-1/2 -translate-y-1/2 items-center justify-center rounded-full border-2 shadow-lg transition-colors ${
                       probeAligned
-                        ? 'border-white bg-emerald-500 text-slate-950'
-                        : 'border-teal-200 bg-teal-500 text-slate-950'
+                        ? 'border-white bg-emerald-500/90 text-slate-950'
+                        : probeMetrics.accuracyPct >= 60
+                          ? 'border-teal-100 bg-teal-500/90 text-slate-950'
+                          : 'border-amber-200 bg-amber-500/90 text-slate-950'
                     }`}
                   >
-                    <Radio className="h-3.5 w-3.5 sm:h-4 sm:w-4" />
+                    <Crosshair className="h-3.5 w-3.5" />
                   </div>
                 )}
 
@@ -573,22 +603,90 @@ export const UltrasoundConsolePanel: React.FC<UltrasoundConsolePanelProps> = ({
                 </span>
               </div>
 
-              <div
-                className={`flex items-center justify-between rounded-lg border px-2.5 py-1.5 text-[10.5px] font-bold ${
-                  probeAligned
-                    ? 'border-emerald-400/50 bg-emerald-500/15 text-emerald-200'
-                    : 'border-amber-400/40 bg-amber-500/10 text-amber-200'
-                }`}
-              >
-                <span className="truncate">
-                  {probeAligned
-                    ? isAr
-                      ? `البروب في المكان المناسب (${targetSpot.zoneAr}) ✓`
-                      : `Probe aligned (${targetSpot.zoneEn}) ✓`
-                    : isAr
-                      ? `المطلوب: ${targetSpot.zoneAr}`
-                      : `Target: ${targetSpot.zoneEn}`}
-                </span>
+              {/* Precision Alignment Meter + Micro-Adjust Hand Nudge Controls */}
+              <div className="space-y-1.5 rounded-lg border border-slate-800 bg-slate-950/80 p-2">
+                <div className="flex items-center justify-between text-[10.5px] font-bold">
+                  <span
+                    className={
+                      probeAligned
+                        ? 'text-emerald-300'
+                        : probeMetrics.accuracyPct >= 60
+                          ? 'text-teal-300'
+                          : 'text-amber-300'
+                    }
+                  >
+                    {probePlaced
+                      ? isAr
+                        ? `دقة التمركز: ${probeMetrics.accuracyPct}% ${probeAligned ? '✓' : '(المطلوب 85%+)'}`
+                        : `Precision: ${probeMetrics.accuracyPct}% ${probeAligned ? '✓' : '(Need 85%+)'}`
+                      : isAr
+                        ? `المطلوب: ${targetSpot.zoneAr}`
+                        : `Target: ${targetSpot.zoneEn}`}
+                  </span>
+                  {probePlaced && !probeAligned && (
+                    <span className="text-[10px] text-amber-200 font-mono-num">
+                      {probeMetrics.dy > 0.08 ? '↑ ' : probeMetrics.dy < -0.08 ? '↓ ' : ''}
+                      {probeMetrics.dx > 0.08 ? '→' : probeMetrics.dx < -0.08 ? '←' : ''}
+                    </span>
+                  )}
+                </div>
+                <div className="h-1.5 w-full overflow-hidden rounded-full bg-slate-800">
+                  <div
+                    style={{width: `${probePlaced ? probeMetrics.accuracyPct : 0}%`}}
+                    className={`h-full transition-all duration-150 ${
+                      probeAligned
+                        ? 'bg-emerald-400'
+                        : probeMetrics.accuracyPct >= 60
+                          ? 'bg-teal-400'
+                          : 'bg-amber-400'
+                    }`}
+                  />
+                </div>
+                <div className="flex items-center justify-between gap-1.5 pt-0.5">
+                  <span className="truncate text-[10px] text-slate-400">
+                    {probeAligned
+                      ? isAr
+                        ? `${targetSpot.zoneAr} متطابق تماماً ✓`
+                        : `${targetSpot.zoneEn} Locked ✓`
+                      : isAr
+                        ? 'توجيه يدوي دقيق:'
+                        : 'Fine Hand Nudge:'}
+                  </span>
+                  <div dir="ltr" className="flex items-center gap-1 shrink-0">
+                    <button
+                      type="button"
+                      onClick={() => nudgeProbe(-0.03, 0)}
+                      className="flex h-6 w-6 items-center justify-center rounded border border-slate-700 bg-slate-900 text-slate-200 hover:border-teal-400 hover:text-white cursor-pointer"
+                      aria-label="Nudge left"
+                    >
+                      <ArrowLeft className="h-3 w-3" />
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => nudgeProbe(0, 0.03)}
+                      className="flex h-6 w-6 items-center justify-center rounded border border-slate-700 bg-slate-900 text-slate-200 hover:border-teal-400 hover:text-white cursor-pointer"
+                      aria-label="Nudge up"
+                    >
+                      <ArrowUp className="h-3 w-3" />
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => nudgeProbe(0, -0.03)}
+                      className="flex h-6 w-6 items-center justify-center rounded border border-slate-700 bg-slate-900 text-slate-200 hover:border-teal-400 hover:text-white cursor-pointer"
+                      aria-label="Nudge down"
+                    >
+                      <ArrowDown className="h-3 w-3" />
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => nudgeProbe(0.03, 0)}
+                      className="flex h-6 w-6 items-center justify-center rounded border border-slate-700 bg-slate-900 text-slate-200 hover:border-teal-400 hover:text-white cursor-pointer"
+                      aria-label="Nudge right"
+                    >
+                      <ArrowRight className="h-3 w-3" />
+                    </button>
+                  </div>
+                </div>
               </div>
             </div>
           )}

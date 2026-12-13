@@ -56,6 +56,8 @@ import type {
   UltrasoundTargetRegion,
   UpgradeId,
   WorkspaceTab,
+  XrayCenterOffset,
+  XraySidCm,
 } from './types/radiology';
 import {
   BULK_CARTON_COST,
@@ -79,7 +81,11 @@ import {
   getEffectiveExamRanges,
   getEffectiveUltrasoundProtocol,
   getExamById,
+  getInitialXrayCenterOffset,
   getRadiographImage,
+  getRecommendedSidCm,
+  getUltrasoundProbeMetrics,
+  getXrayCenterMetrics,
   isPediatricPatientAge,
   isUltrasoundProbeAligned,
   resolveAssetUrl,
@@ -125,7 +131,7 @@ import {DaySummaryModal} from './components/DaySummaryModal';
 import {ExposureConsolePanel} from './components/ExposureConsolePanel';
 import {UltrasoundConsolePanel} from './components/UltrasoundConsolePanel';
 import {UpdateNotificationBanner} from './components/UpdateNotificationBanner';
-import {RewardedVastAdModal} from './components/RewardedVastAdModal';
+import {XrayCenteringPanel} from './components/XrayCenteringPanel';
 import {PWAInstallButton} from './components/PWAInstallButton';
 import {PatientPostureMenu} from './components/PatientPostureMenu';
 import {PatientRegionMenu} from './components/PatientRegionMenu';
@@ -393,6 +399,11 @@ export default function App() {
   const [mas, setMas] = useState<number>(2.5);
   const [shieldUsed, setShieldUsed] = useState<boolean>(false);
   const [breathHeld, setBreathHeld] = useState<boolean>(false);
+  const [xrayCenterOffset, setXrayCenterOffset] = useState<XrayCenterOffset>(() =>
+    getInitialXrayCenterOffset('initial-chest')
+  );
+  const [selectedSidCm, setSelectedSidCm] = useState<XraySidCm>(100);
+  const prevXrayPatientIdRef = useRef<string | null>(null);
 
   // Exposure, Developing, Patient Speech & Case Approval
   const [isExposing, setIsExposing] = useState<boolean>(false);
@@ -434,12 +445,7 @@ export default function App() {
   const [designerPopupOpen, setDesignerPopupOpen] = useState<boolean>(false);
   const [designerMilestoneCount, setDesignerMilestoneCount] =
     useState<number>(10);
-  const [rewardAdSession, setRewardAdSession] = useState<{
-    sessionId: string;
-    patientName: string;
-  } | null>(null);
   const [cashPopAnim, setCashPopAnim] = useState<boolean>(false);
-  const claimedRewardSessionsRef = useRef<Set<string>>(new Set());
   const cashPopTimerRef = useRef<number | null>(null);
 
   // Toast message
@@ -682,6 +688,18 @@ export default function App() {
           triggerPatientSpeech(
             'أشعر أن وضعيتي كانت خاطئة.. هل سنعيد التصوير؟',
             'That posture felt wrong... do we have to retake it?'
+          );
+          break;
+        case 'WRONG_CENTERING':
+          triggerPatientSpeech(
+            'يبدو أن ضوء الأشعة لم يكن على منتصف المنطقة المصابة!',
+            'The collimator light crosshair was off-center from the target!'
+          );
+          break;
+        case 'WRONG_SID':
+          triggerPatientSpeech(
+            'هل مسافة الأنبوب (SID) مناسبة لهذا التصوير؟',
+            'Was the tube distance (SID) right for this exam?'
           );
           break;
         case 'UNDEREXPOSED':
@@ -1119,8 +1137,7 @@ export default function App() {
     appUpdate.updateAvailable ||
     isExposing ||
     isDeveloping ||
-    challengePromoOpen ||
-    Boolean(rewardAdSession);
+    challengePromoOpen;
 
   // Periodic center-screen challenge reminder while the one-time challenge is AVAILABLE
   useEffect(() => {
@@ -1185,6 +1202,7 @@ export default function App() {
   const hasLeadShield = save.ownedUpgrades.includes('lead_shield');
   const hasDosimeter = save.ownedUpgrades.includes('dosimeter_badge');
   const hasTubeCooler = save.ownedUpgrades.includes('tube_cooler');
+  const hasLaserCollimator = save.ownedUpgrades.includes('collimator_laser');
   const hasCT = save.ownedUpgrades.includes('ct_scanner');
   const hasMRI = save.ownedUpgrades.includes('mri_suite');
 
@@ -1284,6 +1302,25 @@ export default function App() {
     : 'TABLE_BUCKY';
   const cassetteReady =
     hasDR || isBoreScan || isUltrasoundExam || cassetteState === requiredCassetteSlot;
+
+  const xrayCenterMetrics = useMemo(
+    () => getXrayCenterMetrics(xrayCenterOffset, hasLaserCollimator),
+    [xrayCenterOffset, hasLaserCollimator]
+  );
+  const recommendedSidCm = getRecommendedSidCm(requestedExam, selectedPosture);
+
+  useEffect(() => {
+    const pid = activePatient?.id ?? null;
+    if (!pid || prevXrayPatientIdRef.current === pid) return;
+    prevXrayPatientIdRef.current = pid;
+    if (requestedExam.modality === 'XRAY') {
+      setXrayCenterOffset(getInitialXrayCenterOffset(pid));
+      setSelectedSidCm(100);
+    } else {
+      setXrayCenterOffset({long: 0, trans: 0});
+      setSelectedSidCm(100);
+    }
+  }, [activePatient?.id, requestedExam.modality]);
 
   const deriveProjectionFromState = (
     posture: PatientPosture,
@@ -1447,6 +1484,13 @@ export default function App() {
     if (region !== selectedRegion || resolvedSide !== selectedSide) {
       registerPatientMovement();
     }
+    if (region !== selectedRegion && requestedExam.modality === 'XRAY') {
+      setXrayCenterOffset(
+        getInitialXrayCenterOffset(
+          `${activePatient?.id ?? 'pt'}-${region}-${resolvedSide}`
+        )
+      );
+    }
     setSelectedRegion(region);
     setSelectedSide(resolvedSide);
     setSelectedProjection(
@@ -1476,6 +1520,16 @@ export default function App() {
     }
     if (posture !== selectedPosture) {
       registerPatientMovement();
+    }
+    if (
+      posture.startsWith('ERECT_') !== selectedPosture.startsWith('ERECT_') &&
+      requestedExam.modality === 'XRAY'
+    ) {
+      setXrayCenterOffset(
+        getInitialXrayCenterOffset(
+          `${activePatient?.id ?? 'pt'}-${selectedRegion}-${posture}`
+        )
+      );
     }
     setSelectedPosture(posture);
 
@@ -1737,7 +1791,25 @@ export default function App() {
   };
 
   const handleMoveUltrasoundProbe = (pos: UltrasoundBodyPos) => {
+    const prevAligned =
+      usProbePlaced && isUltrasoundProbeAligned(usProbePos, activeUsGuidedRegion);
+    const nextAligned = isUltrasoundProbeAligned(pos, activeUsGuidedRegion);
+    if (!prevAligned && nextAligned) {
+      soundFx.playPurchase();
+    }
     setUsProbePos(pos);
+  };
+
+  const handleUsProbeTouchMove = (
+    pos: UltrasoundBodyPos,
+    placeIfNeeded: boolean
+  ) => {
+    if (isExposing || isDeveloping || caseApproved || !usGelApplied) return;
+    if (placeIfNeeded && !usProbePlaced) {
+      handlePlaceUltrasoundProbe(pos);
+      return;
+    }
+    handleMoveUltrasoundProbe(pos);
   };
 
   const handleAutoCalibrateUltrasound = () => {
@@ -1817,9 +1889,11 @@ export default function App() {
       return;
     }
 
-    const probeAligned =
-      usProbePlaced &&
-      isUltrasoundProbeAligned(usProbePos, activeUsGuidedRegion);
+    const probeMetrics = getUltrasoundProbeMetrics(
+      usProbePos,
+      activeUsGuidedRegion
+    );
+    const probeAligned = usProbePlaced && probeMetrics.aligned;
 
     soundFx.playExpose();
     setIsExposing(true);
@@ -1836,6 +1910,7 @@ export default function App() {
       gelApplied: usGelApplied,
       probePlaced: usProbePlaced,
       probeAligned,
+      probeAccuracyPct: probeMetrics.accuracyPct,
       patientAge: activePatient.age,
       isUrgent: Boolean(activePatient.isUrgent),
       ownedUpgrades: save.ownedUpgrades,
@@ -2159,6 +2234,14 @@ export default function App() {
           if (techLocation === 'ULTRASOUND_ROOM') {
             if (usHandTool === 'GEL_BOTTLE' && !usGelApplied) {
               handleApplyUltrasoundGel();
+            } else if (usGelApplied && usHandTool !== 'PROBE' && !usProbePlaced) {
+              setUsConsoleOpen(true);
+              soundFx.playPurchase();
+              showToast(
+                isAr
+                  ? 'تم وضع الجل ✓ — أمسك البروب بيدك من جانب الجهاز ثم وجّهه على جسم المريض!'
+                  : 'Gel applied ✓ — Pick up the probe from the machine and guide it on the patient!'
+              );
             } else if (usHandTool === 'PROBE' && !usProbePlaced) {
               handlePlaceUltrasoundProbe();
               setUsConsoleOpen(true);
@@ -2167,8 +2250,8 @@ export default function App() {
               soundFx.playPurchase();
               showToast(
                 isAr
-                  ? 'تم فتح لوحة السونار — ضع الجل ثم حرّك البروب للمكان المناسب.'
-                  : 'Ultrasound console opened — apply gel then move probe to target.'
+                  ? 'اسحب البروب بيدك فوق المريض أو من اللوحة لتحديد المنطقة بدقة.'
+                  : 'Drag the probe by hand on the patient or pad to target accurately.'
               );
             }
           } else {
@@ -2350,15 +2433,16 @@ export default function App() {
               : `Exam spot: ${spot.zoneEn} — Pick up the gel bottle first!`
           );
           setUsConsoleOpen(true);
-        } else if (usHandTool === 'PROBE' || usProbePlaced) {
-          const spot = ULTRASOUND_TARGET_SPOTS[activeUsGuidedRegion];
-          handlePlaceUltrasoundProbe({x: spot.x, y: spot.y});
+        } else if (usHandTool === 'PROBE' && !usProbePlaced) {
+          handlePlaceUltrasoundProbe();
+          setUsConsoleOpen(true);
+        } else if (usProbePlaced) {
           setUsConsoleOpen(true);
         } else {
           showToast(
             isAr
-              ? 'تم وضع الجل هنا ✓ — الآن خذ البروب من جانب الجهاز بيدك!'
-              : 'Gel applied here ✓ — Now pick up the ultrasound probe!'
+              ? 'تم وضع الجل هنا ✓ — الآن أمسك البروب بيدك من جانب الجهاز ثم وجّهه على الجسم!'
+              : 'Gel applied here ✓ — Pick up the probe in hand and guide it over the body!'
           );
           setUsConsoleOpen(true);
         }
@@ -2406,6 +2490,10 @@ export default function App() {
     setSelectedSide(autoSide);
     setSelectedPosture(requestedExam.recommendedPosture);
     setSelectedProjection(requestedExam.recommendedProjection);
+    setXrayCenterOffset({long: 0, trans: 0});
+    setSelectedSidCm(
+      getRecommendedSidCm(requestedExam, requestedExam.recommendedPosture)
+    );
     setKvp(
       Math.round(
         (effectiveRanges.kvpRange[0] + effectiveRanges.kvpRange[1]) / 2
@@ -2510,6 +2598,9 @@ export default function App() {
       patientAge: activePatient.age,
       selectedProjection: effectiveProjection,
       selectedPosture,
+      xrayCenterOffset:
+        requestedExam.modality === 'XRAY' ? xrayCenterOffset : undefined,
+      xraySidCm: requestedExam.modality === 'XRAY' ? selectedSidCm : undefined,
       kvp,
       mas,
       shieldUsed: hasLeadShield && shieldUsed,
@@ -2672,6 +2763,13 @@ export default function App() {
 
     setCaseApproved(true);
     setPcOpen(false);
+    setCashPopAnim(true);
+    if (cashPopTimerRef.current) {
+      window.clearTimeout(cashPopTimerRef.current);
+    }
+    cashPopTimerRef.current = window.setTimeout(() => {
+      setCashPopAnim(false);
+    }, 1800);
     if (nextServedCount > 0 && nextServedCount % 10 === 0) {
       setDesignerMilestoneCount(nextServedCount);
       setDesignerPopupOpen(true);
@@ -2696,48 +2794,10 @@ export default function App() {
     }
   };
 
-  const handleConfirmVastCashReward = useCallback(
-    (sessionId: string): boolean => {
-      if (!rewardAdSession || rewardAdSession.sessionId !== sessionId) {
-        return false;
-      }
-      if (claimedRewardSessionsRef.current.has(sessionId)) {
-        return false;
-      }
-      claimedRewardSessionsRef.current.add(sessionId);
-
-      commitSaveUpdate((prev) => ({
-        ...prev,
-        cash: prev.cash + 10,
-        totalRevenue: prev.totalRevenue + 10,
-        dailyEarned: (prev.dailyEarned ?? 0) + 10,
-      }));
-
-      soundFx.playCashEarned();
-      setCashPopAnim(true);
-      if (cashPopTimerRef.current) {
-        window.clearTimeout(cashPopTimerRef.current);
-      }
-      cashPopTimerRef.current = window.setTimeout(() => {
-        setCashPopAnim(false);
-      }, 1800);
-
-      showToast(
-        isAr
-          ? 'تمت إضافة +$10 إضافية إلى رصيدك بعد اكتمال الإعلان!'
-          : '+$10 bonus cash added to your balance after ad completion!'
-      );
-      return true;
-    },
-    [rewardAdSession, commitSaveUpdate, isAr, showToast]
-  );
-
   const handleFinishExamAndNextPatient = () => {
     if (!activePatient || isExposing || isDeveloping) return;
 
     const departingId = activePatient.id;
-    const completedPatientName = activePatient.nameAr;
-    const wasApproved = caseApproved;
     const willFinishAllToday =
       dailyPatientsHandled + 1 >= dailyTargetPatients && queue.length <= 1;
 
@@ -2756,6 +2816,7 @@ export default function App() {
     setCrExposedPending(false);
     setCaseApproved(false);
     setBreathHeld(false);
+    setSelectedSidCm(100);
     setUsHandTool('NONE');
     setUsGelApplied(false);
     setUsProbePlaced(false);
@@ -2781,14 +2842,6 @@ export default function App() {
           ? 'غادر المريض غرفة الفحص ودخل المريض التالي.'
           : 'Patient departed — next patient entered the room.'
     );
-
-    if (wasApproved) {
-      const uniqueSessionId = `cash-vast-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`;
-      setRewardAdSession({
-        sessionId: uniqueSessionId,
-        patientName: completedPatientName,
-      });
-    }
   };
 
   const handleEndDay = () => {
@@ -2861,6 +2914,7 @@ export default function App() {
     setCrExposedPending(false);
     setCaseApproved(false);
     setBreathHeld(false);
+    setSelectedSidCm(100);
     setUsHandTool('NONE');
     setUsGelApplied(false);
     setUsProbePlaced(false);
@@ -3183,6 +3237,14 @@ export default function App() {
           selectedRegion={selectedRegion}
           selectedSide={selectedSide}
           selectedPosture={selectedPosture}
+          xrayCenterOffset={
+            requestedExam.modality === 'XRAY'
+              ? xrayCenterOffset
+              : {long: 0, trans: 0}
+          }
+          xraySidCm={selectedSidCm}
+          kvp={kvp}
+          mas={mas}
           techLocation={techLocation}
           doorClosed={doorClosed}
           ctDoorOpen={ctDoorOpen}
@@ -3211,13 +3273,14 @@ export default function App() {
             challengesModalOpen ||
             challengePromoOpen ||
             daySummaryOpen ||
-            appUpdate.updateAvailable ||
-            Boolean(rewardAdSession)
+            appUpdate.updateAvailable
           }
         ownedUpgrades={save.ownedUpgrades}
         joystickRef={joystickRef}
         onTechZoneChange={handleTechZoneChange}
         onSceneInteract={handleSceneInteract}
+        onUsProbeTouchMove={handleUsProbeTouchMove}
+        onXrayCenterMove={setXrayCenterOffset}
       />
 
       {/* TOP BAR HUD */}
@@ -3653,9 +3716,44 @@ export default function App() {
           isExposing={isExposing}
           isDeveloping={isDeveloping}
           caseApproved={caseApproved}
+          xrayCenterAligned={xrayCenterMetrics.aligned}
+          xrayCenterAccuracyPct={xrayCenterMetrics.accuracyPct}
+          xraySidCm={selectedSidCm}
+          recommendedSidCm={recommendedSidCm}
           onClose={() => setConsoleOpen(false)}
         />
       )}
+
+      {/* IN-ROOM X-RAY CR CENTERING & SID ALIGNMENT PANEL */}
+      {techLocation === 'ROOM' &&
+        requestedExam.modality === 'XRAY' &&
+        !crExposedPending &&
+        !caseApproved &&
+        !pcOpen &&
+        !patientMenuOpen &&
+        !regionMenuOpen &&
+        !requisitionOpen &&
+        !allDayPatientsDone &&
+        !daySummaryOpen &&
+        !controlsModalOpen &&
+        !challengesModalOpen &&
+        !designerPopupOpen && (
+          <XrayCenteringPanel
+            requestedExam={requestedExam}
+            selectedRegion={selectedRegion}
+            selectedSide={selectedSide}
+            selectedPosture={selectedPosture}
+            centerOffset={xrayCenterOffset}
+            onChangeCenter={setXrayCenterOffset}
+            sidCm={selectedSidCm}
+            onChangeSid={setSelectedSidCm}
+            hasLaserCollimator={hasLaserCollimator}
+            hasProtocolAssist={hasProtocolAssist}
+            onAutoCalibrate={handleAutoCalibrate}
+            locked={isExposing || isDeveloping}
+            joystickPreset={joystickConfig.preset}
+          />
+        )}
 
       {/* SEPARATE ULTRASOUND SUITE CONTROL CONSOLE */}
       {techLocation === 'ULTRASOUND_ROOM' && usConsoleOpen && !pcOpen && (
@@ -4489,16 +4587,6 @@ export default function App() {
         hasWaitingRoom={hasWaitingRoom}
         dayHistory={save.dayHistory ?? []}
         onStartNewDay={handleStartNewDay}
-      />
-
-      {/* OPTIONAL REWARDED VAST AD MODAL AFTER EXAM COMPLETION */}
-      <RewardedVastAdModal
-        isOpen={Boolean(rewardAdSession)}
-        sessionId={rewardAdSession?.sessionId ?? null}
-        cash={save.cash}
-        patientName={rewardAdSession?.patientName ?? null}
-        onRewardConfirmed={handleConfirmVastCashReward}
-        onClose={() => setRewardAdSession(null)}
       />
 
       {/* DESIGNER CREDIT MILESTONE POPUP (EVERY 10 COMPLETED PATIENTS) */}

@@ -15,10 +15,16 @@ import type {
   UltrasoundHandTool,
   UltrasoundTargetRegion,
   UpgradeId,
+  XrayCenterOffset,
+  XraySidCm,
 } from '../types/radiology';
 import {
   CLINIC_ROOM_IMAGE,
   ULTRASOUND_TARGET_SPOTS,
+  XRAY_CENTER_MAX_OFFSET_M,
+  getUltrasoundProbeMetrics,
+  getXrayCenterMetrics,
+  getXrayCollimatorFieldSize,
   isUltrasoundProbeAligned,
 } from '../data/radiologyData';
 import {
@@ -85,8 +91,14 @@ interface RadiologyRoom3DProps {
   paused?: boolean;
   ownedUpgrades: UpgradeId[];
   joystickRef: React.MutableRefObject<{x: number; y: number}>;
+  xrayCenterOffset?: XrayCenterOffset;
+  xraySidCm?: XraySidCm;
+  kvp?: number;
+  mas?: number;
   onTechZoneChange?: (loc: TechLocation) => void;
   onSceneInteract: (action: SceneTargetAction) => void;
+  onUsProbeTouchMove?: (pos: UltrasoundBodyPos, placeIfNeeded: boolean) => void;
+  onXrayCenterMove?: (offset: XrayCenterOffset) => void;
 }
 
 interface HotspotLocalMeta {
@@ -145,6 +157,11 @@ const _fwd = new THREE.Vector3();
 const _right = new THREE.Vector3();
 const _headWorldPos = new THREE.Vector3();
 const _headProj = new THREE.Vector3();
+const _usLocalHit = new THREE.Vector3();
+const _xrayDragPlane = new THREE.Plane(new THREE.Vector3(0, 1, 0), -1.03);
+const _xrayDragHitPt = new THREE.Vector3();
+const _xrayPlaneNormal = new THREE.Vector3();
+const _xrayDragRaycaster = new THREE.Raycaster();
 
 function canStandAt(
   x: number,
@@ -266,9 +283,11 @@ function getTargetBodyYaw(posture: PatientPosture): number {
     case 'ERECT_RIGHT_LAT':
       return Math.PI;
     case 'ERECT_RAO':
+      return (3 * Math.PI) / 4;
     case 'TABLE_RPO':
       return Math.PI / 4;
     case 'ERECT_LAO':
+      return Math.PI / 4;
     case 'TABLE_LPO':
       return (3 * Math.PI) / 4;
   }
@@ -975,14 +994,21 @@ function createDoorStatusBadgeTexture(
   return tex;
 }
 
-function createTubeHeadDisplayTexture(): THREE.CanvasTexture {
-  const canvas = document.createElement('canvas');
-  canvas.width = 512;
-  canvas.height = 256;
-  const ctx = canvas.getContext('2d')!;
+function drawTubeHeadDisplayCanvas(
+  canvas: HTMLCanvasElement,
+  opts: {
+    sidCm: number;
+    kvp: number;
+    mas: number;
+    aligned: boolean;
+    isXray: boolean;
+  }
+) {
+  const ctx = canvas.getContext('2d');
+  if (!ctx) return;
   ctx.fillStyle = '#06111e';
   ctx.fillRect(0, 0, 512, 256);
-  ctx.strokeStyle = '#14B8A6';
+  ctx.strokeStyle = opts.aligned ? '#10B981' : '#14B8A6';
   ctx.lineWidth = 6;
   ctx.strokeRect(8, 8, 496, 240);
 
@@ -992,19 +1018,23 @@ function createTubeHeadDisplayTexture(): THREE.CanvasTexture {
   ctx.fillStyle = '#5EEAD4';
   ctx.font = 'bold 24px monospace';
   ctx.textAlign = 'left';
-  ctx.fillText('HV TUBE HEAD · SID 110cm', 30, 48);
-  ctx.fillStyle = '#10B981';
-  ctx.fillRect(390, 26, 92, 30);
+  ctx.fillText(`HV TUBE HEAD · SID ${opts.sidCm}cm`, 30, 48);
+  ctx.fillStyle = opts.aligned || !opts.isXray ? '#10B981' : '#F59E0B';
+  ctx.fillRect(366, 26, 118, 30);
   ctx.fillStyle = '#042F2E';
-  ctx.font = 'bold 18px monospace';
+  ctx.font = 'bold 16px monospace';
   ctx.textAlign = 'center';
-  ctx.fillText('READY', 436, 47);
+  ctx.fillText(
+    !opts.isXray ? 'STANDBY' : opts.aligned ? 'CR OK' : 'ALIGN CR',
+    425,
+    47
+  );
 
-  // Main kVp / mAs / Angle boxes
+  // Main kVp / mAs / SID boxes
   const cells = [
-    {lbl: 'TUBE kVp', val: '120', col: '#38BDF8', x: 24},
-    {lbl: 'CURRENT mAs', val: '4.0', col: '#34D399', x: 184},
-    {lbl: 'GANTRY TILT', val: '0.0°', col: '#FBBF24', x: 344},
+    {lbl: 'TUBE kVp', val: String(Math.round(opts.kvp)), col: '#38BDF8', x: 24},
+    {lbl: 'CURRENT mAs', val: opts.mas.toFixed(1), col: '#34D399', x: 184},
+    {lbl: 'SID (CM)', val: String(opts.sidCm), col: '#FBBF24', x: 344},
   ];
   cells.forEach((c) => {
     ctx.fillStyle = '#0B1D33';
@@ -1016,7 +1046,7 @@ function createTubeHeadDisplayTexture(): THREE.CanvasTexture {
     ctx.font = 'bold 15px monospace';
     ctx.fillText(c.lbl, c.x + 72, 104);
     ctx.fillStyle = c.col;
-    ctx.font = 'bold 42px monospace';
+    ctx.font = 'bold 40px monospace';
     ctx.fillText(c.val, c.x + 72, 162);
   });
 
@@ -1030,11 +1060,96 @@ function createTubeHeadDisplayTexture(): THREE.CanvasTexture {
   ctx.textAlign = 'left';
   ctx.fillText('ANODE HU: 18%', 92, 223);
 
-  ctx.fillStyle = '#0C3547';
+  ctx.fillStyle = opts.aligned ? '#064E3B' : '#0C3547';
   ctx.fillRect(268, 200, 220, 34);
-  ctx.fillStyle = '#67E8F9';
+  ctx.fillStyle = opts.aligned ? '#6EE7B7' : '#67E8F9';
   ctx.textAlign = 'center';
-  ctx.fillText('CROSSHAIR LASER ON', 378, 223);
+  ctx.fillText(
+    opts.isXray
+      ? opts.aligned
+        ? 'CR CENTER ALIGNED'
+        : 'CROSSHAIR LASER ON'
+      : 'COL LIGHT OFF',
+    378,
+    223
+  );
+}
+
+function createTubeHeadDisplayTexture(): THREE.CanvasTexture {
+  const canvas = document.createElement('canvas');
+  canvas.width = 512;
+  canvas.height = 256;
+  drawTubeHeadDisplayCanvas(canvas, {
+    sidCm: 100,
+    kvp: 115,
+    mas: 2.5,
+    aligned: false,
+    isXray: true,
+  });
+  const tex = new THREE.CanvasTexture(canvas);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  return tex;
+}
+
+function createCollimatorLightFieldTexture(): THREE.CanvasTexture {
+  const canvas = document.createElement('canvas');
+  canvas.width = 256;
+  canvas.height = 256;
+  const ctx = canvas.getContext('2d')!;
+  ctx.clearRect(0, 0, 256, 256);
+
+  // Soft rectangular illuminated field glow
+  ctx.fillStyle = 'rgba(255, 255, 255, 0.16)';
+  ctx.fillRect(10, 10, 236, 236);
+
+  // Outer collimator aperture frame
+  ctx.strokeStyle = 'rgba(255, 255, 255, 0.96)';
+  ctx.lineWidth = 5;
+  ctx.strokeRect(10, 10, 236, 236);
+
+  // Corner L-brackets for crisp radiographic border
+  ctx.lineWidth = 8;
+  const cLen = 34;
+  [
+    [10, 10, 1, 1],
+    [246, 10, -1, 1],
+    [10, 246, 1, -1],
+    [246, 246, -1, -1],
+  ].forEach(([x, y, dx, dy]) => {
+    ctx.beginPath();
+    ctx.moveTo(x, y + dy * cLen);
+    ctx.lineTo(x, y);
+    ctx.lineTo(x + dx * cLen, y);
+    ctx.stroke();
+  });
+
+  // Dashed alignment axes
+  ctx.save();
+  ctx.setLineDash([8, 8]);
+  ctx.strokeStyle = 'rgba(255, 255, 255, 0.62)';
+  ctx.lineWidth = 2;
+  ctx.beginPath();
+  ctx.moveTo(128, 16);
+  ctx.lineTo(128, 240);
+  ctx.moveTo(16, 128);
+  ctx.lineTo(240, 128);
+  ctx.stroke();
+  ctx.restore();
+
+  // Central CR Crosshair
+  ctx.strokeStyle = 'rgba(255, 255, 255, 1)';
+  ctx.lineWidth = 4;
+  ctx.beginPath();
+  ctx.moveTo(104, 128);
+  ctx.lineTo(152, 128);
+  ctx.moveTo(128, 104);
+  ctx.lineTo(128, 152);
+  ctx.stroke();
+
+  ctx.beginPath();
+  ctx.arc(128, 128, 14, 0, Math.PI * 2);
+  ctx.lineWidth = 2.5;
+  ctx.stroke();
 
   const tex = new THREE.CanvasTexture(canvas);
   tex.colorSpace = THREE.SRGBColorSpace;
@@ -1754,8 +1869,14 @@ export const RadiologyRoom3D: React.FC<RadiologyRoom3DProps> = ({
   paused = false,
   ownedUpgrades,
   joystickRef,
+  xrayCenterOffset = {long: 0, trans: 0},
+  xraySidCm = 100,
+  kvp = 115,
+  mas = 2.5,
   onTechZoneChange,
   onSceneInteract,
+  onUsProbeTouchMove,
+  onXrayCenterMove,
 }) => {
   const mountRef = useRef<HTMLDivElement | null>(null);
   const speechBubbleRef = useRef<HTMLDivElement | null>(null);
@@ -1797,7 +1918,14 @@ export const RadiologyRoom3D: React.FC<RadiologyRoom3DProps> = ({
   const modalityRef = useRef(requestedExam.modality);
   const ownedUpgradesRef = useRef<UpgradeId[]>(ownedUpgrades);
   const onSceneInteractRef = useRef(onSceneInteract);
+  const onUsProbeTouchMoveRef = useRef(onUsProbeTouchMove);
+  const onXrayCenterMoveRef = useRef(onXrayCenterMove);
   const onTechZoneChangeRef = useRef(onTechZoneChange);
+  const xrayCenterOffsetRef = useRef<XrayCenterOffset>(xrayCenterOffset);
+  const xraySidCmRef = useRef<XraySidCm>(xraySidCm);
+  const kvpRef = useRef<number>(kvp);
+  const masRef = useRef<number>(mas);
+  const updateTubeHeadHudRef = useRef<(() => void) | null>(null);
   const resumeLoopRef = useRef<(() => void) | null>(null);
   const suppressAutoCamRef = useRef<boolean>(false);
   const cameraMoveActiveRef = useRef<boolean>(true);
@@ -1971,6 +2099,28 @@ export const RadiologyRoom3D: React.FC<RadiologyRoom3DProps> = ({
   useEffect(() => {
     onSceneInteractRef.current = onSceneInteract;
   }, [onSceneInteract]);
+  useEffect(() => {
+    onUsProbeTouchMoveRef.current = onUsProbeTouchMove;
+  }, [onUsProbeTouchMove]);
+  useEffect(() => {
+    onXrayCenterMoveRef.current = onXrayCenterMove;
+  }, [onXrayCenterMove]);
+  useEffect(() => {
+    xrayCenterOffsetRef.current = xrayCenterOffset;
+    updateTubeHeadHudRef.current?.();
+  }, [xrayCenterOffset]);
+  useEffect(() => {
+    xraySidCmRef.current = xraySidCm;
+    updateTubeHeadHudRef.current?.();
+  }, [xraySidCm]);
+  useEffect(() => {
+    kvpRef.current = kvp;
+    updateTubeHeadHudRef.current?.();
+  }, [kvp]);
+  useEffect(() => {
+    masRef.current = mas;
+    updateTubeHeadHudRef.current?.();
+  }, [mas]);
   useEffect(() => {
     onTechZoneChangeRef.current = onTechZoneChange;
   }, [onTechZoneChange]);
@@ -2345,6 +2495,23 @@ export const RadiologyRoom3D: React.FC<RadiologyRoom3DProps> = ({
     mriUnlockedBadgeTex.anisotropy = texAniso;
     const tubeHeadHudTex = track(createTubeHeadDisplayTexture());
     tubeHeadHudTex.anisotropy = texAniso;
+    updateTubeHeadHudRef.current = () => {
+      const hasLaserCollimator =
+        ownedUpgradesRef.current.includes('collimator_laser');
+      const m = getXrayCenterMetrics(
+        xrayCenterOffsetRef.current,
+        hasLaserCollimator
+      );
+      drawTubeHeadDisplayCanvas(tubeHeadHudTex.image as HTMLCanvasElement, {
+        sidCm: xraySidCmRef.current,
+        kvp: kvpRef.current,
+        mas: masRef.current,
+        aligned: m.aligned,
+        isXray: modalityRef.current === 'XRAY',
+      });
+      tubeHeadHudTex.needsUpdate = true;
+    };
+    updateTubeHeadHudRef.current();
     const goniometerTex = track(createGoniometerDialTexture());
     goniometerTex.anisotropy = texAniso;
     const verticalRulerTex = track(createVerticalRulerTexture());
@@ -6797,6 +6964,37 @@ export const RadiologyRoom3D: React.FC<RadiologyRoom3DProps> = ({
     pillow.rotation.y = Math.PI / 2;
     pillow.position.set(-1.02, 0.975, 0);
     slidingTableGroup.add(pillow);
+
+    // 45° Radiolucent Positioning Wedge Cushion for Table Oblique Projections (RPO / LPO)
+    const wedgeShape = new THREE.Shape();
+    wedgeShape.moveTo(0, 0);
+    wedgeShape.lineTo(0.24, 0);
+    wedgeShape.lineTo(0.24, 0.155);
+    wedgeShape.closePath();
+    const wedgeGeo = track(
+      new THREE.ExtrudeGeometry(wedgeShape, {
+        depth: 0.56,
+        bevelEnabled: true,
+        bevelThickness: 0.01,
+        bevelSize: 0.01,
+        bevelSegments: 2,
+      })
+    );
+    wedgeGeo.translate(0, 0, -0.28);
+    const obliqueWedgeMesh = new THREE.Mesh(
+      wedgeGeo,
+      track(
+        new THREE.MeshStandardMaterial({
+          color: 0x38bdf8,
+          roughness: 0.65,
+          metalness: 0.04,
+        })
+      )
+    );
+    obliqueWedgeMesh.position.set(-0.22, 0.942, 0);
+    obliqueWedgeMesh.visible = false;
+    obliqueWedgeMesh.castShadow = !isLowPower;
+    slidingTableGroup.add(obliqueWedgeMesh);
     scene.add(slidingTableGroup);
 
     // =========================================================================
@@ -7421,28 +7619,34 @@ export const RadiologyRoom3D: React.FC<RadiologyRoom3DProps> = ({
       })
     );
     const usTargetOuterRing = new THREE.Mesh(
-      track(new THREE.RingGeometry(0.052, 0.066, 28)),
+      track(new THREE.RingGeometry(0.03, 0.039, 28)),
       matUsTargetOuter
     );
     pUsTargetRingGroup.add(usTargetOuterRing);
     const usTargetInnerRing = new THREE.Mesh(
-      track(new THREE.RingGeometry(0.02, 0.027, 24)),
+      track(new THREE.RingGeometry(0.011, 0.015, 24)),
       matUsTargetOuter
     );
     usTargetInnerRing.position.z = 0.002;
     pUsTargetRingGroup.add(usTargetInnerRing);
+    const usTargetCenterDot = new THREE.Mesh(
+      track(new THREE.CircleGeometry(0.0045, 14)),
+      matUsTargetOuter
+    );
+    usTargetCenterDot.position.z = 0.003;
+    pUsTargetRingGroup.add(usTargetCenterDot);
     const usTargetFillDisc = new THREE.Mesh(
-      track(new THREE.CircleGeometry(0.052, 24)),
+      track(new THREE.CircleGeometry(0.03, 24)),
       matUsTargetFill
     );
     usTargetFillDisc.position.z = -0.001;
     pUsTargetRingGroup.add(usTargetFillDisc);
     const usTargetHitMesh = new THREE.Mesh(
-      track(new THREE.CylinderGeometry(0.095, 0.095, 0.05, 14)),
+      track(new THREE.CylinderGeometry(0.072, 0.072, 0.04, 14)),
       track(new THREE.MeshBasicMaterial({visible: false}))
     );
     usTargetHitMesh.rotation.x = Math.PI / 2;
-    usTargetHitMesh.position.z = 0.015;
+    usTargetHitMesh.position.z = 0.012;
     usTargetHitMesh.layers.enable(1);
     usTargetHitMesh.userData.action = {
       type: 'US_TARGET_SPOT',
@@ -7451,42 +7655,144 @@ export const RadiologyRoom3D: React.FC<RadiologyRoom3DProps> = ({
     pUsTargetRingGroup.add(usTargetHitMesh);
     pSpinePivot.add(pUsTargetRingGroup);
 
-    // 3D Live-Sliding Ultrasound Probe + Technician's Gloved Grip on Patient's Skin
+    // Contoured Anatomical Skin Touch Surface for Direct Hand-Held Probe Dragging (Neck to Pelvis)
+    const usBodyTouchGeo = track(new THREE.PlaneGeometry(0.28, 0.6, 12, 18));
+    const touchPosAttr = usBodyTouchGeo.attributes.position;
+    for (let vi = 0; vi < touchPosAttr.count; vi++) {
+      const vx = touchPosAttr.getX(vi);
+      const vyRaw = touchPosAttr.getY(vi);
+      const ly = 0.16 + vyRaw;
+      let vz = 0.112;
+      if (ly > 0.35) {
+        vz = 0.078;
+      } else if (ly > 0.21) {
+        vz =
+          Math.sqrt(Math.max(0.08, 1 - Math.min(0.92, (vx / 0.17) ** 2))) *
+          0.132;
+      } else {
+        vz =
+          0.11 *
+          Math.sqrt(Math.max(0.18, 1 - Math.min(0.9, (vx / 0.155) ** 2)));
+      }
+      touchPosAttr.setZ(vi, vz + 0.006);
+    }
+    usBodyTouchGeo.computeVertexNormals();
+    const usBodyTouchMesh = new THREE.Mesh(
+      usBodyTouchGeo,
+      track(new THREE.MeshBasicMaterial({visible: false, side: THREE.DoubleSide}))
+    );
+    usBodyTouchMesh.position.set(0, 0.16, 0);
+    pSpinePivot.add(usBodyTouchMesh);
+
+    // Live 3D Hand-Aiming Reticle shown on skin while technician aims/slides the probe
+    const matUsHoverReticle = track(
+      new THREE.MeshBasicMaterial({
+        color: 0x2dd4bf,
+        transparent: true,
+        opacity: 0.85,
+        side: THREE.DoubleSide,
+        depthWrite: false,
+      })
+    );
+    const pUsHoverReticle = new THREE.Group();
+    pUsHoverReticle.visible = false;
+    const hoverRing = new THREE.Mesh(
+      track(new THREE.RingGeometry(0.017, 0.022, 22)),
+      matUsHoverReticle
+    );
+    pUsHoverReticle.add(hoverRing);
+    const hoverDot = new THREE.Mesh(
+      track(new THREE.CircleGeometry(0.004, 12)),
+      matUsHoverReticle
+    );
+    hoverDot.position.z = 0.001;
+    pUsHoverReticle.add(hoverDot);
+    pSpinePivot.add(pUsHoverReticle);
+
+    // 3D Live-Sliding Ultrasound Probe + Articulated Gloved Hand on Patient's Skin
     const pPlacedUsProbeGroup = new THREE.Group();
     pPlacedUsProbeGroup.visible = false;
+    const matPlacedProbeTip = track(
+      new THREE.MeshBasicMaterial({
+        color: 0xf59e0b,
+        transparent: true,
+        opacity: 0.9,
+        side: THREE.DoubleSide,
+        depthWrite: false,
+      })
+    );
+    const placedProbeTipRing = new THREE.Mesh(
+      track(new THREE.RingGeometry(0.018, 0.025, 24)),
+      matPlacedProbeTip
+    );
+    placedProbeTipRing.position.z = 0.003;
+    pPlacedUsProbeGroup.add(placedProbeTipRing);
     const placedProbeFoot = new THREE.Mesh(
-      track(createRoundedBoxGeo(0.072, 0.032, 0.034, 0.01, 0.004)),
+      track(createRoundedBoxGeo(0.068, 0.028, 0.032, 0.009, 0.004)),
       matDarkPad
     );
     placedProbeFoot.position.z = 0.014;
     pPlacedUsProbeGroup.add(placedProbeFoot);
+    const matPlacedProbeCollar = track(
+      new THREE.MeshStandardMaterial({
+        color: 0x14b8a6,
+        emissive: 0x0f766e,
+        emissiveIntensity: 0.55,
+        roughness: 0.25,
+      })
+    );
     const placedProbeCollar = new THREE.Mesh(
-      track(new THREE.TorusGeometry(0.023, 0.0055, 8, 16)),
-      matHandProbeAccent
+      track(new THREE.TorusGeometry(0.022, 0.005, 8, 16)),
+      matPlacedProbeCollar
     );
     placedProbeCollar.position.z = 0.034;
     pPlacedUsProbeGroup.add(placedProbeCollar);
     const placedProbeShaft = new THREE.Mesh(
-      track(new THREE.CapsuleGeometry(0.021, 0.1, 8, 12)),
+      track(new THREE.CapsuleGeometry(0.02, 0.105, 8, 12)),
       matClinicalWhite
     );
     placedProbeShaft.rotation.x = Math.PI / 2;
     placedProbeShaft.position.z = 0.088;
     pPlacedUsProbeGroup.add(placedProbeShaft);
-    // Gloved technician fingers wrapping the probe handle while scanning
-    const placedProbePalm = new THREE.Mesh(
-      track(new THREE.BoxGeometry(0.052, 0.044, 0.064)),
+    // Articulated Gloved Technician Hand & Wrist Gripping the Probe Handle
+    const placedHandGrip = new THREE.Group();
+    const placedPalm = new THREE.Mesh(
+      track(createRoundedBoxGeo(0.056, 0.048, 0.066, 0.014, 0.004)),
       matGloveBlue
     );
-    placedProbePalm.position.set(0.022, -0.008, 0.096);
-    pPlacedUsProbeGroup.add(placedProbePalm);
-    const placedProbeThumb = new THREE.Mesh(
-      track(new THREE.CapsuleGeometry(0.011, 0.036, 6, 8)),
+    placedPalm.position.set(0.026, -0.006, 0.095);
+    placedHandGrip.add(placedPalm);
+    const placedThumb = new THREE.Mesh(
+      track(new THREE.CapsuleGeometry(0.0105, 0.038, 6, 8)),
       matGloveBlue
     );
-    placedProbeThumb.rotation.z = 0.65;
-    placedProbeThumb.position.set(-0.012, 0.018, 0.086);
-    pPlacedUsProbeGroup.add(placedProbeThumb);
+    placedThumb.rotation.set(0.25, 0.35, 0.82);
+    placedThumb.position.set(-0.012, 0.019, 0.082);
+    placedHandGrip.add(placedThumb);
+    [-0.016, -0.005, 0.006, 0.017].forEach((fy, idx) => {
+      const fMesh = new THREE.Mesh(
+        track(new THREE.CapsuleGeometry(0.0082, 0.036, 6, 8)),
+        matGloveBlue
+      );
+      fMesh.rotation.set(0.15, 0.12, Math.PI / 2 - 0.35);
+      fMesh.position.set(-0.004, fy - 0.01, 0.072 + idx * 0.015);
+      placedHandGrip.add(fMesh);
+    });
+    const placedWrist = new THREE.Mesh(
+      track(new THREE.CapsuleGeometry(0.027, 0.055, 8, 12)),
+      matGloveBlue
+    );
+    placedWrist.rotation.set(0.32, 0, -Math.PI / 2 + 0.25);
+    placedWrist.position.set(0.074, -0.018, 0.118);
+    placedHandGrip.add(placedWrist);
+    const placedCoatSleeve = new THREE.Mesh(
+      track(new THREE.CapsuleGeometry(0.034, 0.14, 8, 12)),
+      matCoatWhite
+    );
+    placedCoatSleeve.rotation.set(0.32, 0, -Math.PI / 2 + 0.25);
+    placedCoatSleeve.position.set(0.155, -0.034, 0.146);
+    placedHandGrip.add(placedCoatSleeve);
+    pPlacedUsProbeGroup.add(placedHandGrip);
     const placedProbeCord = new THREE.Mesh(
       track(new THREE.CylinderGeometry(0.006, 0.006, 0.14, 8)),
       matDarkPad
@@ -9389,6 +9695,62 @@ export const RadiologyRoom3D: React.FC<RadiologyRoom3DProps> = ({
     gantryCarriage.add(tubeAssembly);
     scene.add(gantryCarriage);
 
+    // Collimator Rectangular Light Field + Laser CR Crosshair + True Anatomical Target Marker
+    const xrayLightFieldTex = track(createCollimatorLightFieldTexture());
+    xrayLightFieldTex.anisotropy = texAniso;
+    const matXrayLightField = track(
+      new THREE.MeshBasicMaterial({
+        map: xrayLightFieldTex,
+        color: 0xf59e0b,
+        transparent: true,
+        opacity: 0.85,
+        side: THREE.DoubleSide,
+        depthWrite: false,
+      })
+    );
+    const xrayLightFieldGroup = new THREE.Group();
+    const xrayLightPlane = new THREE.Mesh(
+      track(new THREE.PlaneGeometry(1, 1)),
+      matXrayLightField
+    );
+    xrayLightFieldGroup.add(xrayLightPlane);
+    const xrayDragHitMesh = new THREE.Mesh(
+      track(new THREE.PlaneGeometry(1.18, 1.18)),
+      track(new THREE.MeshBasicMaterial({visible: false, side: THREE.DoubleSide}))
+    );
+    xrayDragHitMesh.position.z = 0.008;
+    xrayLightFieldGroup.add(xrayDragHitMesh);
+    xrayLightFieldGroup.visible = false;
+    scene.add(xrayLightFieldGroup);
+
+    const matXrayTargetMark = track(
+      new THREE.MeshBasicMaterial({
+        color: 0x38bdf8,
+        transparent: true,
+        opacity: 0.92,
+        side: THREE.DoubleSide,
+        depthWrite: false,
+      })
+    );
+    const xrayTargetCrosshairGroup = new THREE.Group();
+    const xrayTargetRing = new THREE.Mesh(
+      track(new THREE.RingGeometry(0.032, 0.042, 24)),
+      matXrayTargetMark
+    );
+    xrayTargetCrosshairGroup.add(xrayTargetRing);
+    const xrayTargetBarH = new THREE.Mesh(
+      track(new THREE.PlaneGeometry(0.05, 0.007)),
+      matXrayTargetMark
+    );
+    xrayTargetCrosshairGroup.add(xrayTargetBarH);
+    const xrayTargetBarV = new THREE.Mesh(
+      track(new THREE.PlaneGeometry(0.007, 0.05)),
+      matXrayTargetMark
+    );
+    xrayTargetCrosshairGroup.add(xrayTargetBarV);
+    xrayTargetCrosshairGroup.visible = false;
+    scene.add(xrayTargetCrosshairGroup);
+
     // Optional CT/MRI & Auto-Processor
     const ctMriGantryGroup = new THREE.Group();
     const outerRing = new THREE.Mesh(
@@ -10220,14 +10582,143 @@ export const RadiologyRoom3D: React.FC<RadiologyRoom3DProps> = ({
     // =========================================================================
     const raycaster = new THREE.Raycaster();
     raycaster.layers.set(1);
+    const usBodyRaycaster = new THREE.Raycaster();
     let activeDragPointerId: number | null = null;
+    let isDraggingUsProbe = false;
+    let xrayBeamDragPending = false;
+    let isDraggingXrayBeam = false;
     let pointerDownPos = {x: 0, y: 0};
     let lastDragPos = {x: 0, y: 0};
     let dragMaxDist = 0;
     let lastHoverTime = 0;
+    let usHoverActive = false;
+    let usHoverNormX = 0;
+    let usHoverNormY = 0;
     let longPressTimer: number | null = null;
     let longPressFired = false;
     const pressedKeys = new Set<string>();
+
+    const computeCurrentAnatomyTargets = () => {
+      const targetSpot =
+        ANATOMY_SPOTS.find((s) => s.id === selectedRegionRef.current) ||
+        ANATOMY_SPOTS[7];
+      const childScale = patientScaleRef.current;
+      const posture = selectedPostureRef.current;
+      const yaw = getTargetBodyYaw(
+        modalityRef.current === 'CT' ||
+          modalityRef.current === 'MRI' ||
+          modalityRef.current === 'ULTRASOUND'
+          ? 'SUPINE'
+          : posture
+      );
+      const lxSigned =
+        (selectedSideRef.current === 'LEFT'
+          ? 1
+          : selectedSideRef.current === 'RIGHT'
+            ? -1
+            : 0) *
+        targetSpot.lateralOffset *
+        childScale;
+      const lateralSin = Math.sin(yaw);
+      const isTableLat =
+        posture === 'TABLE_LEFT_LAT' || posture === 'TABLE_RIGHT_LAT';
+      const isErectLat =
+        posture === 'ERECT_LEFT_LAT' || posture === 'ERECT_RIGHT_LAT';
+      const targetTableWorldX = targetSpot.tableWorldX * childScale;
+      const targetTableWorldZ =
+        isTableLat && Math.abs(lateralSin) < 0.05
+          ? 0
+          : -lxSigned * lateralSin;
+      const targetErectWorldY = Math.max(
+        0.32,
+        targetSpot.erectWorldY * childScale
+      );
+      const targetErectWorldZ =
+        isErectLat && Math.abs(lateralSin) < 0.05
+          ? 0
+          : -lxSigned * lateralSin;
+      return {
+        targetTableWorldX,
+        targetTableWorldZ,
+        targetErectWorldY,
+        targetErectWorldZ,
+      };
+    };
+
+    const projectXrayBeamOffsetFromClient = (
+      clientX: number,
+      clientY: number
+    ): XrayCenterOffset | null => {
+      if (
+        modalityRef.current !== 'XRAY' ||
+        techLocationRef.current !== 'ROOM' ||
+        !patientAppearanceRef.current.hasPatient
+      ) {
+        return null;
+      }
+      const rect = getElementStageRect(renderer.domElement);
+      const pt = toStagePoint(clientX, clientY);
+      _pointerNdc.x = ((pt.x - rect.left) / rect.width) * 2 - 1;
+      _pointerNdc.y = -((pt.y - rect.top) / rect.height) * 2 + 1;
+      _xrayDragRaycaster.setFromCamera(_pointerNdc, camera);
+      const {
+        targetTableWorldX,
+        targetTableWorldZ,
+        targetErectWorldY,
+        targetErectWorldZ,
+      } = computeCurrentAnatomyTargets();
+      const erectNow = isErectPosture(selectedPostureRef.current);
+      if (erectNow) {
+        _xrayPlaneNormal.set(-1, 0, 0);
+        _xrayDragPlane.setFromNormalAndCoplanarPoint(
+          _xrayPlaneNormal,
+          _xrayDragHitPt.set(ERECT_PATIENT_X + 0.12, targetErectWorldY, ERECT_Z)
+        );
+        if (!_xrayDragRaycaster.ray.intersectPlane(_xrayDragPlane, _xrayDragHitPt)) {
+          return null;
+        }
+        return {
+          long: Number(
+            THREE.MathUtils.clamp(
+              _xrayDragHitPt.y - targetErectWorldY,
+              -XRAY_CENTER_MAX_OFFSET_M,
+              XRAY_CENTER_MAX_OFFSET_M
+            ).toFixed(3)
+          ),
+          trans: Number(
+            THREE.MathUtils.clamp(
+              _xrayDragHitPt.z - (ERECT_Z + targetErectWorldZ),
+              -XRAY_CENTER_MAX_OFFSET_M,
+              XRAY_CENTER_MAX_OFFSET_M
+            ).toFixed(3)
+          ),
+        };
+      }
+      _xrayPlaneNormal.set(0, 1, 0);
+      _xrayDragPlane.setFromNormalAndCoplanarPoint(
+        _xrayPlaneNormal,
+        _xrayDragHitPt.set(0, 1.03, 0)
+      );
+      if (!_xrayDragRaycaster.ray.intersectPlane(_xrayDragPlane, _xrayDragHitPt)) {
+        return null;
+      }
+      return {
+        long: Number(
+          THREE.MathUtils.clamp(
+            targetTableWorldX - _xrayDragHitPt.x,
+            -XRAY_CENTER_MAX_OFFSET_M,
+            XRAY_CENTER_MAX_OFFSET_M
+          ).toFixed(3)
+        ),
+        trans: Number(
+          THREE.MathUtils.clamp(
+            _xrayDragHitPt.z - targetTableWorldZ,
+            -XRAY_CENTER_MAX_OFFSET_M,
+            XRAY_CENTER_MAX_OFFSET_M
+          ).toFixed(3)
+        ),
+      };
+    };
 
     const clearLongPressTimer = () => {
       if (longPressTimer !== null) {
@@ -10243,6 +10734,41 @@ export const RadiologyRoom3D: React.FC<RadiologyRoom3DProps> = ({
       _pointerNdc.y = -((pt.y - rect.top) / rect.height) * 2 + 1;
       raycaster.setFromCamera(_pointerNdc, camera);
       return raycaster.intersectObjects(interactiveMeshes, false);
+    };
+
+    const getUsBodySurfacePos = (
+      clientX: number,
+      clientY: number
+    ): UltrasoundBodyPos | null => {
+      if (
+        modalityRef.current !== 'ULTRASOUND' ||
+        techLocationRef.current !== 'ULTRASOUND_ROOM' ||
+        !patientAppearanceRef.current.hasPatient
+      ) {
+        return null;
+      }
+      const rect = getElementStageRect(renderer.domElement);
+      const pt = toStagePoint(clientX, clientY);
+      _pointerNdc.x = ((pt.x - rect.left) / rect.width) * 2 - 1;
+      _pointerNdc.y = -((pt.y - rect.top) / rect.height) * 2 + 1;
+      usBodyRaycaster.setFromCamera(_pointerNdc, camera);
+      const targets: THREE.Object3D[] = pPregnantBelly.visible
+        ? [pPregnantBelly, usBodyTouchMesh]
+        : [usBodyTouchMesh];
+      const hits = usBodyRaycaster.intersectObjects(targets, false);
+      if (hits.length === 0) return null;
+      pSpinePivot.updateWorldMatrix(true, false);
+      pSpinePivot.worldToLocal(_usLocalHit.copy(hits[0].point));
+      const nx = THREE.MathUtils.clamp(_usLocalHit.x / 0.115, -0.92, 0.92);
+      const ny = THREE.MathUtils.clamp(
+        (_usLocalHit.y - 0.16) / 0.28,
+        -0.92,
+        0.92
+      );
+      return {
+        x: Math.round(nx * 100) / 100,
+        y: Math.round(ny * 100) / 100,
+      };
     };
 
     const pickPriorityActionHit = (
@@ -10283,6 +10809,9 @@ export const RadiologyRoom3D: React.FC<RadiologyRoom3DProps> = ({
       if (e.pointerType === 'mouse' && e.button !== 0) return;
       if (activeDragPointerId !== null) return;
       activeDragPointerId = e.pointerId;
+      isDraggingUsProbe = false;
+      xrayBeamDragPending = false;
+      isDraggingXrayBeam = false;
       const downStagePt = toStagePoint(e.clientX, e.clientY);
       pointerDownPos = {x: downStagePt.x, y: downStagePt.y};
       lastDragPos = {x: downStagePt.x, y: downStagePt.y};
@@ -10296,20 +10825,64 @@ export const RadiologyRoom3D: React.FC<RadiologyRoom3DProps> = ({
         // Ignore if capture is unsupported
       }
 
+      // Direct hand-held ultrasound probe placement & dragging on patient's 3D body
+      if (
+        modalityRef.current === 'ULTRASOUND' &&
+        techLocationRef.current === 'ULTRASOUND_ROOM' &&
+        usGelAppliedRef.current &&
+        (usHandToolRef.current === 'PROBE' || usProbePlacedRef.current)
+      ) {
+        const bodyPos = getUsBodySurfacePos(e.clientX, e.clientY);
+        if (bodyPos) {
+          isDraggingUsProbe = true;
+          usHoverActive = true;
+          usHoverNormX = bodyPos.x;
+          usHoverNormY = bodyPos.y;
+          handReachImpulseRef.current = 1.0;
+          onUsProbeTouchMoveRef.current?.(bodyPos, !usProbePlacedRef.current);
+          return;
+        }
+      }
+
+      // Allow direct 3D dragging of X-Ray collimator light field (while preserving tap for region & hold for posture)
+      if (
+        modalityRef.current === 'XRAY' &&
+        techLocationRef.current === 'ROOM' &&
+        xrayLightFieldGroup.visible &&
+        !isExposingRef.current &&
+        !isDevelopingRef.current &&
+        !crExposedPendingRef.current
+      ) {
+        const rect = getElementStageRect(renderer.domElement);
+        _pointerNdc.x = ((downStagePt.x - rect.left) / rect.width) * 2 - 1;
+        _pointerNdc.y = -((downStagePt.y - rect.top) / rect.height) * 2 + 1;
+        _xrayDragRaycaster.setFromCamera(_pointerNdc, camera);
+        if (_xrayDragRaycaster.intersectObject(xrayDragHitMesh, false).length > 0) {
+          xrayBeamDragPending = true;
+        }
+      }
+
       const downHits = getIntersects(e.clientX, e.clientY);
       const downPick = pickPriorityActionHit(downHits);
       const downAction = downPick?.object.userData.action as
         | SceneTargetAction
         | undefined;
       if (
-        downAction?.type === 'REGION' ||
-        downAction?.type === 'PATIENT_BODY'
+        modalityRef.current !== 'ULTRASOUND' &&
+        (downAction?.type === 'REGION' || downAction?.type === 'PATIENT_BODY')
       ) {
         const downPointerId = e.pointerId;
         longPressTimer = window.setTimeout(() => {
           longPressTimer = null;
-          if (activeDragPointerId !== downPointerId || dragMaxDist > 8) return;
+          if (
+            activeDragPointerId !== downPointerId ||
+            dragMaxDist > 8 ||
+            isDraggingXrayBeam
+          ) {
+            return;
+          }
           longPressFired = true;
+          xrayBeamDragPending = false;
           handReachImpulseRef.current = 1.0;
           try {
             navigator.vibrate?.(18);
@@ -10330,6 +10903,17 @@ export const RadiologyRoom3D: React.FC<RadiologyRoom3DProps> = ({
         renderer.domElement.releasePointerCapture(e.pointerId);
       } catch {
         // Ignore
+      }
+
+      if (isDraggingUsProbe) {
+        isDraggingUsProbe = false;
+        return;
+      }
+
+      xrayBeamDragPending = false;
+      if (isDraggingXrayBeam) {
+        isDraggingXrayBeam = false;
+        return;
       }
 
       if (longPressFired) {
@@ -10358,6 +10942,9 @@ export const RadiologyRoom3D: React.FC<RadiologyRoom3DProps> = ({
     const onPointerCancel = (e: PointerEvent) => {
       if (activeDragPointerId === e.pointerId) {
         activeDragPointerId = null;
+        isDraggingUsProbe = false;
+        xrayBeamDragPending = false;
+        isDraggingXrayBeam = false;
         clearLongPressTimer();
         longPressFired = false;
         renderer.domElement.style.cursor = 'grab';
@@ -10464,8 +11051,8 @@ export const RadiologyRoom3D: React.FC<RadiologyRoom3DProps> = ({
             : 'Ultrasound Gel Bottle — Click to hold in hand';
         case 'US_PROBE_HOLSTER':
           return isAr
-            ? 'بروب (مسبار) السونار — انقر لأخذ البروب بيدك'
-            : 'Ultrasound Probe — Click to pick up in hand';
+            ? 'بروب (مسبار) السونار — انقر لمسك البروب بيدك'
+            : 'Ultrasound Probe — Click to hold in hand';
         case 'US_TARGET_SPOT': {
           const spot = ULTRASOUND_TARGET_SPOTS[usTargetRegionRef.current];
           if (usHandToolRef.current === 'GEL_BOTTLE') {
@@ -10474,9 +11061,13 @@ export const RadiologyRoom3D: React.FC<RadiologyRoom3DProps> = ({
               : `Click to apply gel here (${spot.zoneEn})`;
           }
           if (usHandToolRef.current === 'PROBE' || usProbePlacedRef.current) {
+            const m = getUltrasoundProbeMetrics(
+              usProbePosRef.current,
+              usTargetRegionRef.current
+            );
             return isAr
-              ? `انقر لوضع البروب على المكان المناسب (${spot.zoneAr})`
-              : `Click to place probe on target (${spot.zoneEn})`;
+              ? `اسحب البروب بيدك بدقة نحو ${spot.zoneAr}${usProbePlacedRef.current ? ` (${m.accuracyPct}%)` : ''}`
+              : `Drag probe by hand onto ${spot.zoneEn}${usProbePlacedRef.current ? ` (${m.accuracyPct}%)` : ''}`;
           }
           return isAr
             ? `منطقة الفحص: ${spot.zoneAr} — أمسك علبة الجل أولاً`
@@ -10494,6 +11085,17 @@ export const RadiologyRoom3D: React.FC<RadiologyRoom3DProps> = ({
     };
 
     const onPointerMove = (e: PointerEvent) => {
+      if (isDraggingUsProbe && activeDragPointerId === e.pointerId) {
+        const bodyPos = getUsBodySurfacePos(e.clientX, e.clientY);
+        if (bodyPos) {
+          usHoverActive = true;
+          usHoverNormX = bodyPos.x;
+          usHoverNormY = bodyPos.y;
+          onUsProbeTouchMoveRef.current?.(bodyPos, false);
+        }
+        return;
+      }
+
       if (activeDragPointerId === e.pointerId) {
         const movePt = toStagePoint(e.clientX, e.clientY);
         const dx = movePt.x - lastDragPos.x;
@@ -10503,8 +11105,20 @@ export const RadiologyRoom3D: React.FC<RadiologyRoom3DProps> = ({
           dragMaxDist,
           Math.hypot(movePt.x - pointerDownPos.x, movePt.y - pointerDownPos.y)
         );
-        if (dragMaxDist > 8) {
+        if (dragMaxDist > 6) {
           clearLongPressTimer();
+          if (xrayBeamDragPending) {
+            xrayBeamDragPending = false;
+            isDraggingXrayBeam = true;
+          }
+        }
+        if (isDraggingXrayBeam) {
+          const nextOffset = projectXrayBeamOffsetFromClient(e.clientX, e.clientY);
+          if (nextOffset) {
+            renderer.domElement.style.cursor = 'move';
+            onXrayCenterMoveRef.current?.(nextOffset);
+          }
+          return;
         }
         if (dragMaxDist > 4) {
           cameraMoveActiveRef.current = false;
@@ -10521,8 +11135,40 @@ export const RadiologyRoom3D: React.FC<RadiologyRoom3DProps> = ({
 
       if (e.pointerType === 'touch') return;
       const now = performance.now();
-      if (now - lastHoverTime < 90) return;
+      if (now - lastHoverTime < 45) return;
       lastHoverTime = now;
+
+      if (
+        modalityRef.current === 'ULTRASOUND' &&
+        techLocationRef.current === 'ULTRASOUND_ROOM' &&
+        usGelAppliedRef.current &&
+        (usHandToolRef.current === 'PROBE' || usProbePlacedRef.current)
+      ) {
+        const bodyPos = getUsBodySurfacePos(e.clientX, e.clientY);
+        if (bodyPos) {
+          usHoverActive = true;
+          usHoverNormX = bodyPos.x;
+          usHoverNormY = bodyPos.y;
+          const spot = ULTRASOUND_TARGET_SPOTS[usTargetRegionRef.current];
+          const m = getUltrasoundProbeMetrics(
+            usProbePlacedRef.current ? usProbePosRef.current : bodyPos,
+            usTargetRegionRef.current
+          );
+          const isAr = languageRef.current === 'ar';
+          renderer.domElement.style.cursor = 'crosshair';
+          setHoveredLabel(
+            usProbePlacedRef.current
+              ? isAr
+                ? `اسحب البروب بيدك على الجسم نحو ${spot.zoneAr} · الدقة ${m.accuracyPct}%`
+                : `Drag probe by hand onto ${spot.zoneEn} · ${m.accuracyPct}%`
+              : isAr
+                ? `اضغط واسحب لوضع البروب بيدك على ${spot.zoneAr} (${m.accuracyPct}%)`
+                : `Click & drag to place probe by hand on ${spot.zoneEn} (${m.accuracyPct}%)`
+          );
+          return;
+        }
+      }
+      usHoverActive = false;
 
       const hits = getIntersects(e.clientX, e.clientY);
       const picked = pickPriorityActionHit(hits);
@@ -10898,6 +11544,9 @@ export const RadiologyRoom3D: React.FC<RadiologyRoom3DProps> = ({
       handheldCassette.visible = holdingCassette;
       handheldGelBottle.visible = holdingUsGel;
       handheldUsProbe.visible = holdingUsProbe;
+      rightTechHand.visible = !(
+        modalityRef.current === 'ULTRASOUND' && usProbePlacedRef.current
+      );
 
       // Sync cart bottle/probe visibility & interactive highlight rings
       const showUsOnCart = modalityRef.current === 'ULTRASOUND';
@@ -10926,6 +11575,26 @@ export const RadiologyRoom3D: React.FC<RadiologyRoom3DProps> = ({
         const squeezeTilt = Math.sin(handReachImpulseRef.current * Math.PI) * 0.65;
         handheldGelBottle.rotation.x = -0.46 - squeezeTilt;
       }
+
+      // Steer technician's held ultrasound hand & probe toward hovered body point
+      const rightHandAimRotX = holdingUsProbe
+        ? 0.28 + (usHoverActive ? usHoverNormY * 0.14 : 0)
+        : 0.28;
+      const rightHandAimRotY = holdingUsProbe
+        ? -0.18 - (usHoverActive ? usHoverNormX * 0.18 : 0)
+        : -0.18;
+      rightTechHand.rotation.x = THREE.MathUtils.damp(
+        rightTechHand.rotation.x,
+        rightHandAimRotX,
+        12,
+        delta
+      );
+      rightTechHand.rotation.y = THREE.MathUtils.damp(
+        rightTechHand.rotation.y,
+        rightHandAimRotY,
+        12,
+        delta
+      );
 
       // Tint cassette LED strip amber when exposed (ready for CR Reader)
       matLedStrip.emissive.setHex(
@@ -10979,7 +11648,9 @@ export const RadiologyRoom3D: React.FC<RadiologyRoom3DProps> = ({
       const rightGoalX = holdingCassette
         ? 0.145
         : holdingUsGel || holdingUsProbe
-          ? 0.155
+          ? usHoverActive && holdingUsProbe
+            ? 0.14 + usHoverNormX * 0.04
+            : 0.155
           : 0.22;
       leftTechHand.position.x = THREE.MathUtils.damp(
         leftTechHand.position.x,
@@ -11109,37 +11780,52 @@ export const RadiologyRoom3D: React.FC<RadiologyRoom3DProps> = ({
         delta
       );
 
-      // 4. Cassette Locations & Synchronized Under-Table Bucky Movement
-      const targetSpot =
-        ANATOMY_SPOTS.find((s) => s.id === selectedRegionRef.current) ||
-        ANATOMY_SPOTS[7];
+      // 4. Cassette Locations, X-Ray Central Ray Offsets & Synchronized Bucky Movement
+      const {
+        targetTableWorldX,
+        targetTableWorldZ,
+        targetErectWorldY,
+        targetErectWorldZ,
+      } = computeCurrentAnatomyTargets();
       const childScale = patientScaleRef.current;
-      const spotLateralSign =
-        selectedSideRef.current === 'RIGHT'
-          ? 1
-          : selectedSideRef.current === 'LEFT'
-            ? -1
-            : 0;
-      const targetTableWorldX = targetSpot.tableWorldX * childScale;
-      const targetTableWorldZ =
-        spotLateralSign * targetSpot.lateralOffset * childScale;
-      const targetErectWorldY = Math.max(0.32, targetSpot.erectWorldY * childScale);
+      const isXrayModality = modalityRef.current === 'XRAY';
+      const activeCenterOffset = isXrayModality
+        ? xrayCenterOffsetRef.current
+        : {long: 0, trans: 0};
+      const beamTableX = THREE.MathUtils.clamp(
+        targetTableWorldX - activeCenterOffset.long,
+        -1.08,
+        1.15
+      );
+      const beamTableZ = THREE.MathUtils.clamp(
+        targetTableWorldZ + activeCenterOffset.trans,
+        -0.44,
+        0.44
+      );
+      const beamErectY = THREE.MathUtils.clamp(
+        targetErectWorldY + activeCenterOffset.long,
+        0.32,
+        1.88
+      );
+      const beamErectZ =
+        ERECT_Z +
+        THREE.MathUtils.clamp(
+          targetErectWorldZ + activeCenterOffset.trans,
+          -0.28,
+          0.28
+        );
 
       rackCassette.visible = cState === 'RACK';
       tableInsertedCassette.visible = cState === 'TABLE_BUCKY';
       wallInsertedCassette.visible = cState === 'WALL_BUCKY';
 
-      // Slide Table Bucky Carriage along X & Z in lockstep with the active exam region
-      const drawerGoalX = THREE.MathUtils.clamp(
-        targetTableWorldX,
-        -0.92,
-        0.92
-      );
+      // Slide Table Bucky Carriage along X & Z in lockstep with Central Ray beam
+      const drawerGoalX = THREE.MathUtils.clamp(beamTableX, -0.92, 0.92);
       const drawerGoalZ =
         cState === 'IN_HAND' && !isErect
           ? 0.64
           : cState === 'TABLE_BUCKY'
-            ? THREE.MathUtils.clamp(targetTableWorldZ * 0.45, -0.22, 0.28)
+            ? THREE.MathUtils.clamp(beamTableZ * 0.55, -0.24, 0.28)
             : 0.44;
       tableBuckyDrawerGroup.position.x = THREE.MathUtils.damp(
         tableBuckyDrawerGroup.position.x,
@@ -11197,12 +11883,12 @@ export const RadiologyRoom3D: React.FC<RadiologyRoom3DProps> = ({
           _usTargetSurfTmp.y,
           _usTargetSurfTmp.z + 0.008
         );
+        const probeMetrics = getUltrasoundProbeMetrics(
+          usProbePosRef.current,
+          usTargetRegionRef.current
+        );
         const probeAlignedNow =
-          usProbePlacedRef.current &&
-          isUltrasoundProbeAligned(
-            usProbePosRef.current,
-            usTargetRegionRef.current
-          );
+          usProbePlacedRef.current && probeMetrics.aligned;
         const ringHex = !usGelAppliedRef.current
           ? 0x38bdf8
           : probeAlignedNow
@@ -11215,8 +11901,29 @@ export const RadiologyRoom3D: React.FC<RadiologyRoom3DProps> = ({
           : 1.0 + Math.sin(elapsed * 4.6) * 0.08;
         pUsTargetRingGroup.scale.setScalar(pulseScale);
         matUsTargetOuter.opacity = probeAlignedNow
-          ? 0.92
-          : 0.72 + Math.sin(elapsed * 4.6) * 0.2;
+          ? 0.95
+          : 0.76 + Math.sin(elapsed * 4.6) * 0.2;
+
+        // Live hand-aim reticle when hovering/dragging on patient's skin
+        const showHoverReticle =
+          usHoverActive &&
+          usGelAppliedRef.current &&
+          (usHandToolRef.current === 'PROBE' || usProbePlacedRef.current) &&
+          !isDraggingUsProbe;
+        pUsHoverReticle.visible = showHoverReticle;
+        if (showHoverReticle) {
+          computeUsTorsoSurface(usHoverNormX, usHoverNormY, _usProbeSurfTmp);
+          pUsHoverReticle.position.set(
+            _usProbeSurfTmp.x,
+            _usProbeSurfTmp.y,
+            _usProbeSurfTmp.z + 0.006
+          );
+          const hoverAligned = isUltrasoundProbeAligned(
+            {x: usHoverNormX, y: usHoverNormY},
+            usTargetRegionRef.current
+          );
+          matUsHoverReticle.color.setHex(hoverAligned ? 0x10b981 : 0x2dd4bf);
+        }
 
         // Position glossy acoustic gel directly on the active anatomical target spot
         pUsGelGroup.visible = usGelAppliedRef.current;
@@ -11239,30 +11946,41 @@ export const RadiologyRoom3D: React.FC<RadiologyRoom3DProps> = ({
             usProbePosRef.current.y,
             _usProbeSurfTmp
           );
+          const followSpeed = isDraggingUsProbe ? 32 : 16;
           pPlacedUsProbeGroup.position.x = THREE.MathUtils.damp(
             pPlacedUsProbeGroup.position.x,
             _usProbeSurfTmp.x,
-            12,
+            followSpeed,
             delta
           );
           pPlacedUsProbeGroup.position.y = THREE.MathUtils.damp(
             pPlacedUsProbeGroup.position.y,
             _usProbeSurfTmp.y,
-            12,
+            followSpeed,
             delta
           );
           pPlacedUsProbeGroup.position.z = THREE.MathUtils.damp(
             pPlacedUsProbeGroup.position.z,
             _usProbeSurfTmp.z + 0.005,
-            12,
+            followSpeed,
             delta
           );
           pPlacedUsProbeGroup.rotation.y = isExposingRef.current
             ? Math.sin(elapsed * 9) * 0.14
-            : Math.sin(elapsed * 1.8) * 0.03;
+            : Math.sin(elapsed * 1.8) * 0.025;
+          const tipHex = probeAlignedNow
+            ? 0x10b981
+            : probeMetrics.accuracyPct >= 60
+              ? 0x14b8a6
+              : 0xf59e0b;
+          matPlacedProbeTip.color.setHex(tipHex);
+          matPlacedProbeCollar.color.setHex(tipHex);
+          matPlacedProbeCollar.emissive.setHex(tipHex);
+          matPlacedProbeCollar.emissiveIntensity = probeAlignedNow ? 0.9 : 0.45;
         }
       } else {
         pUsTargetRingGroup.visible = false;
+        pUsHoverReticle.visible = false;
         pUsGelGroup.visible = false;
         pPlacedUsProbeGroup.visible = false;
       }
@@ -11284,12 +12002,20 @@ export const RadiologyRoom3D: React.FC<RadiologyRoom3DProps> = ({
           : 1.09;
       const lyingY = baseLyingY - (1 - childScale) * 0.06;
       const standingY = 0.96 * childScale;
+      const erectStandPatientX =
+        posture === 'ERECT_PA'
+          ? ERECT_PATIENT_X + 0.08
+          : posture === 'ERECT_AP' ||
+              posture === 'ERECT_LEFT_LAT' ||
+              posture === 'ERECT_RIGHT_LAT'
+            ? ERECT_PATIENT_X + 0.04
+            : ERECT_PATIENT_X + 0.03;
 
       let anchorGoalX = isUltrasoundExam
         ? US_BED_X
         : THREE.MathUtils.lerp(
             slidingTableGroup.position.x,
-            ERECT_PATIENT_X,
+            erectStandPatientX,
             erectBlend
           );
       let anchorGoalY = isUltrasoundExam
@@ -11311,7 +12037,7 @@ export const RadiologyRoom3D: React.FC<RadiologyRoom3DProps> = ({
           const walkProgress = 1 - enterP;
           const easeP =
             walkProgress * walkProgress * (3 - 2 * walkProgress);
-          anchorGoalX = THREE.MathUtils.lerp(-1.15, ERECT_PATIENT_X, easeP);
+          anchorGoalX = THREE.MathUtils.lerp(-1.15, erectStandPatientX, easeP);
           anchorGoalZ = THREE.MathUtils.lerp(-3.15, ERECT_Z, easeP);
           walkAmp = Math.sin(Math.min(1, enterP * 1.25) * Math.PI * 0.5);
           walkCycle = walkProgress * Math.PI * 5.2;
@@ -11319,7 +12045,7 @@ export const RadiologyRoom3D: React.FC<RadiologyRoom3DProps> = ({
           anchorRollZ = 0;
           if (enterP > 0.24) {
             walkYawOverride = Math.atan2(
-              ERECT_PATIENT_X - -1.15,
+              erectStandPatientX - -1.15,
               ERECT_Z - -3.15
             );
           }
@@ -11388,13 +12114,34 @@ export const RadiologyRoom3D: React.FC<RadiologyRoom3DProps> = ({
         posture === 'TABLE_LEFT_LAT' || posture === 'TABLE_RIGHT_LAT';
       const isTableOblique =
         posture === 'TABLE_RPO' || posture === 'TABLE_LPO';
+      const activeRegionId = selectedRegionRef.current;
       const isHandTableExam =
         !isErect &&
-        (selectedRegionRef.current === 'hand' ||
-          selectedRegionRef.current === 'wrist' ||
-          selectedRegionRef.current === 'forearm' ||
-          selectedRegionRef.current === 'elbow');
+        (activeRegionId === 'hand' ||
+          activeRegionId === 'wrist' ||
+          activeRegionId === 'forearm' ||
+          activeRegionId === 'elbow');
+      const isArmOverheadErectLat =
+        isErect &&
+        isErectLat &&
+        (activeRegionId === 'chest' || activeRegionId === 'thoracic');
+      const isNeckDepressedShoulders =
+        isErect &&
+        (activeRegionId === 'cervical' ||
+          activeRegionId === 'soft_tissue_neck');
       const isSpeaking = Boolean(patientSpeechRef.current);
+
+      // 45° Radiolucent Positioning Wedge visibility under elevated posterior flank on Table RPO / LPO
+      obliqueWedgeMesh.visible =
+        !isErect &&
+        !isBoreScan &&
+        !isUltrasoundExam &&
+        enterP < 0.15 &&
+        isTableOblique;
+      if (obliqueWedgeMesh.visible) {
+        obliqueWedgeMesh.rotation.y =
+          posture === 'TABLE_RPO' ? Math.PI / 2 : -Math.PI / 2;
+      }
 
       // Blinking Eyelids (quick natural blink every ~3.9s)
       const pBlinkPhase = elapsed % 3.9;
@@ -11408,7 +12155,7 @@ export const RadiologyRoom3D: React.FC<RadiologyRoom3DProps> = ({
         );
       });
 
-      // Talking Lips + Head Nod / Gaze Micro-Animation
+      // Talking Lips + Realistic Head Orientation per Posture / Region
       const talkOsc = isSpeaking ? Math.abs(Math.sin(elapsed * 14.5)) : 0;
       pLips.scale.y = THREE.MathUtils.damp(
         pLips.scale.y,
@@ -11417,19 +12164,42 @@ export const RadiologyRoom3D: React.FC<RadiologyRoom3DProps> = ({
         delta
       );
 
-      const headGoalY =
-        posture === 'PRONE'
-          ? 0.56
-          : isSpeaking
-            ? Math.sin(elapsed * 2.6) * 0.14
-            : walkAmp > 0.05
-              ? 0
-              : Math.sin(elapsed * 0.85) * 0.07;
-      const headGoalX = isSpeaking
+      let headGoalY = isSpeaking
+        ? Math.sin(elapsed * 2.6) * 0.14
+        : walkAmp > 0.05
+          ? 0
+          : Math.sin(elapsed * 0.85) * 0.05;
+      let headGoalX = isSpeaking
         ? Math.sin(elapsed * 4.5) * 0.08
         : walkAmp > 0.05
           ? 0.03
           : Math.sin(elapsed * 1.2) * 0.02;
+
+      if (walkAmp <= 0.05 && !isSpeaking) {
+        if (!isErect && posture === 'PRONE') {
+          headGoalY = 1.05;
+          headGoalX = 0.06;
+        } else if (isErect && posture === 'ERECT_PA') {
+          if (activeRegionId === 'facial_bones') {
+            // Waters projection: chin extended onto Bucky face (OML ~37°)
+            headGoalX = -0.34;
+            headGoalY = 0;
+          } else if (activeRegionId === 'chest') {
+            // Chin lifted gently onto Wall Bucky chin rest
+            headGoalX = -0.14;
+            headGoalY = 0;
+          }
+        } else if (
+          isErect &&
+          (activeRegionId === 'cervical' ||
+            activeRegionId === 'soft_tissue_neck')
+        ) {
+          // Slight chin elevation to clear mandibular angles off C1-C3
+          headGoalX = -0.12;
+          headGoalY = 0;
+        }
+      }
+
       pHeadGroup.rotation.y = THREE.MathUtils.damp(
         pHeadGroup.rotation.y,
         headGoalY,
@@ -11463,7 +12233,7 @@ export const RadiologyRoom3D: React.FC<RadiologyRoom3DProps> = ({
         delta
       );
 
-      // Anatomically Authentic 2-Bone Arm & Wrist Joint Targets per Posture / Walk / Speech
+      // Anatomically Authentic 2-Bone Arm & Wrist Joint Targets per Posture / Region / Walk / Speech
       shoulderPivots.forEach((sPivot, idx) => {
         const sideSign = idx === 0 ? 1 : -1; // idx 0: Left (+X), idx 1: Right (-X)
         const armSide: BodySide = idx === 0 ? 'LEFT' : 'RIGHT';
@@ -11475,6 +12245,7 @@ export const RadiologyRoom3D: React.FC<RadiologyRoom3DProps> = ({
         let eX = -0.18;
         let eZ = 0;
         let wX = 0;
+        let sYOffset = 0;
 
         if (activeStride > 0.03) {
           const swing = Math.sin(activeCycle) * sideSign * activeStride;
@@ -11487,47 +12258,68 @@ export const RadiologyRoom3D: React.FC<RadiologyRoom3DProps> = ({
             eX = Math.min(eX, -0.68);
             wX = 0.12;
           }
-        } else if (isErect && isErectLat) {
-          // Lateral chest/cervical: raise arms gracefully overhead so chest clears beam
-          sX = -2.22;
+        } else if (isNeckDepressedShoulders) {
+          // Erect cervical / soft-tissue neck: relax & depress shoulders fully to visualize C7-T1
+          sYOffset = -0.04;
+          sX = 0.05;
+          sZ = sideSign * 0.06;
+          eX = -0.08;
+        } else if (isArmOverheadErectLat) {
+          // Lateral chest / thoracic spine: raise arms cleanly overhead clear of thorax
+          sX = -2.38;
           sZ = sideSign * 0.12;
-          eX = -0.78;
-          eZ = -sideSign * 0.18;
+          eX = -0.92;
+          eZ = -sideSign * 0.22;
+        } else if (isErect && isErectLat) {
+          // Non-chest erect lateral (head/nasal): natural relaxed arms at sides
+          sX = -0.04;
+          sZ = sideSign * 0.08;
+          eX = -0.18;
         } else if (isErect && isErectOblique) {
-          // 45° Oblique erect: rotated shoulder side rests gently on bucky bar, other hand on hip
-          const isRaisedSide =
+          // 45° Oblique erect: detector-side hand on Bucky handrail, opposite hand on hip
+          const isDetectorArm =
             (posture === 'ERECT_RAO' && idx === 1) ||
             (posture === 'ERECT_LAO' && idx === 0);
-          sX = isRaisedSide ? -0.42 : -0.18;
-          sZ = sideSign * (isRaisedSide ? 0.22 : 0.34);
-          eX = isRaisedSide ? -0.92 : -1.05;
-          eZ = -sideSign * 0.32;
+          sX = isDetectorArm ? -0.44 : -0.16;
+          sZ = sideSign * (isDetectorArm ? 0.22 : 0.34);
+          eX = isDetectorArm ? -0.92 : -1.08;
+          eZ = -sideSign * 0.34;
         } else if (isErect && posture === 'ERECT_PA') {
-          // PA Chest: elbows bent slightly forward/outward wrapping toward Bucky
-          sX = -0.26;
-          sZ = sideSign * 0.26;
-          eX = -0.88;
-          eZ = -sideSign * 0.36;
-          wX = 0.18;
+          // PA Chest: shoulders rolled forward + backs of hands resting on hips (protracts scapulae clear of lung fields!)
+          sX = -0.34;
+          sZ = sideSign * 0.34;
+          eX = -1.06;
+          eZ = -sideSign * 0.52;
+          wX = 0.28;
+        } else if (
+          isErect &&
+          posture === 'ERECT_AP' &&
+          (activeRegionId === 'ribs' || activeRegionId === 'chest')
+        ) {
+          // AP Erect Ribs/Chest: abduct arms slightly off lateral ribcage
+          sX = -0.08;
+          sZ = sideSign * 0.22;
+          eX = -0.45;
+          eZ = -sideSign * 0.18;
         } else if (!isErect && posture === 'PRONE') {
-          sX = -1.7;
-          sZ = sideSign * 0.24;
-          eX = -1.1;
-          eZ = -sideSign * 0.25;
+          sX = -1.85;
+          sZ = sideSign * 0.26;
+          eX = -1.06;
+          eZ = -sideSign * 0.24;
         } else if (!isErect && isTableLat) {
           const isTopArm =
             (posture === 'TABLE_LEFT_LAT' && idx === 1) ||
             (posture === 'TABLE_RIGHT_LAT' && idx === 0);
-          sX = isTopArm ? -0.35 : -0.95;
+          sX = isTopArm ? -0.38 : -1.04;
           sZ = sideSign * (isTopArm ? 0.14 : 0.08);
-          eX = isTopArm ? -0.85 : -1.05;
+          eX = isTopArm ? -0.88 : -1.08;
         } else if (!isErect && isTableOblique) {
           const isElevatedArm =
             (posture === 'TABLE_RPO' && idx === 0) ||
             (posture === 'TABLE_LPO' && idx === 1);
-          sX = isElevatedArm ? -0.45 : -0.12;
+          sX = isElevatedArm ? -0.48 : -0.12;
           sZ = sideSign * (isElevatedArm ? 0.24 : 0.16);
-          eX = isElevatedArm ? -0.78 : -0.25;
+          eX = isElevatedArm ? -0.82 : -0.24;
         } else if (
           !isErect &&
           isHandTableExam &&
@@ -11535,11 +12327,11 @@ export const RadiologyRoom3D: React.FC<RadiologyRoom3DProps> = ({
             ? idx === 1
             : selectedSideRef.current === armSide)
         ) {
-          // Extend examined arm slightly outward onto target side
-          sX = 0.04;
-          sZ = sideSign * 0.44;
-          eX = -0.35;
-          wX = -0.15;
+          // Extend examined upper extremity onto table surface clear of trunk
+          sX = 0.02;
+          sZ = sideSign * 0.54;
+          eX = -0.18;
+          wX = -0.12;
         } else if (isSpeaking && idx === 1 && isErect) {
           // Polite natural hand gesture while speaking
           sX = -0.34 + Math.sin(elapsed * 4.2) * 0.07;
@@ -11556,7 +12348,12 @@ export const RadiologyRoom3D: React.FC<RadiologyRoom3DProps> = ({
         }
 
         const breathLift = breathWave * 0.004;
-        sPivot.position.y = 0.39 + breathLift;
+        sPivot.position.y = THREE.MathUtils.damp(
+          sPivot.position.y,
+          0.39 + sYOffset + breathLift,
+          7.5,
+          delta
+        );
         sPivot.rotation.x = THREE.MathUtils.damp(sPivot.rotation.x, sX, 7.5, delta);
         sPivot.rotation.z = THREE.MathUtils.damp(sPivot.rotation.z, sZ, 7.5, delta);
         ePivot.rotation.x = THREE.MathUtils.damp(ePivot.rotation.x, eX, 8, delta);
@@ -11564,16 +12361,23 @@ export const RadiologyRoom3D: React.FC<RadiologyRoom3DProps> = ({
         wPivot.rotation.x = THREE.MathUtils.damp(wPivot.rotation.x, wX, 8, delta);
       });
 
-      // Articulated 3-Bone Leg, Knee & Ankle Relaxation Kinematics
+      // Articulated 3-Bone Leg, Knee & Ankle Positioning Kinematics
       thighPivots.forEach((hip, idx) => {
         const sideSign = idx === 0 ? 1 : -1;
+        const legSide: BodySide = idx === 0 ? 'LEFT' : 'RIGHT';
         const knee = kneePivots[idx];
         const ankle = anklePivots[idx];
 
         let hipGoalX = 0;
+        let hipGoalY = 0;
         let hipGoalZ = sideSign * 0.02;
         let kneeGoalX = 0.04;
         let ankleGoalX = isErect ? 0 : 0.28;
+
+        const isExaminedLowerLimb =
+          selectedSideRef.current === 'NONE'
+            ? idx === 1
+            : selectedSideRef.current === legSide;
 
         if (activeStride > 0.03) {
           const legPhase = Math.sin(activeCycle) * sideSign * activeStride;
@@ -11584,49 +12388,98 @@ export const RadiologyRoom3D: React.FC<RadiologyRoom3DProps> = ({
           const isTopLeg =
             (posture === 'TABLE_LEFT_LAT' && idx === 1) ||
             (posture === 'TABLE_RIGHT_LAT' && idx === 0);
-          hipGoalX = isTopLeg ? -0.52 : -0.22;
-          kneeGoalX = isTopLeg ? 0.92 : 0.42;
+          if (activeRegionId === 'knee') {
+            // Lateral Knee: examined bottom leg flexed ~28°, top leg brought forward clear of beam
+            hipGoalX = isTopLeg ? -0.68 : -0.24;
+            kneeGoalX = isTopLeg ? 1.16 : 0.50;
+          } else if (
+            activeRegionId === 'lumbar' ||
+            activeRegionId === 'thoracic' ||
+            activeRegionId === 'sacrum_coccyx'
+          ) {
+            hipGoalX = -0.46;
+            kneeGoalX = 0.88;
+          } else {
+            hipGoalX = isTopLeg ? -0.52 : -0.22;
+            kneeGoalX = isTopLeg ? 0.92 : 0.42;
+          }
           ankleGoalX = 0.22;
         } else if (isTableOblique) {
-          // 45° Table oblique: slightly flex top knee to maintain 45° sponge rotation
+          // 45° Table oblique: flex top knee to stabilize 45° bolster angle
           const isTopLeg =
             (posture === 'TABLE_RPO' && idx === 0) ||
             (posture === 'TABLE_LPO' && idx === 1);
-          hipGoalX = isTopLeg ? -0.36 : -0.06;
-          kneeGoalX = isTopLeg ? 0.64 : 0.1;
+          hipGoalX = isTopLeg ? -0.38 : -0.06;
+          kneeGoalX = isTopLeg ? 0.68 : 0.10;
           ankleGoalX = 0.24;
         } else if (isErect) {
           // Natural weight shift idle stance
           const sway = Math.sin(elapsed * 0.7) * 0.025;
           hipGoalZ = sideSign * 0.03 + sway;
           kneeGoalX = idx === 0 ? 0.03 : 0.06;
+        } else if (
+          posture === 'SUPINE' &&
+          (activeRegionId === 'foot' || activeRegionId === 'toes') &&
+          isExaminedLowerLimb
+        ) {
+          // AP Foot/Toes: flex hip & knee so plantar surface rests flat on table/cassette
+          hipGoalX = -0.44;
+          kneeGoalX = 0.88;
+          ankleGoalX = 0.44;
+        } else if (
+          posture === 'SUPINE' &&
+          activeRegionId === 'ankle' &&
+          isExaminedLowerLimb
+        ) {
+          // AP Ankle: 90° neutral dorsiflexion
+          hipGoalX = 0.02;
+          kneeGoalX = 0.03;
+          ankleGoalX = 0.02;
+        } else if (
+          posture === 'SUPINE' &&
+          (activeRegionId === 'pelvis' ||
+            activeRegionId === 'hip' ||
+            activeRegionId === 'femur')
+        ) {
+          // Pelvis/Hip AP: 15° internal leg rotation to place femoral necks in true coronal plane
+          hipGoalZ = sideSign * 0.05;
+          hipGoalY = -0.26 * sideSign;
+          kneeGoalX = 0.03;
+          ankleGoalX = 0.14;
         } else {
           // Comfortable relaxed supine/prone leg alignment
           hipGoalZ = sideSign * 0.045;
           kneeGoalX = posture === 'PRONE' ? 0.06 : 0.03;
-          ankleGoalX = posture === 'PRONE' ? 0.42 : 0.28;
+          ankleGoalX = posture === 'PRONE' ? 0.48 : 0.28;
         }
 
         hip.rotation.x = THREE.MathUtils.damp(hip.rotation.x, hipGoalX, 8, delta);
+        hip.rotation.y = THREE.MathUtils.damp(hip.rotation.y, hipGoalY, 7, delta);
         hip.rotation.z = THREE.MathUtils.damp(hip.rotation.z, hipGoalZ, 7, delta);
         knee.rotation.x = THREE.MathUtils.damp(knee.rotation.x, kneeGoalX, 8, delta);
         ankle.rotation.x = THREE.MathUtils.damp(ankle.rotation.x, ankleGoalX, 7, delta);
       });
 
-      // 6. Ceiling X-Ray Crane & Wall Bucky Receptor
+      // 6. Ceiling X-Ray Crane, True SID Distance, Light Field & Wall Bucky Receptor
+      const activeSidCm = isXrayModality ? xraySidCmRef.current : 100;
+      const goalErectGantryX =
+        (activeSidCm === 180 ? 0.70 : 1.50) + (isExposingRef.current ? 0.06 : 0);
+      const goalTableTubeY =
+        (activeSidCm === 180 ? 2.40 : 1.86) - (isExposingRef.current ? 0.06 : 0);
+
       const goalGantryX = THREE.MathUtils.lerp(
-        targetTableWorldX,
-        isExposingRef.current ? 1.05 : 0.96,
+        beamTableX,
+        goalErectGantryX,
         erectBlend
       );
       const goalTubeZ = THREE.MathUtils.lerp(
-        targetTableWorldZ,
-        ERECT_Z,
+        beamTableZ,
+        beamErectZ,
         erectBlend
       );
       const goalTubeY = THREE.MathUtils.lerp(
-        isExposingRef.current ? 1.8 : 1.92,
-        targetErectWorldY,
+        goalTableTubeY,
+        beamErectY,
         erectBlend
       );
       const goalPivotZ = THREE.MathUtils.lerp(0, Math.PI / 2, erectBlend);
@@ -11658,10 +12511,76 @@ export const RadiologyRoom3D: React.FC<RadiologyRoom3DProps> = ({
 
       erectBuckyCarriage.position.y = THREE.MathUtils.damp(
         erectBuckyCarriage.position.y,
-        targetErectWorldY,
+        beamErectY,
         7.5,
         delta
       );
+
+      // Update Collimator Rectangular Light Field & Target Anatomical Reticle
+      const showXrayCollimator =
+        isXrayModality &&
+        !isBoreScan &&
+        !isUltrasoundExam &&
+        patientWorldAnchor.visible &&
+        enterP < 0.25;
+      xrayLightFieldGroup.visible = showXrayCollimator;
+      xrayTargetCrosshairGroup.visible =
+        showXrayCollimator && techLocationRef.current === 'ROOM';
+      if (showXrayCollimator) {
+        const hasLaserCollimator =
+          ownedUpgradesRef.current.includes('collimator_laser');
+        const centerMetrics = getXrayCenterMetrics(
+          activeCenterOffset,
+          hasLaserCollimator
+        );
+        const fieldSize = getXrayCollimatorFieldSize(selectedRegionRef.current);
+        const lightHex = isExposingRef.current
+          ? 0x67e8f9
+          : centerMetrics.aligned
+            ? 0x10b981
+            : 0xf59e0b;
+        matXrayLightField.color.setHex(lightHex);
+        matXrayLightField.opacity = isExposingRef.current
+          ? 0.98
+          : centerMetrics.aligned
+            ? 0.85
+            : 0.78 + Math.sin(elapsed * 4.5) * 0.1;
+
+        if (isErect) {
+          xrayLightFieldGroup.position.set(
+            ERECT_PATIENT_X - 0.13,
+            tubeAssembly.position.y,
+            tubeAssembly.position.z
+          );
+          xrayLightFieldGroup.rotation.set(0, -Math.PI / 2, 0);
+          xrayLightFieldGroup.scale.set(fieldSize.width, fieldSize.height, 1);
+
+          xrayTargetCrosshairGroup.position.set(
+            ERECT_PATIENT_X - 0.135,
+            targetErectWorldY,
+            ERECT_Z + targetErectWorldZ
+          );
+          xrayTargetCrosshairGroup.rotation.set(0, -Math.PI / 2, 0);
+        } else {
+          xrayLightFieldGroup.position.set(
+            gantryCarriage.position.x,
+            1.16,
+            tubeAssembly.position.z
+          );
+          xrayLightFieldGroup.rotation.set(-Math.PI / 2, 0, Math.PI / 2);
+          xrayLightFieldGroup.scale.set(fieldSize.width, fieldSize.height, 1);
+
+          xrayTargetCrosshairGroup.position.set(
+            targetTableWorldX,
+            1.165,
+            targetTableWorldZ
+          );
+          xrayTargetCrosshairGroup.rotation.set(-Math.PI / 2, 0, 0);
+        }
+        matXrayTargetMark.color.setHex(
+          centerMetrics.aligned ? 0x10b981 : 0x38bdf8
+        );
+      }
 
       // 7. Exposure Beam Flash + Warning Beacon (hidden during non-ionizing Ultrasound)
       beamCone.visible = !isUltrasoundExam;

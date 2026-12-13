@@ -1,5 +1,6 @@
 import React from 'react';
 import {
+  Crosshair,
   DoorClosed,
   DoorOpen,
   Hand,
@@ -7,12 +8,13 @@ import {
   Minus,
   Plus,
   Radiation,
+  Ruler,
   Sliders,
   Sparkles,
   Volume2,
   X,
 } from 'lucide-react';
-import type {BodyRegion, BodySide, Modality} from '../types/radiology';
+import type {BodyRegion, BodySide, Modality, XraySidCm} from '../types/radiology';
 import {
   formatRegionWithSide,
   useLanguage,
@@ -46,6 +48,10 @@ interface ExposureConsolePanelProps {
   isExposing: boolean;
   isDeveloping: boolean;
   caseApproved: boolean;
+  xrayCenterAligned?: boolean;
+  xrayCenterAccuracyPct?: number;
+  xraySidCm?: XraySidCm;
+  recommendedSidCm?: XraySidCm;
   onClose: () => void;
 }
 
@@ -77,6 +83,10 @@ export const ExposureConsolePanel: React.FC<ExposureConsolePanelProps> = ({
   isExposing,
   isDeveloping,
   caseApproved,
+  xrayCenterAligned = true,
+  xrayCenterAccuracyPct = 100,
+  xraySidCm = 100,
+  recommendedSidCm = 100,
   onClose,
 }) => {
   const {lang} = useLanguage();
@@ -144,6 +154,39 @@ export const ExposureConsolePanel: React.FC<ExposureConsolePanelProps> = ({
           <X className="w-3.5 h-3.5" />
         </button>
       </div>
+
+      {modality === 'XRAY' && (
+        <div className="grid grid-cols-2 gap-1.5 text-[10px] sm:text-[11px]">
+          <div
+            className={`rounded-lg border px-2 py-1 flex items-center gap-1.5 ${
+              xrayCenterAligned
+                ? 'border-emerald-600/60 bg-emerald-950/35 text-emerald-300'
+                : 'border-amber-600/60 bg-amber-950/35 text-amber-300'
+            }`}
+          >
+            <Crosshair className="w-3.5 h-3.5 shrink-0" />
+            <span className="truncate font-semibold">
+              {isAr
+                ? `السنتر: ${xrayCenterAccuracyPct}% ${xrayCenterAligned ? '✓' : '!'}`
+                : `CR: ${xrayCenterAccuracyPct}% ${xrayCenterAligned ? '✓' : '!'}`}
+            </span>
+          </div>
+
+          <div
+            className={`rounded-lg border px-2 py-1 flex items-center gap-1.5 ${
+              xraySidCm === recommendedSidCm
+                ? 'border-emerald-600/60 bg-emerald-950/35 text-emerald-300'
+                : 'border-amber-600/60 bg-amber-950/35 text-amber-300'
+            }`}
+          >
+            <Ruler className="w-3.5 h-3.5 shrink-0" />
+            <span className="truncate font-mono-num font-semibold">
+              SID {xraySidCm}/{recommendedSidCm} cm{' '}
+              {xraySidCm === recommendedSidCm ? '✓' : '!'}
+            </span>
+          </div>
+        </div>
+      )}
 
       {/* Physical LED Interlock Status Strip */}
       <div className="hud-console-interlock grid grid-cols-3 gap-1.5 text-[10px] sm:text-[11px]">

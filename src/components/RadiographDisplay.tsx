@@ -180,6 +180,18 @@ function getEvaluationText(
         feedback:
           'The chosen patient posture/projection does not match the requested radiographic view.',
       };
+    case 'WRONG_CENTERING':
+      return {
+        title: 'Off-Center Central Ray (CR)',
+        feedback:
+          'The collimator crosshair was misaligned from the target anatomical center. Re-center the X-ray beam in the Exam Room and retake.',
+      };
+    case 'WRONG_SID':
+      return {
+        title: 'Incorrect Tube Distance (SID)',
+        feedback:
+          'Adjust Source-to-Image Distance (100 cm for Table / Standard, 180 cm for Erect Chest & Cervical) to avoid magnification distortion.',
+      };
     case 'UNDEREXPOSED':
       return {
         title: 'Underexposed Image (Low mAs/kVp)',
