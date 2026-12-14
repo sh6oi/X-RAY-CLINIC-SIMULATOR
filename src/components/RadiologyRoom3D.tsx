@@ -126,7 +126,6 @@ const ANATOMY_SPOTS: HotspotLocalMeta[] = [
   {id: 'kidney', erectWorldY: 1.04, tableWorldX: -0.08, lateralOffset: 0},
   {id: 'pregnancy_abdomen', erectWorldY: 0.98, tableWorldX: -0.02, lateralOffset: 0},
   {id: 'liver_gallbladder', erectWorldY: 1.12, tableWorldX: -0.16, lateralOffset: 0.08},
-  {id: 'thyroid', erectWorldY: 1.48, tableWorldX: -0.52, lateralOffset: 0},
   {id: 'cardiac_echo', erectWorldY: 1.26, tableWorldX: -0.3, lateralOffset: -0.06},
   {id: 'pelvis_bladder', erectWorldY: 0.88, tableWorldX: 0.08, lateralOffset: 0},
   {id: 'forearm', erectWorldY: 1.0, tableWorldX: -0.02, lateralOffset: 0.3},
@@ -144,7 +143,7 @@ const ANATOMY_SPOTS: HotspotLocalMeta[] = [
 ];
 
 const ERECT_STAND_X = 2.65;
-const ERECT_PATIENT_X = 2.18;
+const ERECT_PATIENT_X = 2.32;
 const ERECT_Z = -0.35;
 const US_BED_X = 5.1;
 const US_BED_Z = -7.45;
@@ -11275,6 +11274,12 @@ export const RadiologyRoom3D: React.FC<RadiologyRoom3DProps> = ({
     let disposed = false;
     let loopRunning = false;
     let erectBlend = isErectPosture(selectedPostureRef.current) ? 1 : 0;
+    let prevTargetErect = erectBlend;
+    let postureShiftActive = false;
+    let postureShiftDir: 'TO_ERECT' | 'TO_TABLE' = 'TO_ERECT';
+    let postureShiftProgress = 0;
+    let shiftStartX = 0;
+    let shiftStartZ = 0;
     let frameCounter = 0;
     let slowFrameStreak = 0;
 
@@ -11342,7 +11347,7 @@ export const RadiologyRoom3D: React.FC<RadiologyRoom3DProps> = ({
       }
       const frameStartMs = performance.now();
       const rawDelta = clock.getDelta();
-      const delta = Math.min(rawDelta, 0.05);
+      const delta = Math.min(rawDelta, isSoftwareGl ? 0.18 : 0.05);
       const elapsed = clock.getElapsedTime();
       frameCounter += 1;
 
@@ -11990,121 +11995,22 @@ export const RadiologyRoom3D: React.FC<RadiologyRoom3DProps> = ({
       if (patientEnterAnimRef.current > 0) {
         patientEnterAnimRef.current = Math.max(
           0,
-          patientEnterAnimRef.current - delta * 0.56
+          patientEnterAnimRef.current - delta * 0.58
         );
       }
       const enterP = patientEnterAnimRef.current;
 
-      const arcLift = Math.sin(erectBlend * Math.PI) * 0.34;
-      const baseLyingY =
-        posture === 'TABLE_LEFT_LAT' || posture === 'TABLE_RIGHT_LAT'
-          ? 1.14
-          : 1.09;
-      const lyingY = baseLyingY - (1 - childScale) * 0.06;
-      const standingY = 0.96 * childScale;
-      const erectStandPatientX =
-        posture === 'ERECT_PA'
-          ? ERECT_PATIENT_X + 0.08
-          : posture === 'ERECT_AP' ||
-              posture === 'ERECT_LEFT_LAT' ||
-              posture === 'ERECT_RIGHT_LAT'
-            ? ERECT_PATIENT_X + 0.04
-            : ERECT_PATIENT_X + 0.03;
-
-      let anchorGoalX = isUltrasoundExam
-        ? US_BED_X
-        : THREE.MathUtils.lerp(
-            slidingTableGroup.position.x,
-            erectStandPatientX,
-            erectBlend
-          );
-      let anchorGoalY = isUltrasoundExam
-        ? 1.04 - (1 - childScale) * 0.05
-        : THREE.MathUtils.lerp(lyingY, standingY, erectBlend) + arcLift;
-      let anchorGoalZ = isUltrasoundExam
-        ? US_BED_Z
-        : THREE.MathUtils.lerp(0, ERECT_Z, erectBlend);
-      let anchorRollZ = isUltrasoundExam
-        ? Math.PI / 2
-        : THREE.MathUtils.lerp(Math.PI / 2, 0, erectBlend);
-      let walkAmp = 0;
-      let walkCycle = 0;
-      let walkYawOverride: number | null = null;
-
-      if (enterP > 0.001 && !isUltrasoundExam) {
-        if (targetErect === 1) {
-          // Walk smoothly from Waiting Room Door area (-1.2, -3.15) to Wall Bucky standing spot
-          const walkProgress = 1 - enterP;
-          const easeP =
-            walkProgress * walkProgress * (3 - 2 * walkProgress);
-          anchorGoalX = THREE.MathUtils.lerp(-1.15, erectStandPatientX, easeP);
-          anchorGoalZ = THREE.MathUtils.lerp(-3.15, ERECT_Z, easeP);
-          walkAmp = Math.sin(Math.min(1, enterP * 1.25) * Math.PI * 0.5);
-          walkCycle = walkProgress * Math.PI * 5.2;
-          anchorGoalY = standingY + Math.abs(Math.sin(walkCycle)) * 0.025 * walkAmp;
-          anchorRollZ = 0;
-          if (enterP > 0.24) {
-            walkYawOverride = Math.atan2(
-              erectStandPatientX - -1.15,
-              ERECT_Z - -3.15
-            );
-          }
-        } else {
-          // First walk upright to table bedside, then smoothly sit & recline onto cushion
-          if (enterP > 0.42) {
-            const pWalk = (1 - enterP) / 0.58;
-            const easeW = pWalk * pWalk * (3 - 2 * pWalk);
-            const tableSideX = slidingTableGroup.position.x + 0.12;
-            const tableSideZ = 0.92;
-            anchorGoalX = THREE.MathUtils.lerp(-1.15, tableSideX, easeW);
-            anchorGoalZ = THREE.MathUtils.lerp(-3.0, tableSideZ, easeW);
-            walkAmp = Math.sin(Math.min(1, (1 - pWalk) * 1.4) * Math.PI * 0.5);
-            walkCycle = pWalk * Math.PI * 4.4;
-            anchorGoalY = standingY + Math.abs(Math.sin(walkCycle)) * 0.024 * walkAmp;
-            anchorRollZ = 0;
-            walkYawOverride = Math.atan2(tableSideX - -1.15, tableSideZ - -3.0);
-          } else {
-            const pLie = 1 - enterP / 0.42;
-            const easeL = pLie * pLie * (3 - 2 * pLie);
-            anchorGoalX = THREE.MathUtils.lerp(
-              slidingTableGroup.position.x + 0.12,
-              slidingTableGroup.position.x,
-              easeL
-            );
-            anchorGoalZ = THREE.MathUtils.lerp(0.92, 0, easeL);
-            anchorGoalY =
-              THREE.MathUtils.lerp(standingY, lyingY, easeL) +
-              Math.sin(easeL * Math.PI) * 0.24;
-            anchorRollZ = THREE.MathUtils.lerp(0, Math.PI / 2, easeL);
-          }
-        }
+      if (enterP > 0.001 || isUltrasoundExam) {
+        postureShiftActive = false;
+        prevTargetErect = targetErect;
+      } else if (targetErect !== prevTargetErect) {
+        postureShiftActive = true;
+        postureShiftDir = targetErect === 1 ? 'TO_ERECT' : 'TO_TABLE';
+        postureShiftProgress = 0;
+        shiftStartX = patientWorldAnchor.position.x;
+        shiftStartZ = patientWorldAnchor.position.z;
+        prevTargetErect = targetErect;
       }
-
-      patientWorldAnchor.position.set(anchorGoalX, anchorGoalY, anchorGoalZ);
-      patientWorldAnchor.rotation.z = anchorRollZ;
-
-      const patientTargetYaw =
-        walkYawOverride !== null
-          ? walkYawOverride
-          : getTargetBodyYaw(
-              isBoreScan || isUltrasoundExam ? 'SUPINE' : posture
-            );
-      patientLocalBody.rotation.y = dampAngle(
-        patientLocalBody.rotation.y,
-        patientTargetYaw,
-        6.8,
-        delta
-      );
-
-      // Subtle stepping & arm counterbalance while turning in erect posture
-      let yawDelta = Math.abs(patientTargetYaw - patientLocalBody.rotation.y);
-      if (yawDelta > Math.PI) yawDelta = Math.PI * 2 - yawDelta;
-      const turningStep =
-        erectBlend > 0.7 && walkAmp < 0.05 && yawDelta > 0.06
-          ? Math.min(1, yawDelta * 1.4) * 0.42
-          : 0;
-      const activeStride = walkAmp > 0.02 ? walkAmp : turningStep;
-      const activeCycle = walkAmp > 0.02 ? walkCycle : elapsed * 10.5;
 
       const isErectLat =
         posture === 'ERECT_LEFT_LAT' || posture === 'ERECT_RIGHT_LAT';
@@ -12131,16 +12037,312 @@ export const RadiologyRoom3D: React.FC<RadiologyRoom3DProps> = ({
           activeRegionId === 'soft_tissue_neck');
       const isSpeaking = Boolean(patientSpeechRef.current);
 
+      // Exact physical floor, Wall Bucky platform, and Table cushion contact heights
+      const floorStandingY = 1.004 * childScale;
+      const platformStandingY = 0.054 + 1.004 * childScale;
+      const sitEdgeY = 0.942 + 0.195 * childScale;
+      const rollSideLift = Math.abs(Math.cos(patientLocalBody.rotation.y));
+      const lyingY =
+        0.942 +
+        (0.126 + 0.089 * Math.pow(rollSideLift, 1.35)) * childScale;
+      const usLyingY = 0.892 + 0.126 * childScale;
+
+      // Center ergonomic pillow cleanly beneath patient's cranium for any stature
+      pillow.position.x = -0.76 * childScale;
+
+      // Exact flush Wall Bucky contact X per projection (detector front face at X = 2.514m)
+      const erectStandPatientX =
+        posture === 'ERECT_PA'
+          ? 2.514 - 0.142 * childScale
+          : posture === 'ERECT_AP'
+            ? 2.514 - 0.132 * childScale
+            : isErectLat
+              ? 2.514 - (isArmOverheadErectLat ? 0.225 : 0.295) * childScale
+              : 2.514 - 0.19 * childScale;
+
+      const tableX = slidingTableGroup.position.x;
+      // Stand & sit cleanly along the open rear (-Z) outer rail edge so shins & knees never intersect tabletop or accessory bar
+      const tableSideX = THREE.MathUtils.clamp(tableX + 0.28, 0.12, 0.56);
+      const tableStandZ = -0.78;
+      const tableSitZ = -0.44;
+      const erectApproachX = 1.76;
+
+      let anchorGoalX = isUltrasoundExam
+        ? US_BED_X
+        : targetErect === 1
+          ? erectStandPatientX
+          : tableX;
+      let anchorGoalY = isUltrasoundExam
+        ? usLyingY
+        : targetErect === 1
+          ? platformStandingY
+          : lyingY;
+      let anchorGoalZ = isUltrasoundExam
+        ? US_BED_Z
+        : targetErect === 1
+          ? ERECT_Z
+          : 0;
+      let anchorRollZ = isUltrasoundExam
+        ? Math.PI / 2
+        : targetErect === 1
+          ? 0
+          : Math.PI / 2;
+
+      let walkAmp = 0;
+      let walkCycle = 0;
+      let walkYawOverride: number | null = null;
+      let sitBlend = 0;
+      let stepUpKneeBoost = 0;
+      const smooth = (t: number) => {
+        const c = THREE.MathUtils.clamp(t, 0, 1);
+        return c * c * (3 - 2 * c);
+      };
+
+      if (enterP > 0.001 && !isUltrasoundExam) {
+        if (targetErect === 1) {
+          // Walk on floor from Waiting Door (-1.15, -3.15) to Wall Bucky approach, then step up onto platform
+          const prog = 1 - enterP;
+          if (prog < 0.82) {
+            const u = smooth(prog / 0.82);
+            anchorGoalX = THREE.MathUtils.lerp(-1.15, erectApproachX, u);
+            anchorGoalZ = THREE.MathUtils.lerp(-3.15, ERECT_Z, u);
+            walkAmp = Math.sin(Math.min(1, u * 4) * Math.PI * 0.5) * (prog > 0.74 ? (0.82 - prog) / 0.08 : 1);
+            walkCycle = prog * Math.PI * 6.4;
+            anchorGoalY = floorStandingY + Math.abs(Math.sin(walkCycle)) * 0.022 * walkAmp;
+            anchorRollZ = 0;
+            walkYawOverride = Math.atan2(erectApproachX - -1.15, ERECT_Z - -3.15);
+          } else {
+            const q = smooth((prog - 0.82) / 0.18);
+            anchorGoalX = THREE.MathUtils.lerp(erectApproachX, erectStandPatientX, q);
+            anchorGoalZ = ERECT_Z;
+            anchorGoalY = THREE.MathUtils.lerp(floorStandingY, platformStandingY, q) + Math.sin(q * Math.PI) * 0.032;
+            anchorRollZ = 0;
+            walkAmp = Math.sin(q * Math.PI) * 0.45;
+            walkCycle = q * Math.PI * 1.4;
+            stepUpKneeBoost = Math.sin(q * Math.PI) * 0.42;
+            if (q < 0.45) {
+              walkYawOverride = Math.PI / 2;
+            }
+          }
+        } else {
+          // Phase 1: walk to open -Z table side -> Phase 2: turn, lift & sit on -Z outer edge -> Phase 3: swing legs over rail & recline
+          if (enterP > 0.48) {
+            const u = smooth((1 - enterP) / 0.52);
+            anchorGoalX = THREE.MathUtils.lerp(-1.15, tableSideX, u);
+            anchorGoalZ = THREE.MathUtils.lerp(-3.0, tableStandZ, u);
+            walkAmp = Math.sin(Math.min(1, u * 4) * Math.PI * 0.5) * (enterP < 0.56 ? (enterP - 0.48) / 0.08 : 1);
+            walkCycle = u * Math.PI * 4.8;
+            anchorGoalY = floorStandingY + Math.abs(Math.sin(walkCycle)) * 0.022 * walkAmp;
+            anchorRollZ = 0;
+            walkYawOverride = Math.atan2(tableSideX - -1.15, tableStandZ - -3.0);
+          } else if (enterP > 0.26) {
+            const s = smooth((0.48 - enterP) / 0.22);
+            const yLift = smooth(Math.min(1, s / 0.62));
+            const zSlide = smooth(Math.max(0, (s - 0.16) / 0.84));
+            anchorGoalX = tableSideX;
+            anchorGoalZ = THREE.MathUtils.lerp(tableStandZ, tableSitZ, zSlide);
+            anchorGoalY = THREE.MathUtils.lerp(floorStandingY, sitEdgeY, yLift);
+            anchorRollZ = 0;
+            sitBlend = smooth(Math.min(1, s / 0.78));
+            walkYawOverride = Math.PI;
+          } else {
+            const l = smooth((0.26 - enterP) / 0.26);
+            const zIn = smooth(Math.max(0, (l - 0.12) / 0.88));
+            const rollT = smooth(Math.min(1, l / 0.84));
+            const arcLift = Math.sin(l * Math.PI) * (0.14 * childScale);
+            anchorGoalX = THREE.MathUtils.lerp(tableSideX, tableX, l);
+            anchorGoalZ = THREE.MathUtils.lerp(tableSitZ, 0, zIn);
+            anchorGoalY = THREE.MathUtils.lerp(sitEdgeY, lyingY, l) + arcLift;
+            anchorRollZ = THREE.MathUtils.lerp(0, Math.PI / 2, rollT);
+            sitBlend = 1 - smooth(Math.min(1, l / 0.72));
+            if (l < 0.22) {
+              walkYawOverride = Math.PI;
+            }
+          }
+        }
+      } else if (postureShiftActive && !isUltrasoundExam) {
+        postureShiftProgress = Math.min(1, postureShiftProgress + delta * 0.58);
+        const p = postureShiftProgress;
+        if (postureShiftDir === 'TO_ERECT') {
+          if (p < 0.24) {
+            const q = smooth(p / 0.24);
+            const zOut = smooth(Math.min(1, q / 0.88));
+            const unRoll = smooth(Math.max(0, (q - 0.12) / 0.88));
+            const arcLift = Math.sin(q * Math.PI) * (0.14 * childScale);
+            anchorGoalX = THREE.MathUtils.lerp(shiftStartX, tableSideX, q);
+            anchorGoalZ = THREE.MathUtils.lerp(shiftStartZ, tableSitZ, zOut);
+            anchorGoalY = THREE.MathUtils.lerp(lyingY, sitEdgeY, q) + arcLift;
+            anchorRollZ = THREE.MathUtils.lerp(Math.PI / 2, 0, unRoll);
+            sitBlend = smooth(Math.max(0, (q - 0.15) / 0.85));
+            walkYawOverride = Math.PI;
+          } else if (p < 0.38) {
+            const q = smooth((p - 0.24) / 0.14);
+            const zOut = smooth(Math.min(1, q / 0.78));
+            const yDrop = smooth(Math.max(0, (q - 0.18) / 0.82));
+            anchorGoalX = tableSideX;
+            anchorGoalZ = THREE.MathUtils.lerp(tableSitZ, tableStandZ, zOut);
+            anchorGoalY = THREE.MathUtils.lerp(sitEdgeY, floorStandingY, yDrop);
+            anchorRollZ = 0;
+            sitBlend = 1 - smooth(Math.min(1, q / 0.8));
+            walkYawOverride = Math.PI;
+          } else if (p < 0.84) {
+            const u = smooth((p - 0.38) / 0.46);
+            anchorGoalX = THREE.MathUtils.lerp(tableSideX, erectApproachX, u);
+            anchorGoalZ = THREE.MathUtils.lerp(tableStandZ, ERECT_Z, u);
+            walkAmp = Math.sin(Math.min(1, Math.min(u, 1 - u) * 5) * Math.PI * 0.5);
+            walkCycle = u * Math.PI * 4.2;
+            anchorGoalY = floorStandingY + Math.abs(Math.sin(walkCycle)) * 0.022 * walkAmp;
+            anchorRollZ = 0;
+            walkYawOverride = Math.atan2(erectApproachX - tableSideX, ERECT_Z - tableStandZ);
+          } else {
+            const q = smooth((p - 0.84) / 0.16);
+            anchorGoalX = THREE.MathUtils.lerp(erectApproachX, erectStandPatientX, q);
+            anchorGoalZ = ERECT_Z;
+            anchorGoalY = THREE.MathUtils.lerp(floorStandingY, platformStandingY, q) + Math.sin(q * Math.PI) * 0.032;
+            anchorRollZ = 0;
+            walkAmp = Math.sin(q * Math.PI) * 0.45;
+            walkCycle = q * Math.PI * 1.4;
+            stepUpKneeBoost = Math.sin(q * Math.PI) * 0.42;
+            if (q < 0.45) {
+              walkYawOverride = Math.PI / 2;
+            }
+          }
+        } else {
+          const walkFromX = shiftStartX > 1.95 ? erectApproachX : shiftStartX;
+          const walkFromZ = shiftStartX > 1.95 ? ERECT_Z : Math.min(shiftStartZ, tableStandZ);
+          if (p < 0.16) {
+            const q = smooth(p / 0.16);
+            anchorGoalX = THREE.MathUtils.lerp(shiftStartX, walkFromX, q);
+            anchorGoalZ = THREE.MathUtils.lerp(shiftStartZ, walkFromZ, q);
+            anchorGoalY =
+              shiftStartX > 1.95
+                ? THREE.MathUtils.lerp(platformStandingY, floorStandingY, q) + Math.sin(q * Math.PI) * 0.028
+                : floorStandingY;
+            anchorRollZ = 0;
+            walkAmp = shiftStartX > 1.95 ? Math.sin(q * Math.PI) * 0.45 : 0.25;
+            walkCycle = q * Math.PI * 1.4;
+            stepUpKneeBoost = shiftStartX > 1.95 ? Math.sin(q * Math.PI) * 0.35 : 0;
+            walkYawOverride = -Math.PI / 2;
+          } else if (p < 0.62) {
+            const u = smooth((p - 0.16) / 0.46);
+            anchorGoalX = THREE.MathUtils.lerp(walkFromX, tableSideX, u);
+            anchorGoalZ = THREE.MathUtils.lerp(walkFromZ, tableStandZ, u);
+            walkAmp = Math.sin(Math.min(1, Math.min(u, 1 - u) * 5) * Math.PI * 0.5);
+            walkCycle = u * Math.PI * 4.2;
+            anchorGoalY = floorStandingY + Math.abs(Math.sin(walkCycle)) * 0.022 * walkAmp;
+            anchorRollZ = 0;
+            walkYawOverride = Math.atan2(tableSideX - walkFromX, tableStandZ - walkFromZ);
+          } else if (p < 0.78) {
+            const q = smooth((p - 0.62) / 0.16);
+            const yLift = smooth(Math.min(1, q / 0.62));
+            const zSlide = smooth(Math.max(0, (q - 0.16) / 0.84));
+            anchorGoalX = tableSideX;
+            anchorGoalZ = THREE.MathUtils.lerp(tableStandZ, tableSitZ, zSlide);
+            anchorGoalY = THREE.MathUtils.lerp(floorStandingY, sitEdgeY, yLift);
+            anchorRollZ = 0;
+            sitBlend = smooth(Math.min(1, q / 0.78));
+            walkYawOverride = Math.PI;
+          } else {
+            const q = smooth((p - 0.78) / 0.22);
+            const zIn = smooth(Math.max(0, (q - 0.12) / 0.88));
+            const rollT = smooth(Math.min(1, q / 0.84));
+            const arcLift = Math.sin(q * Math.PI) * (0.14 * childScale);
+            anchorGoalX = THREE.MathUtils.lerp(tableSideX, tableX, q);
+            anchorGoalZ = THREE.MathUtils.lerp(tableSitZ, 0, zIn);
+            anchorGoalY = THREE.MathUtils.lerp(sitEdgeY, lyingY, q) + arcLift;
+            anchorRollZ = THREE.MathUtils.lerp(0, Math.PI / 2, rollT);
+            sitBlend = 1 - smooth(Math.min(1, q / 0.72));
+            if (q < 0.22) {
+              walkYawOverride = Math.PI;
+            }
+          }
+        }
+        if (postureShiftProgress >= 1) {
+          postureShiftActive = false;
+        }
+      }
+
+      if (enterP > 0.001 || postureShiftActive) {
+        patientWorldAnchor.position.set(anchorGoalX, anchorGoalY, anchorGoalZ);
+        patientWorldAnchor.rotation.z = anchorRollZ;
+      } else {
+        patientWorldAnchor.position.x = THREE.MathUtils.damp(
+          patientWorldAnchor.position.x,
+          anchorGoalX,
+          9.5,
+          delta
+        );
+        patientWorldAnchor.position.y = THREE.MathUtils.damp(
+          patientWorldAnchor.position.y,
+          anchorGoalY,
+          9.5,
+          delta
+        );
+        patientWorldAnchor.position.z = THREE.MathUtils.damp(
+          patientWorldAnchor.position.z,
+          anchorGoalZ,
+          9.5,
+          delta
+        );
+        patientWorldAnchor.rotation.z = THREE.MathUtils.damp(
+          patientWorldAnchor.rotation.z,
+          anchorRollZ,
+          9.5,
+          delta
+        );
+      }
+
+      const patientTargetYaw =
+        walkYawOverride !== null
+          ? walkYawOverride
+          : getTargetBodyYaw(
+              isBoreScan || isUltrasoundExam ? 'SUPINE' : posture
+            );
+      patientLocalBody.rotation.y = dampAngle(
+        patientLocalBody.rotation.y,
+        patientTargetYaw,
+        7.5,
+        delta
+      );
+
+      // Subtle stepping & arm counterbalance while turning in erect posture
+      let yawDelta = Math.abs(patientTargetYaw - patientLocalBody.rotation.y);
+      if (yawDelta > Math.PI) yawDelta = Math.PI * 2 - yawDelta;
+      const turningStep =
+        !postureShiftActive &&
+        enterP <= 0.001 &&
+        targetErect === 1 &&
+        walkAmp < 0.05 &&
+        yawDelta > 0.06
+          ? Math.min(1, yawDelta * 1.4) * 0.42
+          : 0;
+      const activeStride = walkAmp > 0.02 ? walkAmp : turningStep;
+      const activeCycle = walkAmp > 0.02 ? walkCycle : elapsed * 10.5;
+
+      // Hide right-hand requisition slip ONLY when arm is pressed to hip/Bucky/table so paper never clips geometry
+      requisitionPaperGroup.visible =
+        enterP > 0.08 ||
+        postureShiftActive ||
+        (!(isErect && (posture === 'ERECT_PA' || isArmOverheadErectLat)) &&
+          !(!isErect && (posture === 'PRONE' || posture === 'TABLE_LEFT_LAT')) &&
+          !(
+            isHandTableExam &&
+            (selectedSideRef.current === 'NONE' ||
+              selectedSideRef.current === 'RIGHT')
+          ));
+
       // 45° Radiolucent Positioning Wedge visibility under elevated posterior flank on Table RPO / LPO
       obliqueWedgeMesh.visible =
         !isErect &&
         !isBoreScan &&
         !isUltrasoundExam &&
-        enterP < 0.15 &&
+        enterP < 0.12 &&
+        !postureShiftActive &&
         isTableOblique;
       if (obliqueWedgeMesh.visible) {
         obliqueWedgeMesh.rotation.y =
           posture === 'TABLE_RPO' ? Math.PI / 2 : -Math.PI / 2;
+        obliqueWedgeMesh.position.z = posture === 'TABLE_RPO' ? -0.05 : 0.05;
       }
 
       // Blinking Eyelids (quick natural blink every ~3.9s)
@@ -12166,27 +12368,39 @@ export const RadiologyRoom3D: React.FC<RadiologyRoom3DProps> = ({
 
       let headGoalY = isSpeaking
         ? Math.sin(elapsed * 2.6) * 0.14
-        : walkAmp > 0.05
+        : activeStride > 0.05
           ? 0
-          : Math.sin(elapsed * 0.85) * 0.05;
+          : Math.sin(elapsed * 0.85) * 0.04;
       let headGoalX = isSpeaking
         ? Math.sin(elapsed * 4.5) * 0.08
-        : walkAmp > 0.05
+        : activeStride > 0.05
           ? 0.03
-          : Math.sin(elapsed * 1.2) * 0.02;
+          : Math.sin(elapsed * 1.2) * 0.015;
+      let headGoalZ = 0;
 
-      if (walkAmp <= 0.05 && !isSpeaking) {
+      if (
+        activeStride <= 0.05 &&
+        sitBlend < 0.05 &&
+        !postureShiftActive &&
+        !isSpeaking
+      ) {
         if (!isErect && posture === 'PRONE') {
-          headGoalY = 1.05;
-          headGoalX = 0.06;
+          // Prone: head turned cleanly to side with slight extension so temple & cheek rest flush ON TOP of pillow
+          headGoalY = 1.12;
+          headGoalX = -0.15;
+          headGoalZ = -0.05;
         } else if (isErect && posture === 'ERECT_PA') {
           if (activeRegionId === 'facial_bones') {
             // Waters projection: chin extended onto Bucky face (OML ~37°)
-            headGoalX = -0.34;
+            headGoalX = -0.38;
+            headGoalY = 0;
+          } else if (activeRegionId === 'head') {
+            // Caldwell projection: forehead & nose pressed against Wall Bucky
+            headGoalX = 0.06;
             headGoalY = 0;
           } else if (activeRegionId === 'chest') {
-            // Chin lifted gently onto Wall Bucky chin rest
-            headGoalX = -0.14;
+            // Chin lifted comfortably onto Wall Bucky chin rest pad
+            headGoalX = -0.16;
             headGoalY = 0;
           }
         } else if (
@@ -12195,7 +12409,7 @@ export const RadiologyRoom3D: React.FC<RadiologyRoom3DProps> = ({
             activeRegionId === 'soft_tissue_neck')
         ) {
           // Slight chin elevation to clear mandibular angles off C1-C3
-          headGoalX = -0.12;
+          headGoalX = -0.14;
           headGoalY = 0;
         }
       }
@@ -12212,6 +12426,12 @@ export const RadiologyRoom3D: React.FC<RadiologyRoom3DProps> = ({
         6.5,
         delta
       );
+      pHeadGroup.rotation.z = THREE.MathUtils.damp(
+        pHeadGroup.rotation.z,
+        headGoalZ,
+        6.5,
+        delta
+      );
 
       // Physiological Breathing + Spine Micro-Motion (pauses on breath hold!)
       const breathWave = patientPreppedRef.current ? 0 : Math.sin(elapsed * 2.25);
@@ -12222,7 +12442,7 @@ export const RadiologyRoom3D: React.FC<RadiologyRoom3DProps> = ({
       );
       pSpinePivot.rotation.x = THREE.MathUtils.damp(
         pSpinePivot.rotation.x,
-        activeStride * 0.045 + breathWave * 0.012,
+        activeStride * 0.045 + sitBlend * 0.08 + breathWave * 0.012,
         6,
         delta
       );
@@ -12233,7 +12453,7 @@ export const RadiologyRoom3D: React.FC<RadiologyRoom3DProps> = ({
         delta
       );
 
-      // Anatomically Authentic 2-Bone Arm & Wrist Joint Targets per Posture / Region / Walk / Speech
+      // Anatomically Authentic 2-Bone Arm & Wrist Joint Targets per Posture / Region / Walk / Sit
       shoulderPivots.forEach((sPivot, idx) => {
         const sideSign = idx === 0 ? 1 : -1; // idx 0: Left (+X), idx 1: Right (-X)
         const armSide: BodySide = idx === 0 ? 'LEFT' : 'RIGHT';
@@ -12241,35 +12461,43 @@ export const RadiologyRoom3D: React.FC<RadiologyRoom3DProps> = ({
         const wPivot = wristPivots[idx];
 
         let sX = -0.05;
+        let sY = 0;
         let sZ = sideSign * 0.08;
         let eX = -0.18;
+        let eY = 0;
         let eZ = 0;
         let wX = 0;
         let sYOffset = 0;
 
-        if (activeStride > 0.03) {
+        if (sitBlend > 0.05) {
+          // Seated on table edge: hands rest forward beside thighs for steady balance
+          sX = -0.16 * sitBlend;
+          sZ = sideSign * 0.18;
+          eX = -0.58 * sitBlend;
+          wX = 0.1;
+        } else if (activeStride > 0.03) {
           const swing = Math.sin(activeCycle) * sideSign * activeStride;
           sX = swing * 0.34 - 0.04;
           sZ = sideSign * 0.1;
           eX = -0.22 - Math.max(0, -swing) * 0.25;
           if (idx === 1) {
-            // Keep right forearm slightly bent forward while walking in holding the order slip
+            // Right forearm bends naturally holding requisition slip while walking
             sX = Math.min(sX, -0.24);
             eX = Math.min(eX, -0.68);
             wX = 0.12;
           }
         } else if (isNeckDepressedShoulders) {
           // Erect cervical / soft-tissue neck: relax & depress shoulders fully to visualize C7-T1
-          sYOffset = -0.04;
+          sYOffset = -0.045;
           sX = 0.05;
           sZ = sideSign * 0.06;
           eX = -0.08;
         } else if (isArmOverheadErectLat) {
           // Lateral chest / thoracic spine: raise arms cleanly overhead clear of thorax
-          sX = -2.38;
-          sZ = sideSign * 0.12;
-          eX = -0.92;
-          eZ = -sideSign * 0.22;
+          sX = -2.55;
+          sZ = sideSign * 0.14;
+          eX = -0.82;
+          eZ = -sideSign * 0.26;
         } else if (isErect && isErectLat) {
           // Non-chest erect lateral (head/nasal): natural relaxed arms at sides
           sX = -0.04;
@@ -12285,12 +12513,13 @@ export const RadiologyRoom3D: React.FC<RadiologyRoom3DProps> = ({
           eX = isDetectorArm ? -0.92 : -1.08;
           eZ = -sideSign * 0.34;
         } else if (isErect && posture === 'ERECT_PA') {
-          // PA Chest: shoulders rolled forward + backs of hands resting on hips (protracts scapulae clear of lung fields!)
-          sX = -0.34;
-          sZ = sideSign * 0.34;
-          eX = -1.06;
-          eZ = -sideSign * 0.52;
-          wX = 0.28;
+          // PA Chest: shoulders rotated anteriorly (protracted) + backs of hands clear outside hips/tunic
+          sX = -0.32;
+          sY = sideSign * 0.28;
+          sZ = sideSign * 0.42;
+          eX = -0.96;
+          eZ = -sideSign * 0.42;
+          wX = 0.26;
         } else if (
           isErect &&
           posture === 'ERECT_AP' &&
@@ -12302,24 +12531,29 @@ export const RadiologyRoom3D: React.FC<RadiologyRoom3DProps> = ({
           eX = -0.45;
           eZ = -sideSign * 0.18;
         } else if (!isErect && posture === 'PRONE') {
-          sX = -1.85;
-          sZ = sideSign * 0.26;
-          eX = -1.06;
-          eZ = -sideSign * 0.24;
+          // Prone on cushion: swing arms dorsally (+PI) beside pillow so elbows stay ON TOP of mattress with zero clipping
+          sX = 3.00;
+          sZ = sideSign * 0.22;
+          eX = -0.14;
+          eZ = -sideSign * 0.36;
         } else if (!isErect && isTableLat) {
+          // Lateral decubitus: bottom arm reaches forward ahead of face ON cushion; top arm drapes gently down over hip
           const isTopArm =
             (posture === 'TABLE_LEFT_LAT' && idx === 1) ||
             (posture === 'TABLE_RIGHT_LAT' && idx === 0);
-          sX = isTopArm ? -0.38 : -1.04;
-          sZ = sideSign * (isTopArm ? 0.14 : 0.08);
-          eX = isTopArm ? -0.88 : -1.08;
+          sX = isTopArm ? -0.34 : -1.32;
+          sZ = isTopArm ? -sideSign * 0.24 : -sideSign * 0.18;
+          eX = isTopArm ? -0.74 : -1.12;
+          eZ = isTopArm ? -sideSign * 0.18 : 0;
         } else if (!isErect && isTableOblique) {
+          // 45° Table oblique: elevated arm drapes comfortably across lower chest/abdomen (clear of overhead X-Ray tube)
           const isElevatedArm =
             (posture === 'TABLE_RPO' && idx === 0) ||
             (posture === 'TABLE_LPO' && idx === 1);
-          sX = isElevatedArm ? -0.48 : -0.12;
-          sZ = sideSign * (isElevatedArm ? 0.24 : 0.16);
-          eX = isElevatedArm ? -0.82 : -0.24;
+          sX = isElevatedArm ? -0.26 : 0.04;
+          sZ = sideSign * (isElevatedArm ? -0.06 : 0.14);
+          eX = isElevatedArm ? -1.08 : -0.22;
+          eZ = isElevatedArm ? -sideSign * 0.42 : 0;
         } else if (
           !isErect &&
           isHandTableExam &&
@@ -12327,19 +12561,22 @@ export const RadiologyRoom3D: React.FC<RadiologyRoom3DProps> = ({
             ? idx === 1
             : selectedSideRef.current === armSide)
         ) {
-          // Extend examined upper extremity onto table surface clear of trunk
-          sX = 0.02;
-          sZ = sideSign * 0.54;
-          eX = -0.18;
-          wX = -0.12;
+          // Extend examined upper extremity onto table surface with pronation (hand/wrist) or supination (elbow/forearm)
+          const isPronatedPa =
+            activeRegionId === 'hand' || activeRegionId === 'wrist';
+          sX = 0.04;
+          sZ = sideSign * 0.58;
+          eX = -0.12;
+          eY = isPronatedPa ? -sideSign * 1.35 : sideSign * 0.35;
+          wX = -0.06;
         } else if (isSpeaking && idx === 1 && isErect) {
           // Polite natural hand gesture while speaking
           sX = -0.34 + Math.sin(elapsed * 4.2) * 0.07;
           sZ = -0.14;
           eX = -0.95 + Math.sin(elapsed * 5.0) * 0.12;
         } else {
-          // Natural relaxed arm hang / table supine rest (right hand gently presents order slip)
-          sX = isErect ? (idx === 1 ? -0.22 : -0.05) : idx === 1 ? 0.02 : 0.06;
+          // Natural relaxed arm hang / supine table rest
+          sX = isErect ? (idx === 1 ? -0.22 : -0.05) : idx === 1 ? 0.04 : 0.06;
           sZ = sideSign * (isErect ? (idx === 1 ? 0.13 : 0.09) : idx === 1 ? 0.16 : 0.12);
           eX = isErect ? (idx === 1 ? -0.62 : -0.2) : idx === 1 ? -0.22 : -0.1;
           if (idx === 1) {
@@ -12355,8 +12592,10 @@ export const RadiologyRoom3D: React.FC<RadiologyRoom3DProps> = ({
           delta
         );
         sPivot.rotation.x = THREE.MathUtils.damp(sPivot.rotation.x, sX, 7.5, delta);
+        sPivot.rotation.y = THREE.MathUtils.damp(sPivot.rotation.y, sY, 7.5, delta);
         sPivot.rotation.z = THREE.MathUtils.damp(sPivot.rotation.z, sZ, 7.5, delta);
         ePivot.rotation.x = THREE.MathUtils.damp(ePivot.rotation.x, eX, 8, delta);
+        ePivot.rotation.y = THREE.MathUtils.damp(ePivot.rotation.y, eY, 8, delta);
         ePivot.rotation.z = THREE.MathUtils.damp(ePivot.rotation.z, eZ, 8, delta);
         wPivot.rotation.x = THREE.MathUtils.damp(wPivot.rotation.x, wX, 8, delta);
       });
@@ -12379,19 +12618,28 @@ export const RadiologyRoom3D: React.FC<RadiologyRoom3DProps> = ({
             ? idx === 1
             : selectedSideRef.current === legSide;
 
-        if (activeStride > 0.03) {
+        if (sitBlend > 0.05) {
+          // Seated cleanly on table edge with shins hanging vertically over side
+          hipGoalX = -1.42 * sitBlend;
+          hipGoalZ = sideSign * 0.04;
+          kneeGoalX = 1.46 * sitBlend;
+          ankleGoalX = 0.06;
+        } else if (activeStride > 0.03) {
           const legPhase = Math.sin(activeCycle) * sideSign * activeStride;
-          hipGoalX = -legPhase * 0.44;
-          kneeGoalX = Math.max(0.05, legPhase * 0.62 + 0.16 * activeStride);
+          hipGoalX = -legPhase * 0.44 - (idx === 0 ? stepUpKneeBoost * 0.65 : 0);
+          kneeGoalX = Math.max(
+            0.05,
+            legPhase * 0.62 + 0.16 * activeStride + (idx === 0 ? stepUpKneeBoost : 0)
+          );
           ankleGoalX = legPhase * 0.16;
         } else if (isTableLat) {
           const isTopLeg =
             (posture === 'TABLE_LEFT_LAT' && idx === 1) ||
             (posture === 'TABLE_RIGHT_LAT' && idx === 0);
           if (activeRegionId === 'knee') {
-            // Lateral Knee: examined bottom leg flexed ~28°, top leg brought forward clear of beam
-            hipGoalX = isTopLeg ? -0.68 : -0.24;
-            kneeGoalX = isTopLeg ? 1.16 : 0.50;
+            // Lateral Knee: examined bottom leg flexed 25°, top leg drawn forward clear of beam
+            hipGoalX = isTopLeg ? -0.78 : -0.22;
+            kneeGoalX = isTopLeg ? 1.28 : 0.44;
           } else if (
             activeRegionId === 'lumbar' ||
             activeRegionId === 'thoracic' ||
@@ -12400,41 +12648,44 @@ export const RadiologyRoom3D: React.FC<RadiologyRoom3DProps> = ({
             hipGoalX = -0.46;
             kneeGoalX = 0.88;
           } else {
-            hipGoalX = isTopLeg ? -0.52 : -0.22;
-            kneeGoalX = isTopLeg ? 0.92 : 0.42;
+            hipGoalX = isTopLeg ? -0.54 : -0.22;
+            kneeGoalX = isTopLeg ? 0.96 : 0.42;
           }
+          hipGoalZ = isTopLeg ? -sideSign * 0.16 : 0;
           ankleGoalX = 0.22;
         } else if (isTableOblique) {
-          // 45° Table oblique: flex top knee to stabilize 45° bolster angle
+          // 45° Table oblique: flex & rest top knee toward table to stabilize 45° bolster angle
           const isTopLeg =
             (posture === 'TABLE_RPO' && idx === 0) ||
             (posture === 'TABLE_LPO' && idx === 1);
-          hipGoalX = isTopLeg ? -0.38 : -0.06;
-          kneeGoalX = isTopLeg ? 0.68 : 0.10;
+          hipGoalX = isTopLeg ? -0.42 : -0.06;
+          hipGoalZ = isTopLeg ? -sideSign * 0.09 : sideSign * 0.03;
+          kneeGoalX = isTopLeg ? 0.74 : 0.10;
           ankleGoalX = 0.24;
-        } else if (isErect) {
-          // Natural weight shift idle stance
-          const sway = Math.sin(elapsed * 0.7) * 0.025;
+        } else if (targetErect === 1) {
+          // Natural upright weight-shift idle stance on Wall Bucky platform
+          const sway = Math.sin(elapsed * 0.7) * 0.02;
           hipGoalZ = sideSign * 0.03 + sway;
-          kneeGoalX = idx === 0 ? 0.03 : 0.06;
+          kneeGoalX = idx === 0 ? 0.025 : 0.045;
+          ankleGoalX = 0;
         } else if (
           posture === 'SUPINE' &&
           (activeRegionId === 'foot' || activeRegionId === 'toes') &&
           isExaminedLowerLimb
         ) {
-          // AP Foot/Toes: flex hip & knee so plantar surface rests flat on table/cassette
-          hipGoalX = -0.44;
-          kneeGoalX = 0.88;
-          ankleGoalX = 0.44;
+          // AP Foot/Toes: flex hip & knee so plantar foot sole rests flat on table/cassette
+          hipGoalX = -0.54;
+          kneeGoalX = 1.08;
+          ankleGoalX = 0.54;
         } else if (
           posture === 'SUPINE' &&
           activeRegionId === 'ankle' &&
           isExaminedLowerLimb
         ) {
-          // AP Ankle: 90° neutral dorsiflexion
+          // AP Ankle: true 90° neutral dorsiflexion
           hipGoalX = 0.02;
           kneeGoalX = 0.03;
-          ankleGoalX = 0.02;
+          ankleGoalX = 0.0;
         } else if (
           posture === 'SUPINE' &&
           (activeRegionId === 'pelvis' ||
@@ -12522,7 +12773,8 @@ export const RadiologyRoom3D: React.FC<RadiologyRoom3DProps> = ({
         !isBoreScan &&
         !isUltrasoundExam &&
         patientWorldAnchor.visible &&
-        enterP < 0.25;
+        !postureShiftActive &&
+        enterP < 0.2;
       xrayLightFieldGroup.visible = showXrayCollimator;
       xrayTargetCrosshairGroup.visible =
         showXrayCollimator && techLocationRef.current === 'ROOM';

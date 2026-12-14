@@ -12,7 +12,6 @@ export type BodyRegion =
   | 'kidney'
   | 'pregnancy_abdomen'
   | 'liver_gallbladder'
-  | 'thyroid'
   | 'cardiac_echo'
   | 'pelvis_bladder'
   | 'shoulder'
@@ -52,7 +51,6 @@ export type UltrasoundTargetRegion =
   | 'kidney'
   | 'pregnancy_abdomen'
   | 'liver_gallbladder'
-  | 'thyroid'
   | 'cardiac_echo'
   | 'pelvis_bladder';
 export type UltrasoundHandTool = 'NONE' | 'GEL_BOTTLE' | 'PROBE';
@@ -310,4 +308,5 @@ export interface ClinicSaveState {
   dayCompletedAwaitingNext?: boolean;
   dayHistory?: DaySummaryRecord[];
   challenge100?: Challenge100State;
+  dailyLastClaimTimestamp?: number;
 }

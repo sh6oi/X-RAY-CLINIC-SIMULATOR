@@ -59,6 +59,9 @@
           "updatedAt": {
             ".validate": "newData.isNumber() && newData.val() > 0"
           },
+          "dailyLastClaimTimestamp": {
+            ".validate": "newData.isNumber() && newData.val() >= 0"
+          },
           "currentDay": {
             ".validate": "newData.isNumber() && newData.val() >= 1 && newData.val() <= 1000000"
           },

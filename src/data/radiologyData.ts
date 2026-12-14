@@ -48,7 +48,6 @@ export const REGION_SCAN_IMAGES: Record<BodyRegion, string> = {
   kidney: ASSETS.usRenalNormalImg,
   pregnancy_abdomen: ASSETS.usPregnancyAbdomenImg,
   liver_gallbladder: ASSETS.usLiverGallbladderImg,
-  thyroid: ASSETS.usThyroidDopplerImg,
   cardiac_echo: ASSETS.usCardiacEchoImg,
   pelvis_bladder: ASSETS.usPelvisBladderImg,
   shoulder: ASSETS.xrayShoulderApImg,
@@ -150,9 +149,6 @@ export function getRadiographImage({
     }
     if (region === 'liver_gallbladder') {
       return {src: ASSETS.usLiverGallbladderImg, mirrorX: false};
-    }
-    if (region === 'thyroid') {
-      return {src: ASSETS.usThyroidDopplerImg, mirrorX: false};
     }
     if (region === 'cardiac_echo') {
       return {src: ASSETS.usCardiacEchoImg, mirrorX: false};
@@ -470,9 +466,6 @@ export function getRadiographImage({
     case 'liver_gallbladder':
       return {src: ASSETS.usLiverGallbladderImg, mirrorX: false};
 
-    case 'thyroid':
-      return {src: ASSETS.usThyroidDopplerImg, mirrorX: false};
-
     case 'cardiac_echo':
       return {src: ASSETS.usCardiacEchoImg, mirrorX: false};
 
@@ -507,7 +500,6 @@ export const REGION_LABELS_AR: Record<BodyRegion, string> = {
   kidney: 'الكلى (Kidneys · سونار)',
   pregnancy_abdomen: 'البطن للحوامل (Obstetric · سونار)',
   liver_gallbladder: 'الكبد والمرارة (Liver & GB · سونار)',
-  thyroid: 'الغدة الدرقية (Thyroid · سونار)',
   cardiac_echo: 'إيكو القلب (Cardiac Echo · سونار)',
   pelvis_bladder: 'الحوض والمثانة (Pelvis & Bladder · سونار)',
   shoulder: 'الكتف (Shoulder)',
@@ -1607,28 +1599,6 @@ export const EXAMS: ExamProtocol[] = [
     imagePath: ASSETS.usLiverGallbladderImg,
     clinicalTipAr:
       'بروتوكول الكبد والمرارة: ضع الجل أعلى يمين البطن، وحرك البروب فوق العلامة، اختر المسبار المحدب (Convex)، واضبط التردد (3.0–4.5 MHz للبالغين أو 4.0–5.0 للأطفال) والعمق (13–17 cm أو 10–13 للأطفال).',
-  },
-  {
-    id: 'us_thyroid',
-    titleAr: 'سونار الغدة الدرقية (Thyroid Ultrasound)',
-    titleEn: 'Thyroid Gland Ultrasound',
-    region: 'thyroid',
-    regionLabelAr: 'الغدة الدرقية',
-    modality: 'ULTRASOUND',
-    modalityLabelAr: 'جهاز السونار (US)',
-    recommendedProjection: 'SONOGRAM',
-    projectionLabelAr: 'سونار خطي سطحي (Linear)',
-    recommendedPosture: 'SUPINE',
-    postureLabelAr: 'استلقاء على سرير السونار (Supine)',
-    kvpRange: [0, 0],
-    masRange: [0, 0],
-    frequencyRangeMhz: [6.0, 7.0],
-    depthRangeCm: [8, 10],
-    probeType: 'Linear 6.0–7.0 MHz',
-    baseFee: 15,
-    imagePath: ASSETS.usThyroidDopplerImg,
-    clinicalTipAr:
-      'بروتوكول الغدة الدرقية: ضع الجل أسفل مقدمة العنق، وحرك البروب فوق العلامة، اختر المسبار الخطي السطحي (Linear)، واضبط التردد (6.0–7.0 MHz) والعمق السطحي (8–10 cm).',
   },
   {
     id: 'us_cardiac_echo',
@@ -2811,22 +2781,6 @@ const EXAM_SCENARIOS: Record<string, ExamScenarioPool> = {
     ],
     supportsFracture: false,
   },
-  us_thyroid: {
-    complaints: [
-      'تضخم خفيف في مقدمة العنق مع اضطراب في تحاليل هرمونات الغدة الدرقية',
-      'فحص سونار دقيق للغدة الدرقية لتقييم الفصين والتروية الدموية بالدوبلر',
-      'شعور بكتلة سطحية في العنق تتطلب فحصاً خطياً عالي الدقة للغدة الدرقية',
-    ],
-    normalFindings: [
-      'فصا الغدة الدرقية والبرزخ بأبعاد طبيعية ونسيج متجانس وتروية دموية متوازنة بالدوبلر الملون',
-      'عدم وجود عقيدات مشتبهة أو تضخم في العقد اللمفاوية العنقية المجاورة',
-    ],
-    fractureFindings: [
-      'عقيدة درقية حميدة محددة الحواف في الفص الأيمن بقطر 9 ملم مع تروية محيطية منتظمة',
-      'تضخم متجانس خفيف بالغدة الدرقية مع فرط تروية وعائية بالدوبلر الملون',
-    ],
-    supportsFracture: false,
-  },
   us_cardiac_echo: {
     complaints: [
       'خفقان وضيق نفس خفيف عند المجهود يتطلب تقييم صمامات وكفاءة ضخ القلب بالإيكو',
@@ -3579,17 +3533,6 @@ export function getEffectiveUltrasoundProtocol(
             gainRangePct: [50, 72],
             isPediatric: false,
           };
-    case 'thyroid':
-      return {
-        requiredProbe: 'LINEAR',
-        requiredPlane: 'TRANSVERSE',
-        requiredMode: 'COLOR_DOPPLER',
-        frequencyRangeMhz: [6.0, 7.0],
-        depthRangeCm: [8, 10],
-        focusRangeCm: [4, 6],
-        gainRangePct: [50, 72],
-        isPediatric,
-      };
     case 'cardiac_echo':
       return isPediatric
         ? {
@@ -3665,7 +3608,6 @@ export const ULTRASOUND_TARGET_SPOTS: Record<
   | 'kidney'
   | 'pregnancy_abdomen'
   | 'liver_gallbladder'
-  | 'thyroid'
   | 'cardiac_echo'
   | 'pelvis_bladder',
   {x: number; y: number; zoneAr: string; zoneEn: string}
@@ -3687,12 +3629,6 @@ export const ULTRASOUND_TARGET_SPOTS: Record<
     y: -0.02,
     zoneAr: 'أعلى يمين البطن (الكبد والمرارة)',
     zoneEn: 'Upper-Right Belly (Liver & GB)',
-  },
-  thyroid: {
-    x: 0.0,
-    y: 0.88,
-    zoneAr: 'أسفل مقدمة العنق (الغدة الدرقية)',
-    zoneEn: 'Lower Front Neck (Thyroid)',
   },
   cardiac_echo: {
     x: 0.42,
@@ -3755,7 +3691,6 @@ export function evaluateUltrasoundScan(params: {
     | 'kidney'
     | 'pregnancy_abdomen'
     | 'liver_gallbladder'
-    | 'thyroid'
     | 'cardiac_echo'
     | 'pelvis_bladder';
   probeType: 'CONVEX' | 'LINEAR' | 'PHASED';
@@ -3937,8 +3872,6 @@ export function evaluateUltrasoundScan(params: {
       'تموضع ممتاز للجل والبروب على منتصف البطن — نبض الجنين والسائل الأمنيوسي واضحان بدقة عالية.',
     us_liver_gb:
       'تموضع دقيق للبروب أعلى يمين البطن — نسيج الكبد والمرارة واضحان بدقة ممتازة.',
-    us_thyroid:
-      'مسح خطي دقيق للغدة الدرقية أسفل العنق — الفصان والتروية الدموية واضحة بحدة تشخيصية عالية.',
     us_cardiac_echo:
       'إيكو قلبي متقن بالمسبار القلبي يسار الصدر — حجرات القلب وحركة الصمامات ظاهرة بوضوح.',
     us_pelvis_bladder:

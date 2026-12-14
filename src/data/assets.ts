@@ -85,7 +85,6 @@ import usRenalNormalImg from '../assets/images/us_renal_normal_1796262793028.jpg
 import usRenalStoneImg from '../assets/images/us_renal_stone_1796262793444.jpg';
 import usPregnancyAbdomenImg from '../assets/images/us_pregnancy_abdomen_1796262794064.jpg';
 import usLiverGallbladderImg from '../assets/images/us_liver_gallbladder_1796329193357.jpg';
-import usThyroidDopplerImg from '../assets/images/us_thyroid_doppler_1796329194581.jpg';
 import usCardiacEchoImg from '../assets/images/us_cardiac_echo_1796329193832.jpg';
 import usPelvisBladderImg from '../assets/images/us_pelvis_bladder_1796329194503.jpg';
 
@@ -184,7 +183,6 @@ export const ASSETS = {
   usRenalStoneImg,
   usPregnancyAbdomenImg,
   usLiverGallbladderImg,
-  usThyroidDopplerImg,
   usCardiacEchoImg,
   usPelvisBladderImg,
   shopFilmCartonImg,

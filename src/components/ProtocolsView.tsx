@@ -57,7 +57,6 @@ const REGION_KEYS: ('ALL' | BodyRegion)[] = [
   'kidney',
   'pregnancy_abdomen',
   'liver_gallbladder',
-  'thyroid',
   'cardiac_echo',
   'pelvis_bladder',
 ];

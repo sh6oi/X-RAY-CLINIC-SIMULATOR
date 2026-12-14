@@ -33,6 +33,94 @@ export const app = initializeApp(firebaseConfig);
 export const auth = getAuth(app);
 export const rtdb = getDatabase(app);
 
+// Real server time offset from Firebase RTDB (.info/serverTimeOffset)
+// Ensures 24-hour cooldown uses true server time and cannot be bypassed by changing device clock.
+let serverTimeOffsetMs = 0;
+let serverTimeSynced = false;
+const serverTimeListeners = new Set<() => void>();
+
+if (typeof window !== 'undefined') {
+  try {
+    onValue(ref(rtdb, '.info/serverTimeOffset'), (snap) => {
+      const val = snap.val();
+      if (typeof val === 'number' && Number.isFinite(val)) {
+        serverTimeOffsetMs = val;
+        serverTimeSynced = true;
+        serverTimeListeners.forEach((cb) => cb());
+      }
+    });
+  } catch {
+    // Fallback gracefully to local time if RTDB listener fails
+  }
+}
+
+export function getServerNowMs(): number {
+  return Date.now() + serverTimeOffsetMs;
+}
+
+export function isServerTimeSynced(): boolean {
+  return serverTimeSynced;
+}
+
+export function subscribeServerTimeOffset(cb: () => void): () => void {
+  serverTimeListeners.add(cb);
+  return () => {
+    serverTimeListeners.delete(cb);
+  };
+}
+
+export const DEVICE_DAILY_CLAIM_KEY = 'clinic_daily_last_claim_timestamp';
+const DAILY_CLAIM_COOKIE = 'xr_dly_ts';
+
+export function readDeviceDailyClaim(): number {
+  if (typeof window === 'undefined') return 0;
+  let lsVal = 0;
+  try {
+    const raw = window.localStorage.getItem(DEVICE_DAILY_CLAIM_KEY);
+    if (raw) {
+      const parsed = Number(raw);
+      if (Number.isFinite(parsed) && parsed > 0) lsVal = parsed;
+    }
+  } catch {
+    // Ignore restricted localStorage
+  }
+
+  let cookieVal = 0;
+  try {
+    const match = document.cookie.match(
+      new RegExp(`(?:^|; )${DAILY_CLAIM_COOKIE}=([^;]+)`)
+    );
+    if (match && match[1]) {
+      const parsed = Number(decodeURIComponent(match[1]));
+      if (Number.isFinite(parsed) && parsed > 0) cookieVal = parsed;
+    }
+  } catch {
+    // Ignore cookie errors
+  }
+
+  return Math.max(lsVal, cookieVal);
+}
+
+export function writeDeviceDailyClaim(timestamp: number): void {
+  if (typeof window === 'undefined') return;
+  if (!Number.isFinite(timestamp) || timestamp <= 0) return;
+  const cleanTs = Math.round(timestamp);
+  const existing = readDeviceDailyClaim();
+  const bestTs = Math.max(existing, cleanTs);
+  try {
+    window.localStorage.setItem(DEVICE_DAILY_CLAIM_KEY, String(bestTs));
+  } catch {
+    // Ignore storage quota issues
+  }
+  try {
+    document.cookie = `${DAILY_CLAIM_COOKIE}=${encodeURIComponent(
+      String(bestTs)
+    )}; max-age=172800; path=/; SameSite=Lax`;
+  } catch {
+    // Ignore cookie errors
+  }
+}
+
 void setPersistence(auth, browserLocalPersistence).catch(() => {
   // Fallback safely if storage is restricted
 });
@@ -100,6 +188,7 @@ function sanitizeImagePathForRtdb(raw: unknown): string | undefined {
 
 const CH100_TOKEN_PREFIX = '__ch100:';
 const GEL_TOKEN_PREFIX = '__gel:';
+const CLAIM_TOKEN_PREFIX = '__dly:';
 
 const CHALLENGE_STATUS_RANK: Record<Challenge100State['status'], number> = {
   AVAILABLE: 0,
@@ -207,6 +296,18 @@ function decodeGelToken(token: string): number | null {
   return Number.isFinite(parsed) && parsed >= 0 ? parsed : null;
 }
 
+function encodeClaimToken(timestamp?: number): string | null {
+  if (typeof timestamp !== 'number' || !Number.isFinite(timestamp) || timestamp <= 0) return null;
+  const sec = Math.ceil(timestamp / 1000).toString(36);
+  return `${CLAIM_TOKEN_PREFIX}${sec}`;
+}
+
+function decodeClaimToken(token: string): number | null {
+  if (!token.startsWith(CLAIM_TOKEN_PREFIX)) return null;
+  const sec = parseInt(token.slice(CLAIM_TOKEN_PREFIX.length), 36);
+  return Number.isFinite(sec) && sec > 0 ? sec * 1000 : null;
+}
+
 export function mergeChallenge100(
   a?: Challenge100State | null,
   b?: Challenge100State | null
@@ -260,7 +361,8 @@ function stripMetaTokens(upgrades: unknown): UpgradeId[] {
     (u): u is UpgradeId =>
       typeof u === 'string' &&
       !u.startsWith(CH100_TOKEN_PREFIX) &&
-      !u.startsWith(GEL_TOKEN_PREFIX)
+      !u.startsWith(GEL_TOKEN_PREFIX) &&
+      !u.startsWith(CLAIM_TOKEN_PREFIX)
   );
 }
 
@@ -271,6 +373,8 @@ function attachMetaTokens(save: ClinicSaveState): string[] {
   if (chToken) out.push(chToken);
   const gelToken = encodeGelToken(save.gelUses);
   if (gelToken) out.push(gelToken);
+  const claimToken = encodeClaimToken(save.dailyLastClaimTimestamp);
+  if (claimToken) out.push(claimToken);
   return out;
 }
 
@@ -284,6 +388,7 @@ export function hydrateSaveFromRtdb(
 
   let decodedChallenge: Challenge100State | null = null;
   let decodedGel: number | null = null;
+  let decodedClaim: number | null = null;
   const cleanUpgrades: UpgradeId[] = [];
 
   for (const item of rawUpgrades) {
@@ -300,6 +405,11 @@ export function hydrateSaveFromRtdb(
       if (parsed !== null) decodedGel = parsed;
       continue;
     }
+    if (item.startsWith(CLAIM_TOKEN_PREFIX)) {
+      const parsed = decodeClaimToken(item);
+      if (parsed !== null) decodedClaim = Math.max(decodedClaim ?? 0, parsed);
+      continue;
+    }
     cleanUpgrades.push(item as UpgradeId);
   }
 
@@ -311,11 +421,19 @@ export function hydrateSaveFromRtdb(
         ? decodedGel
         : undefined;
 
+  const resolvedClaim = Math.max(
+    typeof raw.dailyLastClaimTimestamp === 'number' && Number.isFinite(raw.dailyLastClaimTimestamp)
+      ? raw.dailyLastClaimTimestamp
+      : 0,
+    decodedClaim ?? 0
+  );
+
   return stripUndefined({
     ...raw,
     ownedUpgrades: cleanUpgrades,
     ...(mergedChallenge ? {challenge100: mergedChallenge} : {}),
     ...(typeof resolvedGel === 'number' ? {gelUses: resolvedGel} : {}),
+    ...(resolvedClaim > 0 ? {dailyLastClaimTimestamp: resolvedClaim} : {}),
   });
 }
 
@@ -406,6 +524,11 @@ function buildSanitizedSavePayload(
     dayCompletedAwaitingNext: Boolean(save.dayCompletedAwaitingNext),
     dayHistory: cleanDayHistory,
     ...(includeModernTopLevelFields ? {challenge100: cleanChallenge} : {}),
+    ...(includeModernTopLevelFields &&
+    typeof save.dailyLastClaimTimestamp === 'number' &&
+    save.dailyLastClaimTimestamp > 0
+      ? {dailyLastClaimTimestamp: Math.round(save.dailyLastClaimTimestamp)}
+      : {}),
   });
 }
 
@@ -521,8 +644,16 @@ export function saveClinicProgressLocal(
   uid: string,
   saveState: ClinicSaveState
 ): ClinicSaveState {
+  const bestClaim = Math.max(
+    saveState.dailyLastClaimTimestamp || 0,
+    readDeviceDailyClaim()
+  );
+  if (bestClaim > 0) {
+    writeDeviceDailyClaim(bestClaim);
+  }
   const stamped: ClinicSaveState = stripUndefined({
     ...saveState,
+    ...(bestClaim > 0 ? {dailyLastClaimTimestamp: bestClaim} : {}),
     updatedAt: saveState.updatedAt || Date.now(),
   });
   try {
@@ -593,8 +724,13 @@ export async function saveClinicProgressToCloud(
   uid: string,
   saveState: ClinicSaveState
 ): Promise<CloudSaveResult> {
+  const bestClaim = Math.max(
+    saveState.dailyLastClaimTimestamp || 0,
+    readDeviceDailyClaim()
+  );
   const stamped: ClinicSaveState = stripUndefined({
     ...saveState,
+    ...(bestClaim > 0 ? {dailyLastClaimTimestamp: bestClaim} : {}),
     updatedAt: saveState.updatedAt || Date.now(),
   });
   saveClinicProgressLocal(uid, stamped);
@@ -641,8 +777,17 @@ export async function loadClinicProgressFromCloud(
       const cloudScore = getProgressScore(cloudData);
       const localScore = getProgressScore(cleanLocal);
 
+      const resolvedDailyClaim = Math.max(
+        cleanLocal?.dailyLastClaimTimestamp || 0,
+        cloudData?.dailyLastClaimTimestamp || 0,
+        readDeviceDailyClaim()
+      );
+      if (resolvedDailyClaim > 0) {
+        writeDeviceDailyClaim(resolvedDailyClaim);
+      }
+
       // Keep whichever snapshot holds greater cumulative clinic progress (monotonic score),
-      // while ALWAYS preserving the most advanced one-time challenge100 state across devices.
+      // while ALWAYS preserving the most advanced one-time challenge100 state and daily reward claim timestamp across devices.
       if (
         cleanLocal &&
         localScore > 0 &&
@@ -653,6 +798,7 @@ export async function loadClinicProgressFromCloud(
         const mergedLocal: ClinicSaveState = stripUndefined({
           ...cleanLocal,
           ...(mergedChallenge ? {challenge100: mergedChallenge} : {}),
+          ...(resolvedDailyClaim > 0 ? {dailyLastClaimTimestamp: resolvedDailyClaim} : {}),
         });
         void writeRtdbSave(uid, mergedLocal);
         saveClinicProgressLocal(uid, mergedLocal);
@@ -667,14 +813,16 @@ export async function loadClinicProgressFromCloud(
       const mergedCloud: ClinicSaveState = stripUndefined({
         ...cloudData,
         ...(mergedChallenge ? {challenge100: mergedChallenge} : {}),
+        ...(resolvedDailyClaim > 0 ? {dailyLastClaimTimestamp: resolvedDailyClaim} : {}),
       });
-      // If local device had a started/more advanced challenge than cloud, immediately sync it up
+      // If local device had a started/more advanced challenge than cloud or more recent daily claim, immediately sync it up
       const cloudChRank =
         CHALLENGE_STATUS_RANK[cloudData.challenge100?.status ?? 'AVAILABLE'] ??
         0;
       const mergedChRank =
         CHALLENGE_STATUS_RANK[mergedChallenge?.status ?? 'AVAILABLE'] ?? 0;
       if (
+        resolvedDailyClaim > (cloudData.dailyLastClaimTimestamp || 0) ||
         mergedChRank > cloudChRank ||
         (mergedChallenge?.patientsCompleted || 0) >
           (cloudData.challenge100?.patientsCompleted || 0)
@@ -700,11 +848,32 @@ export async function loadClinicProgressFromCloud(
 
   if (localData) {
     const cleanLocal = hydrateSaveFromRtdb(localData) ?? localData;
-    if (cloudReachable && getProgressScore(cleanLocal) > 0) {
-      void writeRtdbSave(uid, stripUndefined(cleanLocal));
+    const resolvedDailyClaim = Math.max(
+      cleanLocal.dailyLastClaimTimestamp || 0,
+      readDeviceDailyClaim()
+    );
+    if (resolvedDailyClaim > 0) {
+      writeDeviceDailyClaim(resolvedDailyClaim);
+    }
+    const patchedLocal = stripUndefined({
+      ...cleanLocal,
+      ...(resolvedDailyClaim > 0 ? {dailyLastClaimTimestamp: resolvedDailyClaim} : {}),
+    });
+    if (cloudReachable && getProgressScore(patchedLocal) > 0) {
+      void writeRtdbSave(uid, patchedLocal);
     }
     return {
-      saveState: cleanLocal,
+      saveState: patchedLocal,
+      synced: cloudReachable,
+      cloudReachable,
+      permissionDenied,
+    };
+  }
+
+  const fallbackClaim = readDeviceDailyClaim();
+  if (fallbackClaim > 0) {
+    return {
+      saveState: null,
       synced: cloudReachable,
       cloudReachable,
       permissionDenied,
@@ -760,9 +929,15 @@ export async function registerTechAccount(params: {
       await updateProfile(cred.user, {displayName: cleanName});
     }
 
-    const now = Date.now();
+    const now = getServerNowMs();
+    const deviceClaim = readDeviceDailyClaim();
+    const initClaim = Math.max(
+      params.initialSave.dailyLastClaimTimestamp || 0,
+      deviceClaim
+    );
     const stampedInit: ClinicSaveState = stripUndefined({
       ...params.initialSave,
+      ...(initClaim > 0 ? {dailyLastClaimTimestamp: initClaim} : {}),
       updatedAt: now,
     });
 

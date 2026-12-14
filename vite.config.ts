@@ -132,7 +132,7 @@ export default defineConfig(() => {
           resolvedOutDir = path.resolve(__dirname, config.build.outDir || 'dist');
         },
         configureServer(server) {
-          server.middlewares.use((req, res, next) => {
+          server.middlewares.use(async (req, res, next) => {
             const urlPath = (req.url || '').split('?')[0];
             if (urlPath === '/version.json' || urlPath === '/docs/version.json') {
               res.statusCode = 200;
@@ -146,6 +146,56 @@ export default defineConfig(() => {
               );
               return;
             }
+
+            if (urlPath === '/api/reward-frame') {
+              try {
+                const targetUrl = 'https://cuts-url.com/TWgBY';
+                const upstream = await fetch(targetUrl, {
+                  headers: {
+                    'User-Agent':
+                      (req.headers['user-agent'] as string) ||
+                      'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 Chrome/120.0.0.0 Safari/537.36',
+                    Accept:
+                      'text/html,application/xhtml+xml,application/xml;q=0.9,image/avif,image/webp,*/*;q=0.8',
+                    'Accept-Language':
+                      (req.headers['accept-language'] as string) ||
+                      'ar,en-US;q=0.9,en;q=0.8',
+                  },
+                });
+                let html = await upstream.text();
+                // Inject base tag so assets (css/js/img) load from cuts-url.com
+                if (!html.includes('<base')) {
+                  html = html.replace(
+                    /<head[^>]*>/i,
+                    (match) => `${match}\n<base href="https://cuts-url.com/">`
+                  );
+                }
+                // Neutralize top frame-busting scripts
+                html = html.replace(
+                  /if\s*\(\s*window\.self\s*!==\s*window\.top\s*\)\s*\{[\s\S]*?\}/gi,
+                  '/* bypassed frame-buster */'
+                );
+                html = html.replace(
+                  /window\.top\.location\.href\s*=\s*window\.location\.href;?/gi,
+                  '/* bypassed */'
+                );
+
+                res.statusCode = 200;
+                res.setHeader('Content-Type', 'text/html; charset=utf-8');
+                res.setHeader(
+                  'Cache-Control',
+                  'no-store, no-cache, must-revalidate, proxy-revalidate'
+                );
+                // Intentionally do NOT set X-Frame-Options or CSP frame-ancestors
+                res.end(html);
+                return;
+              } catch (proxyErr) {
+                res.statusCode = 502;
+                res.end('Failed to proxy reward page');
+                return;
+              }
+            }
+
             next();
           });
         },

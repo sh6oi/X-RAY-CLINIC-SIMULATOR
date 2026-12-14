@@ -225,8 +225,8 @@ export const UltrasoundConsolePanel: React.FC<UltrasoundConsolePanelProps> = ({
       id: 'LINEAR',
       ar: 'خطي',
       en: 'Linear',
-      subAr: 'سطحي / درقية',
-      subEn: 'Thyroid / Shallow',
+      subAr: 'سطحي / أوعية',
+      subEn: 'Shallow / Vascular',
     },
     {
       id: 'PHASED',
@@ -713,7 +713,7 @@ export const UltrasoundConsolePanel: React.FC<UltrasoundConsolePanelProps> = ({
             )}
           </div>
 
-          {/* Exam Selector (6 exams) */}
+          {/* Exam Selector (5 exams) */}
           <div className="space-y-1">
             <div className="flex items-center justify-between text-[10.5px]">
               <span className="text-slate-400">
@@ -750,12 +750,6 @@ export const UltrasoundConsolePanel: React.FC<UltrasoundConsolePanelProps> = ({
                     ar: 'الكبد والمرارة',
                     en: 'Liver & GB',
                     probe: 'محدب',
-                  },
-                  {
-                    id: 'thyroid',
-                    ar: 'الغدة الدرقية',
-                    en: 'Thyroid US',
-                    probe: 'خطي',
                   },
                   {
                     id: 'cardiac_echo',

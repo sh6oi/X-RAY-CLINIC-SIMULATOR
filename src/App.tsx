@@ -103,13 +103,16 @@ import {
 import {
   auth,
   getProgressScore,
+  getServerNowMs,
   isAuthFlowBusy,
   loadClinicProgressFromCloud,
   logoutTechAccount,
   mergeChallenge100,
+  readDeviceDailyClaim,
   saveClinicProgressLocal,
   saveClinicProgressToCloud,
   subscribeToClinicProgress,
+  writeDeviceDailyClaim,
   type AuthResult,
 } from './firebase';
 import {AuthScreen} from './components/AuthScreen';
@@ -130,7 +133,12 @@ import {
 import {DaySummaryModal} from './components/DaySummaryModal';
 import {ExposureConsolePanel} from './components/ExposureConsolePanel';
 import {UltrasoundConsolePanel} from './components/UltrasoundConsolePanel';
-import {UpdateNotificationBanner} from './components/UpdateNotificationBanner';
+import {
+  DAILY_COOLDOWN_MS,
+  DailyRewardModal,
+  DailyRewardSideButton,
+  formatCountdownHMS,
+} from './components/DailyRewardModal';
 import {XrayCenteringPanel} from './components/XrayCenteringPanel';
 import {PWAInstallButton} from './components/PWAInstallButton';
 import {PatientPostureMenu} from './components/PatientPostureMenu';
@@ -138,6 +146,7 @@ import {PatientRegionMenu} from './components/PatientRegionMenu';
 import {PatientRequisitionModal} from './components/PatientRequisitionModal';
 import {VirtualJoystick} from './components/VirtualJoystick';
 import {DesignerCredit} from './components/DesignerCredit';
+import {UpdateNotificationBanner} from './components/UpdateNotificationBanner';
 import {useAppUpdate} from './hooks/useAppUpdate';
 import {soundFx} from './utils/soundFx';
 import {
@@ -228,16 +237,20 @@ const INITIAL_SAVE: ClinicSaveState = {
   dayCompletedAwaitingNext: false,
   dayHistory: [],
   challenge100: {...DEFAULT_CHALLENGE_100},
+  dailyLastClaimTimestamp: 0,
 };
 
 function sanitizeSaveState(
   raw: Partial<ClinicSaveState> | null
 ): ClinicSaveState {
+  const localClaim = readDeviceDailyClaim();
+
   if (!raw) {
     return {
       ...INITIAL_SAVE,
       dailyTargetPatients: rollDailyTargetPatients([]),
       challenge100: {...DEFAULT_CHALLENGE_100},
+      dailyLastClaimTimestamp: localClaim > 0 ? localClaim : 0,
     };
   }
   const upgrades = Array.isArray(raw.ownedUpgrades) ? raw.ownedUpgrades : [];
@@ -297,6 +310,17 @@ function sanitizeSaveState(
     dayCompletedAwaitingNext: Boolean(raw.dayCompletedAwaitingNext),
     dayHistory: Array.isArray(raw.dayHistory) ? raw.dayHistory : [],
     challenge100: sanitizeChallenge100(raw.challenge100),
+    dailyLastClaimTimestamp: (() => {
+      const rawClaim =
+        typeof raw.dailyLastClaimTimestamp === 'number' &&
+        Number.isFinite(raw.dailyLastClaimTimestamp) &&
+        raw.dailyLastClaimTimestamp > 0
+          ? raw.dailyLastClaimTimestamp
+          : 0;
+      const best = Math.max(rawClaim, localClaim);
+      if (best > 0) writeDeviceDailyClaim(best);
+      return best;
+    })(),
   };
 }
 
@@ -304,7 +328,6 @@ const ULTRASOUND_EXAM_IDS = [
   'us_renal',
   'us_ob_abdomen',
   'us_liver_gb',
-  'us_thyroid',
   'us_cardiac_echo',
   'us_pelvis_bladder',
 ] as const;
@@ -445,6 +468,8 @@ export default function App() {
   const [designerPopupOpen, setDesignerPopupOpen] = useState<boolean>(false);
   const [designerMilestoneCount, setDesignerMilestoneCount] =
     useState<number>(10);
+  const [dailyRewardModalOpen, setDailyRewardModalOpen] =
+    useState<boolean>(false);
   const [cashPopAnim, setCashPopAnim] = useState<boolean>(false);
   const cashPopTimerRef = useRef<number | null>(null);
 
@@ -890,21 +915,33 @@ export default function App() {
           mergedChallenge!.startedAt !== curCh.startedAt ||
           mergedChallenge!.expiresAt !== curCh.expiresAt);
 
+      const mergedClaimTs = Math.max(
+        cur.dailyLastClaimTimestamp || 0,
+        rawCloud.dailyLastClaimTimestamp || 0,
+        readDeviceDailyClaim()
+      );
+      if (mergedClaimTs > 0) {
+        writeDeviceDailyClaim(mergedClaimTs);
+      }
+      const claimChanged =
+        mergedClaimTs > (cur.dailyLastClaimTimestamp || 0);
+
       const shouldApply =
         cloudScore > localScore ||
         (cloudScore === localScore && cloudTime > localTime + 500);
 
       if (!shouldApply) {
-        if (challengeChanged && mergedChallenge) {
-          const nextWithCh: ClinicSaveState = {
+        if ((challengeChanged && mergedChallenge) || claimChanged) {
+          const nextPatched: ClinicSaveState = {
             ...cur,
-            challenge100: mergedChallenge,
+            ...(mergedChallenge ? {challenge100: mergedChallenge} : {}),
+            ...(mergedClaimTs > 0 ? {dailyLastClaimTimestamp: mergedClaimTs} : {}),
             updatedAt: Math.max(cur.updatedAt || 0, cloudTime),
           };
-          latestSaveRef.current = nextWithCh;
+          latestSaveRef.current = nextPatched;
           suppressNextCloudWriteRef.current = true;
-          saveClinicProgressLocal(uid, nextWithCh);
-          setSave(nextWithCh);
+          saveClinicProgressLocal(uid, nextPatched);
+          setSave(nextPatched);
         }
         return;
       }
@@ -912,6 +949,7 @@ export default function App() {
       const restored = sanitizeSaveState({
         ...rawCloud,
         ...(mergedChallenge ? {challenge100: mergedChallenge} : {}),
+        ...(mergedClaimTs > 0 ? {dailyLastClaimTimestamp: mergedClaimTs} : {}),
       });
       latestSaveRef.current = restored;
       suppressNextCloudWriteRef.current = true;
@@ -1137,7 +1175,8 @@ export default function App() {
     appUpdate.updateAvailable ||
     isExposing ||
     isDeveloping ||
-    challengePromoOpen;
+    challengePromoOpen ||
+    dailyRewardModalOpen;
 
   // Periodic center-screen challenge reminder while the one-time challenge is AVAILABLE
   useEffect(() => {
@@ -1432,7 +1471,8 @@ export default function App() {
     saveClinicProgressLocal(uid, stamped);
     const shouldPush =
       (dirtyCloudSyncRef.current ||
-        (stamped.challenge100 && stamped.challenge100.status !== 'AVAILABLE')) &&
+        (stamped.challenge100 && stamped.challenge100.status !== 'AVAILABLE') ||
+        (stamped.dailyLastClaimTimestamp && stamped.dailyLastClaimTimestamp > 0)) &&
       (!cloudWriteGuardRef.current || getProgressScore(stamped) > 0);
     if (shouldPush) {
       await Promise.race([
@@ -1818,7 +1858,6 @@ export default function App() {
       'kidney',
       'pregnancy_abdomen',
       'liver_gallbladder',
-      'thyroid',
       'cardiac_echo',
       'pelvis_bladder',
     ];
@@ -2794,10 +2833,91 @@ export default function App() {
     }
   };
 
+  const handleClaimDailyReward = useCallback(
+    (amount: number) => {
+      const now = getServerNowMs();
+      const existingClaim = Math.max(
+        latestSaveRef.current.dailyLastClaimTimestamp || 0,
+        readDeviceDailyClaim()
+      );
+      if (existingClaim > 0 && now - existingClaim < DAILY_COOLDOWN_MS) {
+        const remainingMs = Math.min(
+          DAILY_COOLDOWN_MS,
+          DAILY_COOLDOWN_MS - (now - existingClaim)
+        );
+        if ((latestSaveRef.current.dailyLastClaimTimestamp || 0) < existingClaim) {
+          commitSaveUpdate((prev) => ({
+            ...prev,
+            dailyLastClaimTimestamp: existingClaim,
+          }));
+        }
+        soundFx.playError();
+        showToast(
+          isAr
+            ? `تم استلام المكافأة اليومية بالفعل! المتبقي: ${formatCountdownHMS(remainingMs)}`
+            : `Daily reward already claimed! Remaining: ${formatCountdownHMS(remainingMs)}`
+        );
+        return;
+      }
+
+      writeDeviceDailyClaim(now);
+      const nextSave: ClinicSaveState = {
+        ...latestSaveRef.current,
+        cash: latestSaveRef.current.cash + amount,
+        totalRevenue: latestSaveRef.current.totalRevenue + amount,
+        dailyEarned: (latestSaveRef.current.dailyEarned ?? 0) + amount,
+        dailyLastClaimTimestamp: now,
+        updatedAt: now,
+      };
+
+      commitSaveUpdate((prev) => ({
+        ...prev,
+        cash: prev.cash + amount,
+        totalRevenue: prev.totalRevenue + amount,
+        dailyEarned: (prev.dailyEarned ?? 0) + amount,
+        dailyLastClaimTimestamp: now,
+      }));
+
+      // Flush synchronously to localStorage and immediately to Firebase RTDB so
+      // refreshing, closing, or logging out immediately cannot bypass the 24h cooldown.
+      const uid = latestUidRef.current;
+      if (uid && hydratedUidRef.current === uid) {
+        if (cloudSyncTimerRef.current) {
+          window.clearTimeout(cloudSyncTimerRef.current);
+          cloudSyncTimerRef.current = null;
+        }
+        saveClinicProgressLocal(uid, nextSave);
+        void saveClinicProgressToCloud(uid, nextSave).then((res) => {
+          if (res.synced && (latestSaveRef.current.updatedAt ?? 0) === now) {
+            dirtyCloudSyncRef.current = false;
+          }
+        });
+      }
+
+      soundFx.playCashEarned();
+      setCashPopAnim(true);
+      if (cashPopTimerRef.current) {
+        window.clearTimeout(cashPopTimerRef.current);
+      }
+      cashPopTimerRef.current = window.setTimeout(() => {
+        setCashPopAnim(false);
+      }, 1800);
+
+      showToast(
+        isAr
+          ? `تهانينا! تم استلام المكافأة اليومية +$${amount} وبدء عداد الـ 24 ساعة بنجاح!`
+          : `Congratulations! Daily reward +$${amount} claimed, 24h timer started!`
+      );
+    },
+    [commitSaveUpdate, isAr, showToast]
+  );
+
   const handleFinishExamAndNextPatient = () => {
     if (!activePatient || isExposing || isDeveloping) return;
 
     const departingId = activePatient.id;
+    const completedPatientName = activePatient.nameAr;
+    const wasApproved = caseApproved;
     const willFinishAllToday =
       dailyPatientsHandled + 1 >= dailyTargetPatients && queue.length <= 1;
 
@@ -3273,7 +3393,8 @@ export default function App() {
             challengesModalOpen ||
             challengePromoOpen ||
             daySummaryOpen ||
-            appUpdate.updateAvailable
+            appUpdate.updateAvailable ||
+            dailyRewardModalOpen
           }
         ownedUpgrades={save.ownedUpgrades}
         joystickRef={joystickRef}
@@ -3600,6 +3721,13 @@ export default function App() {
             challenge={challenge100}
             nowMs={challengeNowMs}
             onOpen={() => setChallengesModalOpen(true)}
+          />
+
+          {/* Daily $50 Reward Button with Live 24h Countdown */}
+          <DailyRewardSideButton
+            lastClaimTimestamp={save.dailyLastClaimTimestamp ?? 0}
+            nowMs={challengeNowMs}
+            onOpen={() => setDailyRewardModalOpen(true)}
           />
         </div>
       </header>
@@ -4587,6 +4715,15 @@ export default function App() {
         hasWaitingRoom={hasWaitingRoom}
         dayHistory={save.dayHistory ?? []}
         onStartNewDay={handleStartNewDay}
+      />
+
+      {/* DAILY REWARD MODAL (IN-GAME LINK + CODE VERIFICATION + 24H COOLDOWN) */}
+      <DailyRewardModal
+        isOpen={dailyRewardModalOpen}
+        lastClaimTimestamp={save.dailyLastClaimTimestamp ?? 0}
+        cash={save.cash}
+        onRewardGranted={handleClaimDailyReward}
+        onClose={() => setDailyRewardModalOpen(false)}
       />
 
       {/* DESIGNER CREDIT MILESTONE POPUP (EVERY 10 COMPLETED PATIENTS) */}
