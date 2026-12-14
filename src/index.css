@@ -882,6 +882,10 @@ html.force-landscape-stage .stage-scroll-area input[type="range"] {
   touch-action: pan-x !important;
 }
 
+html.force-landscape-stage .stage-scroll-area video {
+  touch-action: auto !important;
+}
+
 html.force-landscape-stage .hud-posture-grid {
   grid-template-columns: repeat(2, minmax(0, 1fr)) !important;
 }
