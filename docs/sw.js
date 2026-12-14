@@ -87,7 +87,7 @@ define(['./workbox-39895644'], (function (workbox) { 'use strict';
     "revision": "63c1f1303ec2e4436dee1e74eb3c3806"
   }, {
     "url": "index.html",
-    "revision": "ba0fd021941ff5232a61c06ae88d31a0"
+    "revision": "daafc2dd8f8b5648ef7f09eaa0897432"
   }, {
     "url": "favicon.ico",
     "revision": "c2dd3c7ef1f4c338ae9999a7a2d15725"
@@ -107,7 +107,7 @@ define(['./workbox-39895644'], (function (workbox) { 'use strict';
     "url": "assets/index-CoopI4Zz.css",
     "revision": null
   }, {
-    "url": "assets/index-5hpBjK-S.js",
+    "url": "assets/index-BC6ZnRHr.js",
     "revision": null
   }, {
     "url": "apple-touch-icon.png",

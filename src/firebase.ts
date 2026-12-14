@@ -69,14 +69,15 @@ export function subscribeServerTimeOffset(cb: () => void): () => void {
   };
 }
 
-export const DEVICE_DAILY_CLAIM_KEY = 'clinic_daily_last_claim_timestamp';
-const DAILY_CLAIM_COOKIE = 'xr_dly_ts';
+export function getAccountDailyClaimKey(uid: string): string {
+  return `clinic_daily_last_claim_uid_${uid}`;
+}
 
-export function readDeviceDailyClaim(): number {
-  if (typeof window === 'undefined') return 0;
+export function readAccountDailyClaim(uid?: string | null): number {
+  if (typeof window === 'undefined' || !uid) return 0;
   let lsVal = 0;
   try {
-    const raw = window.localStorage.getItem(DEVICE_DAILY_CLAIM_KEY);
+    const raw = window.localStorage.getItem(getAccountDailyClaimKey(uid));
     if (raw) {
       const parsed = Number(raw);
       if (Number.isFinite(parsed) && parsed > 0) lsVal = parsed;
@@ -87,8 +88,9 @@ export function readDeviceDailyClaim(): number {
 
   let cookieVal = 0;
   try {
+    const safeCookieName = `xr_dly_${uid.replace(/[^a-zA-Z0-9]/g, '').slice(0, 16)}`;
     const match = document.cookie.match(
-      new RegExp(`(?:^|; )${DAILY_CLAIM_COOKIE}=([^;]+)`)
+      new RegExp(`(?:^|; )${safeCookieName}=([^;]+)`)
     );
     if (match && match[1]) {
       const parsed = Number(decodeURIComponent(match[1]));
@@ -101,19 +103,23 @@ export function readDeviceDailyClaim(): number {
   return Math.max(lsVal, cookieVal);
 }
 
-export function writeDeviceDailyClaim(timestamp: number): void {
-  if (typeof window === 'undefined') return;
+export function writeAccountDailyClaim(
+  uid: string | null | undefined,
+  timestamp: number
+): void {
+  if (typeof window === 'undefined' || !uid) return;
   if (!Number.isFinite(timestamp) || timestamp <= 0) return;
   const cleanTs = Math.round(timestamp);
-  const existing = readDeviceDailyClaim();
+  const existing = readAccountDailyClaim(uid);
   const bestTs = Math.max(existing, cleanTs);
   try {
-    window.localStorage.setItem(DEVICE_DAILY_CLAIM_KEY, String(bestTs));
+    window.localStorage.setItem(getAccountDailyClaimKey(uid), String(bestTs));
   } catch {
     // Ignore storage quota issues
   }
   try {
-    document.cookie = `${DAILY_CLAIM_COOKIE}=${encodeURIComponent(
+    const safeCookieName = `xr_dly_${uid.replace(/[^a-zA-Z0-9]/g, '').slice(0, 16)}`;
+    document.cookie = `${safeCookieName}=${encodeURIComponent(
       String(bestTs)
     )}; max-age=172800; path=/; SameSite=Lax`;
   } catch {
@@ -646,10 +652,10 @@ export function saveClinicProgressLocal(
 ): ClinicSaveState {
   const bestClaim = Math.max(
     saveState.dailyLastClaimTimestamp || 0,
-    readDeviceDailyClaim()
+    readAccountDailyClaim(uid)
   );
   if (bestClaim > 0) {
-    writeDeviceDailyClaim(bestClaim);
+    writeAccountDailyClaim(uid, bestClaim);
   }
   const stamped: ClinicSaveState = stripUndefined({
     ...saveState,
@@ -726,7 +732,7 @@ export async function saveClinicProgressToCloud(
 ): Promise<CloudSaveResult> {
   const bestClaim = Math.max(
     saveState.dailyLastClaimTimestamp || 0,
-    readDeviceDailyClaim()
+    readAccountDailyClaim(uid)
   );
   const stamped: ClinicSaveState = stripUndefined({
     ...saveState,
@@ -780,10 +786,10 @@ export async function loadClinicProgressFromCloud(
       const resolvedDailyClaim = Math.max(
         cleanLocal?.dailyLastClaimTimestamp || 0,
         cloudData?.dailyLastClaimTimestamp || 0,
-        readDeviceDailyClaim()
+        readAccountDailyClaim(uid)
       );
       if (resolvedDailyClaim > 0) {
-        writeDeviceDailyClaim(resolvedDailyClaim);
+        writeAccountDailyClaim(uid, resolvedDailyClaim);
       }
 
       // Keep whichever snapshot holds greater cumulative clinic progress (monotonic score),
@@ -850,10 +856,10 @@ export async function loadClinicProgressFromCloud(
     const cleanLocal = hydrateSaveFromRtdb(localData) ?? localData;
     const resolvedDailyClaim = Math.max(
       cleanLocal.dailyLastClaimTimestamp || 0,
-      readDeviceDailyClaim()
+      readAccountDailyClaim(uid)
     );
     if (resolvedDailyClaim > 0) {
-      writeDeviceDailyClaim(resolvedDailyClaim);
+      writeAccountDailyClaim(uid, resolvedDailyClaim);
     }
     const patchedLocal = stripUndefined({
       ...cleanLocal,
@@ -870,7 +876,7 @@ export async function loadClinicProgressFromCloud(
     };
   }
 
-  const fallbackClaim = readDeviceDailyClaim();
+  const fallbackClaim = readAccountDailyClaim(uid);
   if (fallbackClaim > 0) {
     return {
       saveState: null,
@@ -930,14 +936,9 @@ export async function registerTechAccount(params: {
     }
 
     const now = getServerNowMs();
-    const deviceClaim = readDeviceDailyClaim();
-    const initClaim = Math.max(
-      params.initialSave.dailyLastClaimTimestamp || 0,
-      deviceClaim
-    );
     const stampedInit: ClinicSaveState = stripUndefined({
       ...params.initialSave,
-      ...(initClaim > 0 ? {dailyLastClaimTimestamp: initClaim} : {}),
+      dailyLastClaimTimestamp: params.initialSave.dailyLastClaimTimestamp || 0,
       updatedAt: now,
     });
 

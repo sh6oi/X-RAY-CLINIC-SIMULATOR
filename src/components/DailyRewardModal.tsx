@@ -11,7 +11,7 @@ import {useLanguage} from '../i18n/translations';
 import {useStageScroll} from '../hooks/useStageScroll';
 import {
   getServerNowMs,
-  readDeviceDailyClaim,
+  readAccountDailyClaim,
   subscribeServerTimeOffset,
 } from '../firebase';
 
@@ -36,12 +36,14 @@ export function isValidDailyRewardCode(raw: string): boolean {
 }
 
 interface DailyRewardSideButtonProps {
+  uid?: string | null;
   lastClaimTimestamp: number;
   nowMs?: number;
   onOpen: () => void;
 }
 
 export const DailyRewardSideButton: React.FC<DailyRewardSideButtonProps> = ({
+  uid,
   lastClaimTimestamp,
   onOpen,
 }) => {
@@ -51,7 +53,7 @@ export const DailyRewardSideButton: React.FC<DailyRewardSideButtonProps> = ({
   const [liveNowMs, setLiveNowMs] = useState<number>(() => getServerNowMs());
   const effectiveLastClaim = Math.max(
     lastClaimTimestamp || 0,
-    readDeviceDailyClaim()
+    readAccountDailyClaim(uid)
   );
 
   useEffect(() => {
@@ -82,7 +84,7 @@ export const DailyRewardSideButton: React.FC<DailyRewardSideButtonProps> = ({
     const freshNow = getServerNowMs();
     const freshClaim = Math.max(
       lastClaimTimestamp || 0,
-      readDeviceDailyClaim()
+      readAccountDailyClaim(uid)
     );
     const freshCooldown =
       freshClaim > 0 && freshNow - freshClaim < DAILY_COOLDOWN_MS;
@@ -166,6 +168,7 @@ export const DailyRewardSideButton: React.FC<DailyRewardSideButtonProps> = ({
 
 interface DailyRewardModalProps {
   isOpen: boolean;
+  uid?: string | null;
   lastClaimTimestamp: number;
   cash: number;
   onRewardGranted: (amount: number) => void;
@@ -174,6 +177,7 @@ interface DailyRewardModalProps {
 
 export const DailyRewardModal: React.FC<DailyRewardModalProps> = ({
   isOpen,
+  uid,
   lastClaimTimestamp,
   cash,
   onRewardGranted,
@@ -203,7 +207,7 @@ export const DailyRewardModal: React.FC<DailyRewardModalProps> = ({
 
   const effectiveLastClaim = Math.max(
     lastClaimTimestamp || 0,
-    readDeviceDailyClaim()
+    readAccountDailyClaim(uid)
   );
   const timeSinceLastClaim = nowMs - effectiveLastClaim;
   const onCooldown =
@@ -227,7 +231,7 @@ export const DailyRewardModal: React.FC<DailyRewardModalProps> = ({
     const freshNow = getServerNowMs();
     const freshClaim = Math.max(
       lastClaimTimestamp || 0,
-      readDeviceDailyClaim()
+      readAccountDailyClaim(uid)
     );
     if (freshClaim > 0 && freshNow - freshClaim < DAILY_COOLDOWN_MS) {
       setNowMs(freshNow);

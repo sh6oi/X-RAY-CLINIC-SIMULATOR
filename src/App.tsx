@@ -108,11 +108,11 @@ import {
   loadClinicProgressFromCloud,
   logoutTechAccount,
   mergeChallenge100,
-  readDeviceDailyClaim,
+  readAccountDailyClaim,
   saveClinicProgressLocal,
   saveClinicProgressToCloud,
   subscribeToClinicProgress,
-  writeDeviceDailyClaim,
+  writeAccountDailyClaim,
   type AuthResult,
 } from './firebase';
 import {AuthScreen} from './components/AuthScreen';
@@ -241,9 +241,10 @@ const INITIAL_SAVE: ClinicSaveState = {
 };
 
 function sanitizeSaveState(
-  raw: Partial<ClinicSaveState> | null
+  raw: Partial<ClinicSaveState> | null,
+  uid?: string | null
 ): ClinicSaveState {
-  const localClaim = readDeviceDailyClaim();
+  const localClaim = readAccountDailyClaim(uid);
 
   if (!raw) {
     return {
@@ -318,7 +319,7 @@ function sanitizeSaveState(
           ? raw.dailyLastClaimTimestamp
           : 0;
       const best = Math.max(rawClaim, localClaim);
-      if (best > 0) writeDeviceDailyClaim(best);
+      if (best > 0) writeAccountDailyClaim(uid, best);
       return best;
     })(),
   };
@@ -783,6 +784,14 @@ export default function App() {
         hydratedUidRef.current = null;
         cloudWriteGuardRef.current = false;
         setTechProfile(null);
+        setDailyRewardModalOpen(false);
+        const freshSave: ClinicSaveState = {
+          ...INITIAL_SAVE,
+          dailyTargetPatients: rollDailyTargetPatients([]),
+          challenge100: {...DEFAULT_CHALLENGE_100},
+        };
+        latestSaveRef.current = freshSave;
+        setSave(freshSave);
         setScreenMode('AUTH');
         setAuthChecking(false);
         return;
@@ -815,10 +824,11 @@ export default function App() {
         );
       }
 
-      const restored = sanitizeSaveState(loaded.saveState);
+      const restored = sanitizeSaveState(loaded.saveState, user.uid);
       hydratedUidRef.current = user.uid;
       dirtyCloudSyncRef.current = false;
       suppressNextCloudWriteRef.current = true;
+      latestSaveRef.current = restored;
       setSave(restored);
       const maxCap = restored.ownedUpgrades.includes('waiting_room') ? 6 : 3;
       if (restored.dayCompletedAwaitingNext && restored.dayHistory?.length) {
@@ -918,10 +928,10 @@ export default function App() {
       const mergedClaimTs = Math.max(
         cur.dailyLastClaimTimestamp || 0,
         rawCloud.dailyLastClaimTimestamp || 0,
-        readDeviceDailyClaim()
+        readAccountDailyClaim(uid)
       );
       if (mergedClaimTs > 0) {
-        writeDeviceDailyClaim(mergedClaimTs);
+        writeAccountDailyClaim(uid, mergedClaimTs);
       }
       const claimChanged =
         mergedClaimTs > (cur.dailyLastClaimTimestamp || 0);
@@ -946,11 +956,14 @@ export default function App() {
         return;
       }
 
-      const restored = sanitizeSaveState({
-        ...rawCloud,
-        ...(mergedChallenge ? {challenge100: mergedChallenge} : {}),
-        ...(mergedClaimTs > 0 ? {dailyLastClaimTimestamp: mergedClaimTs} : {}),
-      });
+      const restored = sanitizeSaveState(
+        {
+          ...rawCloud,
+          ...(mergedChallenge ? {challenge100: mergedChallenge} : {}),
+          ...(mergedClaimTs > 0 ? {dailyLastClaimTimestamp: mergedClaimTs} : {}),
+        },
+        uid
+      );
       latestSaveRef.current = restored;
       suppressNextCloudWriteRef.current = true;
       dirtyCloudSyncRef.current = false;
@@ -1429,10 +1442,11 @@ export default function App() {
       );
     }
 
-    const restored = sanitizeSaveState(result.saveState);
+    const restored = sanitizeSaveState(result.saveState, profile.uid);
     hydratedUidRef.current = profile.uid;
     dirtyCloudSyncRef.current = false;
     suppressNextCloudWriteRef.current = true;
+    latestSaveRef.current = restored;
     setTechProfile(profile);
     setSave(restored);
     saveClinicProgressLocal(profile.uid, restored);
@@ -1500,6 +1514,14 @@ export default function App() {
     setDesignerPopupOpen(false);
     setDaySummaryOpen(false);
     setChallengesModalOpen(false);
+    setDailyRewardModalOpen(false);
+    const freshSave: ClinicSaveState = {
+      ...INITIAL_SAVE,
+      dailyTargetPatients: rollDailyTargetPatients([]),
+      challenge100: {...DEFAULT_CHALLENGE_100},
+    };
+    latestSaveRef.current = freshSave;
+    setSave(freshSave);
     setScreenMode('AUTH');
   };
 
@@ -2835,10 +2857,11 @@ export default function App() {
 
   const handleClaimDailyReward = useCallback(
     (amount: number) => {
+      const uid = latestUidRef.current;
       const now = getServerNowMs();
       const existingClaim = Math.max(
         latestSaveRef.current.dailyLastClaimTimestamp || 0,
-        readDeviceDailyClaim()
+        readAccountDailyClaim(uid)
       );
       if (existingClaim > 0 && now - existingClaim < DAILY_COOLDOWN_MS) {
         const remainingMs = Math.min(
@@ -2860,7 +2883,7 @@ export default function App() {
         return;
       }
 
-      writeDeviceDailyClaim(now);
+      writeAccountDailyClaim(uid, now);
       const nextSave: ClinicSaveState = {
         ...latestSaveRef.current,
         cash: latestSaveRef.current.cash + amount,
@@ -2880,7 +2903,6 @@ export default function App() {
 
       // Flush synchronously to localStorage and immediately to Firebase RTDB so
       // refreshing, closing, or logging out immediately cannot bypass the 24h cooldown.
-      const uid = latestUidRef.current;
       if (uid && hydratedUidRef.current === uid) {
         if (cloudSyncTimerRef.current) {
           window.clearTimeout(cloudSyncTimerRef.current);
@@ -3723,8 +3745,9 @@ export default function App() {
             onOpen={() => setChallengesModalOpen(true)}
           />
 
-          {/* Daily $50 Reward Button with Live 24h Countdown */}
+          {/* Daily $100 Reward Button with Live 24h Countdown */}
           <DailyRewardSideButton
+            uid={techProfile.uid}
             lastClaimTimestamp={save.dailyLastClaimTimestamp ?? 0}
             nowMs={challengeNowMs}
             onOpen={() => setDailyRewardModalOpen(true)}
@@ -4720,6 +4743,7 @@ export default function App() {
       {/* DAILY REWARD MODAL (IN-GAME LINK + CODE VERIFICATION + 24H COOLDOWN) */}
       <DailyRewardModal
         isOpen={dailyRewardModalOpen}
+        uid={techProfile.uid}
         lastClaimTimestamp={save.dailyLastClaimTimestamp ?? 0}
         cash={save.cash}
         onRewardGranted={handleClaimDailyReward}
