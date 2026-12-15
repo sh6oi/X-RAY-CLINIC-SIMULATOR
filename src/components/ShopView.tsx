@@ -11,6 +11,8 @@ import {
   Lock,
   Clock,
   Droplets,
+  Search,
+  ArrowUpDown,
 } from 'lucide-react';
 import type {UpgradeId, UpgradeItem} from '../types/radiology';
 import {
@@ -120,19 +122,63 @@ export const ShopView: React.FC<ShopViewProps> = ({
   const [categoryFilter, setCategoryFilter] = useState<
     'ALL' | UpgradeItem['category']
   >('ALL');
+  const [statusFilter, setStatusFilter] = useState<
+    'ALL' | 'AVAILABLE' | 'OWNED'
+  >('ALL');
+  const [priceSort, setPriceSort] = useState<'ASC' | 'DESC'>('ASC');
+  const [searchQuery, setSearchQuery] = useState('');
 
   const hasDR = ownedUpgrades.includes('digital_dr');
   const needsEmergencyLoan =
     !hasDR && films === 0 && cash < MINI_PACK_COST;
   const needsEmergencyGel = gelUses === 0 && cash < GEL_BOTTLE_COST;
 
-  const visibleUpgrades = useMemo(
-    () =>
-      categoryFilter === 'ALL'
-        ? UPGRADES
-        : UPGRADES.filter((u) => u.category === categoryFilter),
-    [categoryFilter]
+  const buyableTotalCount = useMemo(
+    () => UPGRADES.filter((u) => !u.comingSoon).length,
+    []
   );
+  const ownedBuyableCount = useMemo(
+    () =>
+      UPGRADES.filter((u) => !u.comingSoon && ownedUpgrades.includes(u.id))
+        .length,
+    [ownedUpgrades]
+  );
+
+  const visibleUpgrades = useMemo(() => {
+    const q = searchQuery.trim().toLowerCase();
+    const filtered = UPGRADES.filter((u) => {
+      if (categoryFilter !== 'ALL' && u.category !== categoryFilter) {
+        return false;
+      }
+      const isOwned = ownedUpgrades.includes(u.id);
+      if (statusFilter === 'OWNED' && !isOwned) return false;
+      if (statusFilter === 'AVAILABLE' && (isOwned || u.comingSoon)) {
+        return false;
+      }
+      if (q) {
+        const en = UPGRADE_EN[u.id];
+        const haystack = [
+          u.titleAr,
+          u.subtitleAr,
+          u.descriptionAr,
+          u.benefitSummaryAr,
+          en.title,
+          en.description,
+          en.benefit,
+        ]
+          .join(' ')
+          .toLowerCase();
+        if (!haystack.includes(q)) return false;
+      }
+      return true;
+    });
+    return [...filtered].sort((a, b) => {
+      const aSoon = a.comingSoon ? 1 : 0;
+      const bSoon = b.comingSoon ? 1 : 0;
+      if (aSoon !== bSoon) return aSoon - bSoon;
+      return priceSort === 'ASC' ? a.cost - b.cost : b.cost - a.cost;
+    });
+  }, [categoryFilter, statusFilter, priceSort, searchQuery, ownedUpgrades]);
 
   const perMiniFilmCost = (MINI_PACK_COST / MINI_PACK_SIZE).toFixed(2);
   const perFilmCost = (FILM_CARTON_COST / FILM_CARTON_SIZE).toFixed(2);
@@ -611,15 +657,22 @@ export const ShopView: React.FC<ShopViewProps> = ({
       <section className="space-y-2.5 sm:space-y-3">
         <div className="flex flex-wrap items-center justify-between gap-2">
           <div>
-            <h3 className="hud-shop-sec-title text-sm sm:text-lg font-bold text-slate-100">
-              {isAr
-                ? 'الأدوات المساعدة والأجهزة الطبية وترقيات العيادة'
-                : 'Technologist Tools, Systems & Clinic Upgrades'}
+            <h3 className="hud-shop-sec-title text-sm sm:text-lg font-bold text-slate-100 flex items-center gap-2 flex-wrap">
+              <span>
+                {isAr
+                  ? 'الأدوات المساعدة والأجهزة الطبية وترقيات العيادة'
+                  : 'Technologist Tools, Systems & Clinic Upgrades'}
+              </span>
+              <span className="font-mono-num text-[11px] sm:text-xs font-bold px-2 py-0.5 rounded-md bg-cyan-500/15 border border-cyan-500/35 text-cyan-300">
+                {isAr
+                  ? `مثبّت ${ownedBuyableCount}/${buyableTotalCount}`
+                  : `${ownedBuyableCount}/${buyableTotalCount} Installed`}
+              </span>
             </h3>
             <p className="text-[11px] text-slate-400 mt-0.5">
               {isAr
-                ? 'تُشترى مرة واحدة فقط وتبقى مفعّلة دائماً'
-                : 'Every upgrade is a permanent one-time purchase'}
+                ? `إجمالي ${UPGRADES.length} جهازاً وترقية (${buyableTotalCount} متاحة للشراء) — تُشترى مرة واحدة فقط وتبقى مفعّلة دائماً`
+                : `${UPGRADES.length} total items (${buyableTotalCount} purchasable) — permanent one-time upgrades`}
             </p>
           </div>
 
@@ -644,6 +697,95 @@ export const ShopView: React.FC<ShopViewProps> = ({
           </div>
         </div>
 
+        {/* Search, status filter & price sort bar */}
+        <div className="flex flex-wrap items-center gap-2 rounded-xl border border-slate-800/90 bg-[#0F1724] p-2">
+          <div className="relative flex-1 min-w-[180px]">
+            <Search className="w-3.5 h-3.5 text-slate-400 absolute top-1/2 -translate-y-1/2 start-2.5 pointer-events-none" />
+            <input
+              type="text"
+              value={searchQuery}
+              onChange={(e) => setSearchQuery(e.target.value)}
+              placeholder={
+                isAr
+                  ? 'ابحث عن جهاز أو معدة طبية...'
+                  : 'Search equipment or upgrades...'
+              }
+              className="w-full rounded-lg border border-slate-800 bg-[#0B111A] ps-8 pe-3 py-1.5 text-xs text-slate-100 placeholder:text-slate-500 focus:outline-none focus:border-cyan-500"
+            />
+          </div>
+
+          <div className="flex items-center gap-1">
+            {(
+              [
+                {id: 'ALL', ar: 'الكل', en: 'All'},
+                {id: 'AVAILABLE', ar: 'المتاحة للشراء', en: 'Available'},
+                {id: 'OWNED', ar: 'المثبّتة', en: 'Owned'},
+              ] as const
+            ).map((tab) => {
+              const active = statusFilter === tab.id;
+              return (
+                <button
+                  key={tab.id}
+                  type="button"
+                  onClick={() => setStatusFilter(tab.id)}
+                  className={`px-2.5 py-1.5 rounded-lg text-[11px] font-semibold whitespace-nowrap cursor-pointer border transition-colors ${
+                    active
+                      ? 'bg-emerald-500/20 border-emerald-400/60 text-emerald-200'
+                      : 'bg-[#121B29] border-slate-800 text-slate-300 hover:border-slate-700'
+                  }`}
+                >
+                  {isAr ? tab.ar : tab.en}
+                </button>
+              );
+            })}
+          </div>
+
+          <button
+            type="button"
+            onClick={() =>
+              setPriceSort((prev) => (prev === 'ASC' ? 'DESC' : 'ASC'))
+            }
+            className="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg text-[11px] font-semibold bg-[#121B29] border border-slate-800 text-slate-200 hover:border-cyan-500/50 cursor-pointer whitespace-nowrap"
+          >
+            <ArrowUpDown className="w-3.5 h-3.5 text-cyan-400" />
+            <span>
+              {priceSort === 'ASC'
+                ? isAr
+                  ? 'السعر: الأقل أولاً'
+                  : 'Price: Low → High'
+                : isAr
+                  ? 'السعر: الأعلى أولاً'
+                  : 'Price: High → Low'}
+            </span>
+          </button>
+
+          <span className="font-mono-num text-[11px] text-slate-400 px-1.5">
+            {isAr
+              ? `المعروض: ${visibleUpgrades.length}`
+              : `Showing: ${visibleUpgrades.length}`}
+          </span>
+        </div>
+
+        {visibleUpgrades.length === 0 ? (
+          <div className="rounded-xl border border-slate-800 bg-[#111926] p-6 text-center space-y-2">
+            <p className="text-xs sm:text-sm text-slate-300">
+              {isAr
+                ? 'لا توجد أجهزة مطابقة لبحثك أو الفلتر المحدد.'
+                : 'No equipment matches your current search or filter.'}
+            </p>
+            <button
+              type="button"
+              onClick={() => {
+                setCategoryFilter('ALL');
+                setStatusFilter('ALL');
+                setSearchQuery('');
+              }}
+              className="px-3 py-1.5 rounded-lg bg-cyan-500 hover:bg-cyan-400 text-slate-950 text-xs font-bold cursor-pointer"
+            >
+              {isAr ? 'إعادة ضبط الفلاتر' : 'Reset Filters'}
+            </button>
+          </div>
+        ) : (
         <div className="hud-shop-upgrades-grid grid grid-cols-1 min-[520px]:grid-cols-2 lg:grid-cols-3 gap-2.5 sm:gap-4">
           {visibleUpgrades.map((item) => {
             const isOwned = ownedUpgrades.includes(item.id);
@@ -801,6 +943,7 @@ export const ShopView: React.FC<ShopViewProps> = ({
             );
           })}
         </div>
+        )}
       </section>
     </div>
   );

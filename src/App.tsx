@@ -104,6 +104,7 @@ import {
   auth,
   getProgressScore,
   getServerNowMs,
+  isAdminEmail,
   isAuthFlowBusy,
   loadClinicProgressFromCloud,
   logoutTechAccount,
@@ -115,6 +116,7 @@ import {
   writeAccountDailyClaim,
   type AuthResult,
 } from './firebase';
+import {AdminDashboard} from './components/AdminDashboard';
 import {AuthScreen} from './components/AuthScreen';
 import {
   RadiologyRoom3D,
@@ -802,12 +804,27 @@ export default function App() {
         return;
       }
 
+      const adminUser = isAdminEmail(user.email);
       const profile: TechProfile = {
         uid: user.uid,
-        name: user.displayName || user.email?.split('@')[0] || 'Radiographer',
+        name:
+          user.displayName ||
+          user.email?.split('@')[0] ||
+          (adminUser ? 'Admin' : 'Radiographer'),
         email: user.email || '',
+        isAdmin: adminUser,
       };
       setTechProfile(profile);
+
+      if (adminUser) {
+        hydratedUidRef.current = user.uid;
+        dirtyCloudSyncRef.current = false;
+        suppressNextCloudWriteRef.current = true;
+        cloudWriteGuardRef.current = true;
+        setScreenMode('ADMIN');
+        setAuthChecking(false);
+        return;
+      }
 
       const loaded = await loadClinicProgressFromCloud(user.uid);
       if (isAuthFlowBusy() || hydratedUidRef.current === user.uid) {
@@ -858,7 +875,7 @@ export default function App() {
   // Continuous synchronous local backup + fast debounced cloud sync
   useEffect(() => {
     soundFx.setEnabled(save.soundEnabled);
-    if (!techProfile || hydratedUidRef.current !== techProfile.uid) return;
+    if (!techProfile || techProfile.isAdmin || hydratedUidRef.current !== techProfile.uid) return;
 
     saveClinicProgressLocal(techProfile.uid, save);
 
@@ -901,7 +918,12 @@ export default function App() {
   // and pull fresh progress whenever the app regains focus or becomes visible.
   useEffect(() => {
     const uid = techProfile?.uid;
-    if (!uid || screenMode !== 'PLAYING' || hydratedUidRef.current !== uid) {
+    if (
+      !uid ||
+      techProfile?.isAdmin ||
+      screenMode !== 'PLAYING' ||
+      hydratedUidRef.current !== uid
+    ) {
       return;
     }
 
@@ -1012,7 +1034,7 @@ export default function App() {
       window.removeEventListener('focus', pullOnResume);
       document.removeEventListener('visibilitychange', pullOnResume);
     };
-  }, [techProfile?.uid, screenMode]);
+  }, [techProfile?.uid, techProfile?.isAdmin, screenMode]);
 
   // Flush unsaved local changes immediately before tab closes / app minimizes / page navigates away
   useEffect(() => {
@@ -1423,14 +1445,27 @@ export default function App() {
   };
 
   const handleAuthenticated = (result: AuthResult) => {
+    const adminUser = Boolean(result.isAdmin || isAdminEmail(result.user.email));
     const profile: TechProfile = {
       uid: result.user.uid,
       name:
         result.user.displayName ||
         result.user.email?.split('@')[0] ||
-        'Radiographer',
+        (adminUser ? 'Admin' : 'Radiographer'),
       email: result.user.email || '',
+      isAdmin: adminUser,
     };
+
+    if (adminUser) {
+      hydratedUidRef.current = profile.uid;
+      dirtyCloudSyncRef.current = false;
+      suppressNextCloudWriteRef.current = true;
+      cloudWriteGuardRef.current = true;
+      setTechProfile(profile);
+      setAuthChecking(false);
+      setScreenMode('ADMIN');
+      return;
+    }
     cloudWriteGuardRef.current =
       !result.cloudReachable && result.saveState === null;
     if (result.permissionDenied && !cloudPermWarnedRef.current) {
@@ -1476,7 +1511,7 @@ export default function App() {
       cloudSyncTimerRef.current = null;
     }
     const uid = latestUidRef.current;
-    if (!uid || hydratedUidRef.current !== uid) return;
+    if (!uid || isAdminEmail(techProfile?.email) || hydratedUidRef.current !== uid) return;
     const cur = latestSaveRef.current;
     const stamped: ClinicSaveState = {
       ...cur,
@@ -1495,7 +1530,7 @@ export default function App() {
       ]);
       dirtyCloudSyncRef.current = false;
     }
-  }, []);
+  }, [techProfile?.email]);
 
   beforeAutoUpdateRef.current = flushProgressBeforeNavigation;
 
@@ -3323,6 +3358,40 @@ export default function App() {
   }
 
   // =========================================================================
+  // RENDER: ADMIN CONSOLE (@admin.com ONLY)
+  // =========================================================================
+  if (screenMode === 'ADMIN' && techProfile.isAdmin) {
+    return (
+      <div className="app-landscape-stage">
+        <AdminDashboard
+          adminName={techProfile.name}
+          adminEmail={techProfile.email}
+          onEnterGamePreview={() => {
+            const previewSave: ClinicSaveState = {
+              ...INITIAL_SAVE,
+              dailyTargetPatients: rollDailyTargetPatients([]),
+              challenge100: {...DEFAULT_CHALLENGE_100},
+            };
+            latestSaveRef.current = previewSave;
+            setSave(previewSave);
+            setQueue(
+              buildDayInitialQueue(
+                previewSave.ownedUpgrades,
+                previewSave.dailyTargetPatients ?? 12,
+                0,
+                3
+              )
+            );
+            setScreenMode('PLAYING');
+          }}
+          onLogout={() => void handleLogout()}
+        />
+        {mandatoryUpdateOverlay}
+      </div>
+    );
+  }
+
+  // =========================================================================
   // RENDER: FULL-VIEWPORT FIRST-PERSON 3D CLINIC SIMULATION
   // =========================================================================
   const lowFilmsWarning = !hasDR && save.films <= 5;
@@ -3620,6 +3689,16 @@ export default function App() {
                 <Maximize2 className="w-3.5 h-3.5" />
               )}
             </button>
+
+            {techProfile.isAdmin && (
+              <button
+                type="button"
+                onClick={() => setScreenMode('ADMIN')}
+                className="flex items-center gap-1 px-2.5 py-1 rounded-lg bg-amber-500/20 hover:bg-amber-500/30 border border-amber-400/50 text-amber-200 text-[11px] sm:text-xs font-semibold cursor-pointer transition-colors whitespace-nowrap"
+              >
+                <span>{isAr ? 'لوحة الإدارة' : 'Admin Console'}</span>
+              </button>
+            )}
 
             <button
               type="button"

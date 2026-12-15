@@ -566,4 +566,280 @@ export const UPGRADE_EN: Record<
       'Assistant Radiographer staffing option — currently unavailable for purchase (Coming Soon).',
     benefit: 'Unavailable · Coming Soon',
   },
+  rolling_lead_barrier: {
+    title: 'Mobile Rolling Lead Barrier',
+    description:
+      'Wheeled 2.0mm lead-equivalent mobile shield protects staff during bedside and upright exposures (+$1 safety/X-Ray + $80 grant).',
+    benefit: '+$1 safety/X-Ray · +$80 grant',
+  },
+  pediatric_gonadal_set: {
+    title: 'Pediatric Protective Shield Set',
+    description:
+      'Contoured child-sized gonadal and thyroid shields safeguard young patients (+$1 safety/X-Ray + $100 grant).',
+    benefit: '+$1 pediatric safety · +$100 grant',
+  },
+  door_interlock_beacon: {
+    title: 'Door Interlock & X-Ray Beacon',
+    description:
+      'Automatic room door interlock with illuminated exposure warning beacon (+$1 safety/X-Ray + $130 grant).',
+    benefit: '+$1 safety/X-Ray · +$130 grant',
+  },
+  barium_wall_lining: {
+    title: 'Barium Plaster Wall Shielding',
+    description:
+      'High-density barium sulfate wall lining blocks structural scatter leakage (+$2 safety/X-Ray + $200 grant).',
+    benefit: '+$2 safety/X-Ray · +$200 grant',
+  },
+  digital_dap_meter: {
+    title: 'Digital DAP Dose Area Meter',
+    description:
+      'Tube-mounted chamber logs Dose Area Product accurately for every exposure (+$2 safety/X-Ray + $250 grant).',
+    benefit: '+$2 dose audit/X-Ray · +$250 grant',
+  },
+  wireless_scatter_pod: {
+    title: 'Wireless Scatter Telemetry Pod',
+    description:
+      'Multi-point wireless scatter sensors alert operators to secondary radiation zones (+$2 safety/X-Ray + $320 grant).',
+    benefit: '+$2 scatter telemetry · +$320 grant',
+  },
+  ceiling_acrylic_shield: {
+    title: 'Suspended Lead-Acrylic Shield',
+    description:
+      'Articulated ceiling-hung transparent lead glass shield for upper-body protection (+$2 safety/X-Ray + $410 grant).',
+    benefit: '+$2 shield/X-Ray · +$410 grant',
+  },
+  dose_audit_logger: {
+    title: 'Automated Radiation Audit System',
+    description:
+      'Continuous patient radiation dose compliance archiving and threshold alerts (+$3 safety/X-Ray + $530 grant).',
+    benefit: '+$3 safety/X-Ray · +$530 grant',
+  },
+  negative_pressure_lock: {
+    title: 'Negative-Pressure Isolation Lock',
+    description:
+      'Hospital-grade airlock maintains sterile airflow across X-Ray & Ultrasound suites (+$3 safety/exam + $720 grant).',
+    benefit: '+$3 safety/exam · +$720 grant',
+  },
+  rad_decon_station: {
+    title: 'Radiation Safety & Decon Kit',
+    description:
+      'Emergency radiation monitoring & clinic decontamination response station (+$4 safety/X-Ray + $950 grant).',
+    benefit: '+$4 safety/X-Ray · +$950 grant',
+  },
+  hospital_faraday_vault: {
+    title: 'Full-Room Lead & RF Vault',
+    description:
+      'Complete architectural lead & electromagnetic shielding upgrade for all imaging rooms (+$4 safety/exam + $1,450 grant).',
+    benefit: '+$4 shielding/exam · +$1,450 grant',
+  },
+  wireless_footswitch: {
+    title: 'Dual-Pedal Wireless Footswitch',
+    description:
+      'Hands-free wireless prep and exposure pedal speeds up positioning (+$1 quality/exam + $75 grant).',
+    benefit: '+$1 workflow/exam · +$75 grant',
+  },
+  digital_angle_caliper: {
+    title: 'Digital Beam Angle Caliper',
+    description:
+      'Precision digital inclinometer ensures exact X-ray tube angulation (+$1 quality/X-Ray + $120 grant).',
+    benefit: '+$1 angle precision · +$120 grant',
+  },
+  heated_gel_warmer: {
+    title: 'Dual-Bay Ultrasound Gel Warmer',
+    description:
+      'Maintains body-temperature acoustic gel for clearer ultrasound coupling (+$2 quality/US + $160 grant).',
+    benefit: '+$2 quality/US · +$160 grant',
+  },
+  carbon_floating_table: {
+    title: 'Motorized Carbon Floating Table',
+    description:
+      'Low-attenuation carbon-fiber table glides smoothly in 4 directions (+$2 quality/X-Ray + $240 grant).',
+    benefit: '+$2 clarity/X-Ray · +$240 grant',
+  },
+  dual_track_suspension: {
+    title: 'Ceiling Tube Suspension Servo',
+    description:
+      'Counterbalanced overhead rail crane aligns effortlessly to wall and table buckys (+$2 quality/X-Ray + $300 grant).',
+    benefit: '+$2 speed/X-Ray · +$300 grant',
+  },
+  panel_battery_dock: {
+    title: 'Rapid Panel Charging Dock',
+    description:
+      'Zero-downtime fast charger keeps wireless imaging detectors at peak readiness (+$2 quality/X-Ray + $370 grant).',
+    benefit: '+$2 readiness/X-Ray · +$370 grant',
+  },
+  cassette_barcode_hub: {
+    title: 'RFID Cassette Barcode Tracker',
+    description:
+      'Instant patient-to-cassette pairing eliminates film mislabeling (+$2 quality/X-Ray + $430 grant).',
+    benefit: '+$2 tracking/X-Ray · +$430 grant',
+  },
+  motorized_wall_bucky: {
+    title: 'Motorized Wall Bucky Stand',
+    description:
+      'Servo-assisted vertical chest and spine stand tilts for fast standing exams (+$2 quality/X-Ray + $510 grant).',
+    benefit: '+$2 positioning/X-Ray · +$510 grant',
+  },
+  hf_inverter_generator: {
+    title: 'High-Frequency X-Ray Generator',
+    description:
+      '80kW constant-potential inverter delivers ultra-clean exposures with zero ripple (+$3 quality/X-Ray + $630 grant).',
+    benefit: '+$3 output/X-Ray · +$630 grant',
+  },
+  ergonomic_dual_console: {
+    title: 'Ergonomic Dual-Screen Console',
+    description:
+      'Height-adjustable control workstation improves operator focus across modalities (+$3 quality/exam + $760 grant).',
+    benefit: '+$3 console/exam · +$760 grant',
+  },
+  acoustic_room_panels: {
+    title: 'Acoustic Noise-Damping Panels',
+    description:
+      'Medical sound-absorbing walls create a calm clinical space for accurate exams (+$3 quality/exam + $890 grant).',
+    benefit: '+$3 comfort/exam · +$890 grant',
+  },
+  qa_calibration_phantom: {
+    title: 'Automated QA Calibration Kit',
+    description:
+      'Precision line-pair and grayscale phantoms verify peak imaging sharpness (+$3 quality/exam + $1,040 grant).',
+    benefit: '+$3 QA score/exam · +$1,040 grant',
+  },
+  dicom_fiber_archive: {
+    title: '10Gbps DICOM Fiber Archive',
+    description:
+      'Enterprise fiber-optic storage transfers lossless medical studies instantaneously (+$4 quality/exam + $1,350 grant).',
+    benefit: '+$4 speed/exam · +$1,350 grant',
+  },
+  robotic_tube_stand: {
+    title: 'Robotic Auto-Tracking Tube Arm',
+    description:
+      'Automated motorized tube crane centers on the bucky detector automatically (+$4 quality/X-Ray + $1,650 grant).',
+    benefit: '+$4 robotics/X-Ray · +$1,650 grant',
+  },
+  probe_sanitizer_uv: {
+    title: 'UV-C Ultrasound Probe Chamber',
+    description:
+      'High-level UV-C probe disinfection cabinet speeds up ultrasound room turnover (+$2 quality/US + $220 grant).',
+    benefit: '+$2 hygiene/US · +$220 grant',
+  },
+  cardiac_phased_probe: {
+    title: 'Wideband Cardiac Phased Probe',
+    description:
+      'Single-crystal phased array transducer boosts echo & abdominal Doppler detail (+$3 quality/US + $490 grant).',
+    benefit: '+$3 clarity/US · +$490 grant',
+  },
+  portable_ward_xray: {
+    title: 'Mobile Ward X-Ray Cart',
+    description:
+      'Motorized bedside portable X-Ray unit expands clinic emergency throughput (+$3 quality/X-Ray + $680 grant).',
+    benefit: '+$3 mobile/X-Ray · +$680 grant',
+  },
+  mammography_addon: {
+    title: 'Micro-Focus Mammography Suite',
+    description:
+      'High-resolution soft-tissue diagnostic imaging expansion (+$3 quality/X-Ray + $840 grant).',
+    benefit: '+$3 micro-focus/X-Ray · +$840 grant',
+  },
+  c_arm_fluoroscopy: {
+    title: 'Mobile C-Arm Fluoroscopy Unit',
+    description:
+      'Real-time orthopedic and surgical fluoroscopy imaging system (+$4 quality/X-Ray + $1,140 grant).',
+    benefit: '+$4 fluoro/X-Ray · +$1,140 grant',
+  },
+  dexa_bone_scanner: {
+    title: 'Dual-Energy DEXA Bone Suite',
+    description:
+      'Dedicated bone mineral density densitometry add-on elevates diagnostic value (+$4 quality/X-Ray + $1,240 grant).',
+    benefit: '+$4 DEXA/X-Ray · +$1,240 grant',
+  },
+  dental_opg_ceph: {
+    title: 'Panoramic Dental OPG Rig',
+    description:
+      'Full-arch maxillofacial and cephalometric radiography wing (+$4 quality/X-Ray + $1,390 grant).',
+    benefit: '+$4 OPG/X-Ray · +$1,390 grant',
+  },
+  color_doppler_4d: {
+    title: '4D Color Doppler Ultrasound',
+    description:
+      'Real-time 4D volumetric rendering and spectral color Doppler engine (+$4 quality/US + $1,500 grant).',
+    benefit: '+$4 4D Doppler/US · +$1,500 grant',
+  },
+  oled_diagnostic_bank: {
+    title: '12MP Medical OLED Display Array',
+    description:
+      'DICOM-calibrated dual 12MP OLED monitors reveal hairline fractures effortlessly (+$4 quality/exam + $1,580 grant).',
+    benefit: '+$4 display/exam · +$1,580 grant',
+  },
+  cbct_orthopedic_3d: {
+    title: 'Cone-Beam 3D Orthopedic Suite',
+    description:
+      'Ultra-sharp 3D volumetric extremity & spine reconstruction system (+$5 quality/X-Ray + $1,800 grant).',
+    benefit: '+$5 3D CBCT/X-Ray · +$1,800 grant',
+  },
+  angio_workstation: {
+    title: 'Interventional Angio Console',
+    description:
+      'Vascular subtraction & real-time catheter guidance diagnostic console (+$5 quality/exam + $2,050 grant).',
+    benefit: '+$5 angio/exam · +$2,050 grant',
+  },
+  pacs_cloud_cluster: {
+    title: 'Redundant AI Cloud PACS Cluster',
+    description:
+      'Multi-node hospital PACS backbone with AI fracture & organ triaging (+$5 quality/exam + $2,250 grant).',
+    benefit: '+$5 AI PACS/exam · +$2,250 grant',
+  },
+  contrast_power_pump: {
+    title: 'Dual-Head Contrast Injector',
+    description:
+      'Automated pressure-controlled contrast delivery system for specialized studies (+$5 quality/X-Ray + $2,450 grant).',
+    benefit: '+$5 contrast/X-Ray · +$2,450 grant',
+  },
+  trauma_resus_bay: {
+    title: 'Rapid Trauma Imaging Bay',
+    description:
+      'Fully outfitted emergency trauma imaging bay with overhead rails & fast-scan ultrasound (+$6 quality/exam + $2,850 grant).',
+    benefit: '+$6 trauma bay/exam · +$2,850 grant',
+  },
+  triage_coordinator: {
+    title: 'Patient Triage Coordinator',
+    description:
+      'Dedicated front-desk specialist prepares patient charts & prep checks smoothly (+$1 quality/exam + $150 grant).',
+    benefit: '+$1 triage/exam · +$150 grant',
+  },
+  infection_ctrl_nurse: {
+    title: 'Infection Control Specialist',
+    description:
+      'Certified clinical hygiene nurse enforces strict room & probe sanitization (+$2 safety/exam + $275 grant).',
+    benefit: '+$2 safety/exam · +$275 grant',
+  },
+  biomed_calib_eng: {
+    title: 'Biomedical Calibration Engineer',
+    description:
+      'On-site engineer keeps X-Ray tubes and ultrasound probes tuned at peak accuracy (+$2 quality/exam + $450 grant).',
+    benefit: '+$2 uptime/exam · +$450 grant',
+  },
+  pediatric_comfort_aid: {
+    title: 'Pediatric Comfort Specialist',
+    description:
+      'Child-life specialist calms pediatric and anxious patients for motion-free scans (+$3 quality/exam + $580 grant).',
+    benefit: '+$3 pediatric care/exam · +$580 grant',
+  },
+  consultant_radiologist: {
+    title: 'On-Call Consultant Radiologist',
+    description:
+      'Senior board-certified radiologist signs off rapid specialist clinical reports (+$4 quality/exam + $1,100 grant).',
+    benefit: '+$4 specialist/exam · +$1,100 grant',
+  },
+  night_shift_support: {
+    title: 'Night-Shift Clinical Support',
+    description:
+      'Round-the-clock auxiliary imaging staff ensures uninterrupted clinic service (+$4 quality/exam + $1,550 grant).',
+    benefit: '+$4 staffing/exam · +$1,550 grant',
+  },
+  qa_accreditation_dir: {
+    title: 'Clinical QA Accreditation Lead',
+    description:
+      'International radiology accreditation director elevates clinic fees & prestige (+$5 quality/exam + $2,200 grant).',
+    benefit: '+$5 QA director/exam · +$2,200 grant',
+  },
 };

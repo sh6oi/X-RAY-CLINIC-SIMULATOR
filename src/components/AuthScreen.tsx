@@ -18,6 +18,7 @@ import {
   REGION_SCAN_IMAGES,
 } from '../data/radiologyData';
 import {
+  isAdminEmail,
   loginTechAccount,
   mapFirebaseAuthError,
   registerTechAccount,
@@ -73,6 +74,15 @@ export const AuthScreen: React.FC<AuthScreenProps> = ({
         isAr
           ? 'يرجى إدخال بريد إلكتروني صحيح.'
           : 'Please enter a valid email address.'
+      );
+      return;
+    }
+
+    if (mode === 'REGISTER' && isAdminEmail(email)) {
+      setErrorMsg(
+        isAr
+          ? 'لا يمكن استخدام هذا البريد الإلكتروني للتسجيل. يرجى استخدام بريد إلكتروني شخصي آخر.'
+          : 'This email address cannot be used for registration. Please use another personal email address.'
       );
       return;
     }

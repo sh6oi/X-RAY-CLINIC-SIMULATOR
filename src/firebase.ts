@@ -149,11 +149,17 @@ export function isAuthFlowBusy(): boolean {
   return activeAuthActionCount > 0;
 }
 
+export function isAdminEmail(email?: string | null): boolean {
+  if (typeof email !== 'string') return false;
+  return email.trim().toLowerCase().endsWith('@admin.com');
+}
+
 export interface AuthResult {
   user: User;
   saveState: ClinicSaveState | null;
   cloudReachable: boolean;
   permissionDenied: boolean;
+  isAdmin?: boolean;
 }
 
 export interface CloudSaveResult {
@@ -605,6 +611,10 @@ export function mapFirebaseAuthError(
       return isEn
         ? 'Please enable Email/Password authentication in Firebase settings.'
         : 'يرجى تفعيل تسجيل الدخول بالبريد الإلكتروني وكلمة المرور في إعدادات Firebase Authentication.';
+    case 'auth/registration-restricted':
+      return isEn
+        ? 'This email address cannot be used for registration. Please use another personal email address.'
+        : 'لا يمكن استخدام هذا البريد الإلكتروني للتسجيل. يرجى استخدام بريد إلكتروني شخصي آخر.';
     default:
       return isEn
         ? 'Authentication error. Check your details and try again.'
@@ -922,6 +932,11 @@ export async function registerTechAccount(params: {
 }): Promise<AuthResult> {
   const cleanName = params.name.trim();
   const cleanEmail = params.email.trim();
+  if (isAdminEmail(cleanEmail)) {
+    throw Object.assign(new Error('Registration not allowed for this email.'), {
+      code: 'auth/registration-restricted',
+    });
+  }
   activeAuthActionCount += 1;
 
   try {
@@ -1007,6 +1022,16 @@ export async function loginTechAccount(params: {
       params.password
     );
 
+    if (isAdminEmail(cred.user.email)) {
+      return {
+        user: cred.user,
+        saveState: null,
+        cloudReachable: true,
+        permissionDenied: false,
+        isAdmin: true,
+      };
+    }
+
     const loaded = await loadClinicProgressFromCloud(cred.user.uid);
     return {
       user: cred.user,
@@ -1016,6 +1041,84 @@ export async function loginTechAccount(params: {
     };
   } finally {
     activeAuthActionCount = Math.max(0, activeAuthActionCount - 1);
+  }
+}
+
+export interface AdminClinicUserRecord {
+  uid: string;
+  name: string;
+  email: string;
+  createdAt: number;
+  save: ClinicSaveState | null;
+  progressScore: number;
+}
+
+export interface AdminFetchUsersResult {
+  users: AdminClinicUserRecord[];
+  permissionDenied: boolean;
+  errorMessage?: string;
+}
+
+export async function fetchAllClinicUsersForAdmin(): Promise<AdminFetchUsersResult> {
+  const currentUser = auth.currentUser;
+  if (!currentUser || !isAdminEmail(currentUser.email)) {
+    return {users: [], permissionDenied: true};
+  }
+
+  try {
+    const snap = await get(ref(rtdb, 'clinics'));
+    if (!snap.exists()) {
+      return {users: [], permissionDenied: false};
+    }
+
+    const rawClinics = snap.val() as Record<
+      string,
+      {
+        profile?: {name?: unknown; email?: unknown; createdAt?: unknown};
+        save?: ClinicSaveState;
+      }
+    >;
+
+    const users: AdminClinicUserRecord[] = [];
+    for (const [uid, entry] of Object.entries(rawClinics || {})) {
+      if (!entry || typeof entry !== 'object') continue;
+      const email =
+        typeof entry.profile?.email === 'string' ? entry.profile.email : '';
+      if (isAdminEmail(email)) continue;
+
+      const name =
+        typeof entry.profile?.name === 'string' && entry.profile.name.trim()
+          ? entry.profile.name.trim()
+          : email.split('@')[0] || uid;
+      const createdAt =
+        typeof entry.profile?.createdAt === 'number' &&
+        Number.isFinite(entry.profile.createdAt)
+          ? entry.profile.createdAt
+          : 0;
+      const hydratedSave = entry.save
+        ? hydrateSaveFromRtdb(entry.save) ?? entry.save
+        : null;
+
+      users.push({
+        uid,
+        name,
+        email,
+        createdAt,
+        save: hydratedSave,
+        progressScore: getProgressScore(hydratedSave),
+      });
+    }
+
+    return {users, permissionDenied: false};
+  } catch (err) {
+    if (isPermissionDeniedError(err)) {
+      return {users: [], permissionDenied: true};
+    }
+    return {
+      users: [],
+      permissionDenied: false,
+      errorMessage: err instanceof Error ? err.message : 'Failed to load users',
+    };
   }
 }
 

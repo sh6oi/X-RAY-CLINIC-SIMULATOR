@@ -1888,6 +1888,558 @@ export const UPGRADES: UpgradeItem[] = [
     imagePath: ASSETS.shopVipLoungeImg,
   },
   {
+    id: 'wireless_footswitch',
+    titleAr: 'دواسة تحكم لاسلكية مزدوجة',
+    subtitleAr: 'Dual-Pedal Wireless Footswitch',
+    descriptionAr:
+      'دواسة قدم لاسلكية للتحضير وإطلاق التعريض تسرّع وتيرة العمل وتضيف $1 جودة لكل فحص أشعة أو سونار + $75 مكافأة تركيب.',
+    cost: 4600,
+    installReward: 75,
+    category: 'efficiency',
+    benefitSummaryAr: '+$1 كفاءة لكل فحص · منحة $75',
+    imagePath: ASSETS.shopLaserCollimatorImg,
+  },
+  {
+    id: 'rolling_lead_barrier',
+    titleAr: 'حاجز رصاصي متنقل بعجلات',
+    subtitleAr: 'Mobile Rolling Lead Barrier',
+    descriptionAr:
+      'حاجز وقاية متحرك بسماكة مكافئة 2 ملم رصاص يحمي الطاقم في الحالات الطارئة ويضيف $1 أمان لكل فحص أشعة + $80 مكافأة تركيب.',
+    cost: 4800,
+    installReward: 80,
+    category: 'safety',
+    benefitSummaryAr: '+$1 أمان لكل فحص أشعة · منحة $80',
+    imagePath: ASSETS.shopLeadApronImg,
+  },
+  {
+    id: 'pediatric_gonadal_set',
+    titleAr: 'طقم حماية إشعاعية للأطفال',
+    subtitleAr: 'Pediatric Protective Shield Set',
+    descriptionAr:
+      'واقيات رصاصية مخصصة لمقاسات الأطفال لحماية الأعضاء الحساسة، تضيف $1 أمان لكل فحص أشعة + $100 مكافأة تركيب.',
+    cost: 6200,
+    installReward: 100,
+    category: 'safety',
+    benefitSummaryAr: '+$1 أمان للأطفال · منحة $100',
+    imagePath: ASSETS.shopDosimeterBadgeImg,
+  },
+  {
+    id: 'digital_angle_caliper',
+    titleAr: 'مقياس زوايا أنبوب الأشعة الرقمي',
+    subtitleAr: 'Digital Beam Angle Caliper',
+    descriptionAr:
+      'مقياس ميل إلكتروني دقيق لضبط زوايا أنبوب الأشعة بدقة متناهية، يضيف $1 جودة لكل فحص أشعة + $120 مكافأة تركيب.',
+    cost: 7200,
+    installReward: 120,
+    category: 'efficiency',
+    benefitSummaryAr: '+$1 دقة زوايا لكل فحص · منحة $120',
+    imagePath: ASSETS.shopImmobilizationKitImg,
+  },
+  {
+    id: 'door_interlock_beacon',
+    titleAr: 'قفل أمان ومصباح تحذير الباب',
+    subtitleAr: 'Door Interlock & X-Ray Beacon',
+    descriptionAr:
+      'نظام ربط آلي لباب غرفة الأشعة مع إشارة ضوئية تحذيرية أثناء التعريض، يضيف $1 أمان لكل فحص أشعة + $130 مكافأة تركيب.',
+    cost: 7800,
+    installReward: 130,
+    category: 'safety',
+    benefitSummaryAr: '+$1 أمان غرفة الأشعة · منحة $130',
+    imagePath: ASSETS.shopAreaMonitorImg,
+  },
+  {
+    id: 'triage_coordinator',
+    titleAr: 'منسق استقبال وفرز المراجعين',
+    subtitleAr: 'Patient Triage Coordinator',
+    descriptionAr:
+      'موظف استقبال مختص ينظّم ملفات المرضى ويتحقق من التحضيرات قبل الدخول، يضيف $1 جودة لكل فحص + $150 مكافأة.',
+    cost: 9200,
+    installReward: 150,
+    category: 'staff',
+    benefitSummaryAr: '+$1 تنظيم لكل فحص · منحة $150',
+    imagePath: ASSETS.clinicReceptionImg,
+  },
+  {
+    id: 'heated_gel_warmer',
+    titleAr: 'جهاز تدفئة جل السونار المزدوج',
+    subtitleAr: 'Dual-Bay Ultrasound Gel Warmer',
+    descriptionAr:
+      'يحافظ على حرارة الجل الصوتي بدرجة الجسم لراحة المريض ونقاء الموجات فوق الصوتية، يضيف $2 لكل فحص سونار + $160 مكافأة.',
+    cost: 9600,
+    installReward: 160,
+    category: 'efficiency',
+    benefitSummaryAr: '+$2 جودة سونار · منحة $160',
+    imagePath: ASSETS.shopUltrasoundGelImg,
+  },
+  {
+    id: 'barium_wall_lining',
+    titleAr: 'عزل الجدران بطبقة الباريوم',
+    subtitleAr: 'Barium Plaster Wall Shielding',
+    descriptionAr:
+      'تكسية طبية عالية الكثافة بكبريتات الباريوم تمنع تسرب الإشعاع عبر الجدران وتضيف $2 أمان لكل فحص أشعة + $200 مكافأة.',
+    cost: 12200,
+    installReward: 200,
+    category: 'safety',
+    benefitSummaryAr: '+$2 أمان إنشائي لكل فحص · منحة $200',
+    imagePath: ASSETS.shopLeadGlassImg,
+  },
+  {
+    id: 'probe_sanitizer_uv',
+    titleAr: 'وحدة تعقيم مجسات السونار بالأشعة',
+    subtitleAr: 'UV-C Ultrasound Probe Chamber',
+    descriptionAr:
+      'خزانة تعقيم متطورة بالأشعة فوق البنفسجية لمجسات السونار، ترفع معايير الأمان وتضيف $2 لكل فحص سونار + $220 مكافأة.',
+    cost: 13500,
+    installReward: 220,
+    category: 'modality',
+    benefitSummaryAr: '+$2 تعقيم مجسات سونار · منحة $220',
+    imagePath: ASSETS.shopHepaSterilizerImg,
+  },
+  {
+    id: 'carbon_floating_table',
+    titleAr: 'طاولة فحص كربونية عائمة',
+    subtitleAr: 'Motorized Carbon Floating Table',
+    descriptionAr:
+      'طاولة أشعة من ألياف الكربون قليلة الامتصاص تتحرك آلياً بـ 4 اتجاهات، تضيف $2 جودة لكل فحص أشعة + $240 مكافأة.',
+    cost: 14200,
+    installReward: 240,
+    category: 'efficiency',
+    benefitSummaryAr: '+$2 وضوح لكل فحص أشعة · منحة $240',
+    imagePath: ASSETS.shopTablePadImg,
+  },
+  {
+    id: 'digital_dap_meter',
+    titleAr: 'مقياس مساحة الجرعة الرقمي (DAP)',
+    subtitleAr: 'Digital DAP Dose Area Meter',
+    descriptionAr:
+      'حساس مثبت على المحدد يقيس الجرعة الإشعاعية بدقة لكل مريض ويضيف $2 أمان لكل فحص أشعة + $250 مكافأة تركيب.',
+    cost: 15400,
+    installReward: 250,
+    category: 'safety',
+    benefitSummaryAr: '+$2 توثيق الجرعة · منحة $250',
+    imagePath: ASSETS.shopAreaMonitorImg,
+  },
+  {
+    id: 'infection_ctrl_nurse',
+    titleAr: 'أخصائي مكافحة العدوى والتعقيم',
+    subtitleAr: 'Infection Control Specialist',
+    descriptionAr:
+      'كادر تمريضي مختص بتعقيم الغرف والأسطح بين كل مريض وآخر، يضيف $2 أمان لكل فحص أشعة وسونار + $275 مكافأة.',
+    cost: 16800,
+    installReward: 275,
+    category: 'staff',
+    benefitSummaryAr: '+$2 أمان ومكافحة عدوى · منحة $275',
+    imagePath: ASSETS.shopHepaSterilizerImg,
+  },
+  {
+    id: 'dual_track_suspension',
+    titleAr: 'ذراع تعليق سقفي مزدوج المسار',
+    subtitleAr: 'Ceiling Tube Suspension Servo',
+    descriptionAr:
+      'نظام سكك سقفية متوازن يسهّل توجيه الأنبوب نحو الطاولة أو البكي الجداري، يضيف $2 جودة لكل فحص أشعة + $300 مكافأة.',
+    cost: 18500,
+    installReward: 300,
+    category: 'efficiency',
+    benefitSummaryAr: '+$2 سرعة توجيه الأنبوب · منحة $300',
+    imagePath: ASSETS.shopLaserCollimatorImg,
+  },
+  {
+    id: 'wireless_scatter_pod',
+    titleAr: 'حساس لاسلكي لقياس التشتت الإشعاعي',
+    subtitleAr: 'Wireless Scatter Telemetry Pod',
+    descriptionAr:
+      'شبكة مجسات لاسلكية تنبّه التقني فوراً عند ارتفاع التشتت الإشعاعي وتضيف $2 أمان لكل فحص أشعة + $320 مكافأة.',
+    cost: 19600,
+    installReward: 320,
+    category: 'safety',
+    benefitSummaryAr: '+$2 رصد تشتت لاسلكي · منحة $320',
+    imagePath: ASSETS.shopDosimeterBadgeImg,
+  },
+  {
+    id: 'panel_battery_dock',
+    titleAr: 'محطة شحن سريع للوحات التصوير',
+    subtitleAr: 'Rapid Panel Charging Dock',
+    descriptionAr:
+      'شاحن فائق السرعة لبطاريات لوحات التصوير الرقمية يمنع أي توقف ويزيد العائد $2 لكل فحص أشعة + $370 مكافأة.',
+    cost: 22800,
+    installReward: 370,
+    category: 'efficiency',
+    benefitSummaryAr: '+$2 جاهزية مستمرة · منحة $370',
+    imagePath: ASSETS.shopDrSystemImg,
+  },
+  {
+    id: 'ceiling_acrylic_shield',
+    titleAr: 'حاجز أكريليك رصاصي معلّق',
+    subtitleAr: 'Suspended Lead-Acrylic Shield',
+    descriptionAr:
+      'واقي زجاجي رصاصي شفاف معلّق بذراع مفصلية يحمي الجزء العلوي دون حجب الرؤية، يضيف $2 أمان لكل فحص أشعة + $410 مكافأة.',
+    cost: 25000,
+    installReward: 410,
+    category: 'safety',
+    benefitSummaryAr: '+$2 درع شفاف لكل فحص · منحة $410',
+    imagePath: ASSETS.shopLeadGlassImg,
+  },
+  {
+    id: 'cassette_barcode_hub',
+    titleAr: 'نظام تتبع الكاسيت بالباركود (RFID)',
+    subtitleAr: 'RFID Cassette Barcode Tracker',
+    descriptionAr:
+      'ربط تلقائي ذكي بين ملف المريض والكاسيت بالباركود لمنع أي خطأ إداري مع $2 جودة لكل فحص أشعة + $430 مكافأة.',
+    cost: 26400,
+    installReward: 430,
+    category: 'efficiency',
+    benefitSummaryAr: '+$2 أتمتة الكاسيت · منحة $430',
+    imagePath: ASSETS.shopAutoProcessorImg,
+  },
+  {
+    id: 'biomed_calib_eng',
+    titleAr: 'مهندس معايرة وصيانة الأجهزة الطبية',
+    subtitleAr: 'Biomedical Calibration Engineer',
+    descriptionAr:
+      'مهندس أجهزة طبية مقيم يضبط دقة أنابيب الأشعة ومجسات السونار يومياً ويضيف $2 جودة لكل فحص + $450 مكافأة.',
+    cost: 27500,
+    installReward: 450,
+    category: 'staff',
+    benefitSummaryAr: '+$2 معايرة يومية لكل فحص · منحة $450',
+    imagePath: ASSETS.shopAecSensorImg,
+  },
+  {
+    id: 'cardiac_phased_probe',
+    titleAr: 'مسبار إيكو قلبي عالي النطاق (Phased)',
+    subtitleAr: 'Wideband Cardiac Phased Probe',
+    descriptionAr:
+      'مسبار بلوري أحادي واسع النطاق يُظهر صمامات القلب وتروية الأعضاء بدقة عالية، يضيف $3 جودة لكل فحص سونار + $490 مكافأة.',
+    cost: 29500,
+    installReward: 490,
+    category: 'modality',
+    benefitSummaryAr: '+$3 دقة إيكو وسونار · منحة $490',
+    imagePath: ASSETS.usCardiacEchoImg,
+  },
+  {
+    id: 'motorized_wall_bucky',
+    titleAr: 'حامل بكي جداري آلي الحركة',
+    subtitleAr: 'Motorized Wall Bucky Stand',
+    descriptionAr:
+      'ستاند بكي عمودي بمحرك كهربائي يسهّل تصوير الصدر والعمود الفقري وقوفاً ويضيف $2 جودة لكل فحص أشعة + $510 مكافأة.',
+    cost: 31000,
+    installReward: 510,
+    category: 'efficiency',
+    benefitSummaryAr: '+$2 تصوير وقوف أسرع · منحة $510',
+    imagePath: ASSETS.shopBuckyGridImg,
+  },
+  {
+    id: 'dose_audit_logger',
+    titleAr: 'نظام تدقيق وتوثيق الجرعات التلقائي',
+    subtitleAr: 'Automated Radiation Audit System',
+    descriptionAr:
+      'منظومة أرشفة ومراقبة آلية لجرعات الإشعاع حسب المعايير الدولية، تضيف $3 أمان لكل فحص أشعة + $530 مكافأة.',
+    cost: 32500,
+    installReward: 530,
+    category: 'safety',
+    benefitSummaryAr: '+$3 تدقيق أمان لكل فحص · منحة $530',
+    imagePath: ASSETS.shopAiPacsImg,
+  },
+  {
+    id: 'pediatric_comfort_aid',
+    titleAr: 'أخصائي تهيئة وراحة الأطفال',
+    subtitleAr: 'Pediatric Comfort Specialist',
+    descriptionAr:
+      'أخصائي تعامل نفسي مع الأطفال يهدئ المرضى الصغار لمنع الحركة أثناء التصوير ويضيف $3 جودة لكل فحص + $580 مكافأة.',
+    cost: 35000,
+    installReward: 580,
+    category: 'staff',
+    benefitSummaryAr: '+$3 عناية بالأطفال لكل فحص · منحة $580',
+    imagePath: ASSETS.patientChildBoyImg,
+  },
+  {
+    id: 'hf_inverter_generator',
+    titleAr: 'مولّد أشعة عالي التردد (80kW)',
+    subtitleAr: 'High-Frequency X-Ray Generator',
+    descriptionAr:
+      'مولّد عاكس عالي التردد يضمن ثبات الجهد وتقليل زمن التعريض للحصول على أوضح صورة، يضيف $3 جودة لكل فحص أشعة + $630 مكافأة.',
+    cost: 38500,
+    installReward: 630,
+    category: 'efficiency',
+    benefitSummaryAr: '+$3 ثبات تعريض لكل فحص · منحة $630',
+    imagePath: ASSETS.shopAecSensorImg,
+  },
+  {
+    id: 'portable_ward_xray',
+    titleAr: 'جهاز أشعة متنقل للأجنحة والطوارئ',
+    subtitleAr: 'Mobile Ward X-Ray Cart',
+    descriptionAr:
+      'وحدة أشعة متنقلة ببطارية قوية لخدمة الحالات الحرجة وغير القادرة على الحركة، تضيف $3 جودة لكل فحص أشعة + $680 مكافأة.',
+    cost: 41000,
+    installReward: 680,
+    category: 'modality',
+    benefitSummaryAr: '+$3 تصوير متنقل لكل فحص · منحة $680',
+    imagePath: ASSETS.shopDrSystemImg,
+  },
+  {
+    id: 'negative_pressure_lock',
+    titleAr: 'بوابة عزل وتعقيم بالضغط السلبي',
+    subtitleAr: 'Negative-Pressure Isolation Lock',
+    descriptionAr:
+      'غرفة عزل وتوازن هوائي تمنع انتقال العدوى داخل أقسام الأشعة والسونار وتضيف $3 أمان لكل فحص + $720 مكافأة.',
+    cost: 44000,
+    installReward: 720,
+    category: 'safety',
+    benefitSummaryAr: '+$3 أمان وعزل لكل فحص · منحة $720',
+    imagePath: ASSETS.shopHepaSterilizerImg,
+  },
+  {
+    id: 'ergonomic_dual_console',
+    titleAr: 'مكتب تحكم طبي ثنائي الشاشات',
+    subtitleAr: 'Ergonomic Dual-Screen Console',
+    descriptionAr:
+      'منصة تحكم مريحة قابلة لتعديل الارتفاع بشاشات مزدوجة لرفع سرعة ودقة الفحص بمقدار $3 لكل فحص + $760 مكافأة.',
+    cost: 46000,
+    installReward: 760,
+    category: 'efficiency',
+    benefitSummaryAr: '+$3 كفاءة تحكم لكل فحص · منحة $760',
+    imagePath: ASSETS.shopAiPacsImg,
+  },
+  {
+    id: 'mammography_addon',
+    titleAr: 'وحدة تصوير الثدي عالية الدقة',
+    subtitleAr: 'Micro-Focus Mammography Suite',
+    descriptionAr:
+      'تجهيز تخصصي ببؤرة مجهرية عالية الدقة لفحوصات الأنسجة الرخوة يرفع العائد $3 لكل فحص أشعة + $840 مكافأة تركيب.',
+    cost: 51000,
+    installReward: 840,
+    category: 'modality',
+    benefitSummaryAr: '+$3 تصوير دقيق لكل فحص · منحة $840',
+    imagePath: ASSETS.shopBuckyGridImg,
+  },
+  {
+    id: 'acoustic_room_panels',
+    titleAr: 'ألواح عزل صوتي لغرف الفحص',
+    subtitleAr: 'Acoustic Noise-Damping Panels',
+    descriptionAr:
+      'تكسية صوتية طبية تمتص الضجيج وتوفّر هدوءاً تاماً للمريض والتقني، تضيف $3 جودة لكل فحص أشعة أو سونار + $890 مكافأة.',
+    cost: 54000,
+    installReward: 890,
+    category: 'efficiency',
+    benefitSummaryAr: '+$3 هدوء وجودة لكل فحص · منحة $890',
+    imagePath: ASSETS.shopTablePadImg,
+  },
+  {
+    id: 'rad_decon_station',
+    titleAr: 'محطة طوارئ وسلامة إشعاعية متكاملة',
+    subtitleAr: 'Radiation Safety & Decon Kit',
+    descriptionAr:
+      'تجهيز أمان متقدم للطوارئ الإشعاعية والمراقبة المستمرة يرفع اعتماد السلامة بمقدار $4 لكل فحص أشعة + $950 مكافأة.',
+    cost: 58000,
+    installReward: 950,
+    category: 'safety',
+    benefitSummaryAr: '+$4 أمان متقدم لكل فحص · منحة $950',
+    imagePath: ASSETS.shopAreaMonitorImg,
+  },
+  {
+    id: 'qa_calibration_phantom',
+    titleAr: 'طقم معايرة وفحص الجودة الهندسي (QA)',
+    subtitleAr: 'Automated QA Calibration Kit',
+    descriptionAr:
+      'فانتوم اختبار دقة الخطوط والتباين الرمادي يضمن أعلى جودة تشخيصية ويضيف $3 لكل فحص + $1,040 مكافأة تركيب.',
+    cost: 63000,
+    installReward: 1040,
+    category: 'efficiency',
+    benefitSummaryAr: '+$3 ضمان جودة لكل فحص · منحة $1,040',
+    imagePath: ASSETS.shopAecSensorImg,
+  },
+  {
+    id: 'consultant_radiologist',
+    titleAr: 'استشاري أشعة مناوب للتقارير',
+    subtitleAr: 'On-Call Consultant Radiologist',
+    descriptionAr:
+      'تعاقد مع استشاري أشعة معتمد لمراجعة الحالات وإصدار تقارير فورية موثّقة، يضيف $4 جودة لكل فحص + $1,100 مكافأة.',
+    cost: 66000,
+    installReward: 1100,
+    category: 'staff',
+    benefitSummaryAr: '+$4 تقرير استشاري لكل فحص · منحة $1,100',
+    imagePath: ASSETS.shopTeleradiologyImg,
+  },
+  {
+    id: 'c_arm_fluoroscopy',
+    titleAr: 'جهاز التنظير الفلوري المتنقل (C-Arm)',
+    subtitleAr: 'Mobile C-Arm Fluoroscopy Unit',
+    descriptionAr:
+      'منظومة تصوير حي متحركة لتوجيه الكسور والعمليات الدقيقة، ترفع القيمة التشخيصية للعيادة بمقدار $4 لكل فحص أشعة + $1,140 مكافأة.',
+    cost: 69000,
+    installReward: 1140,
+    category: 'modality',
+    benefitSummaryAr: '+$4 تنظير فلوري لكل فحص · منحة $1,140',
+    imagePath: ASSETS.shopCtScannerImg,
+  },
+  {
+    id: 'dexa_bone_scanner',
+    titleAr: 'جهاز قياس هشاشة العظام (DEXA)',
+    subtitleAr: 'Dual-Energy DEXA Bone Suite',
+    descriptionAr:
+      'وحدة قياس كثافة المعادن بالعظام ثنائية الطاقة توسّع خدمات العيادة التخصصية وتضيف $4 لكل فحص أشعة + $1,240 مكافأة.',
+    cost: 75000,
+    installReward: 1240,
+    category: 'modality',
+    benefitSummaryAr: '+$4 فحص DEXA لكل فحص · منحة $1,240',
+    imagePath: ASSETS.shopTablePadImg,
+  },
+  {
+    id: 'dicom_fiber_archive',
+    titleAr: 'خادم أرشفة DICOM بالألياف الضوئية',
+    subtitleAr: '10Gbps DICOM Fiber Archive',
+    descriptionAr:
+      'خادم أرشفة فائق السرعة 10 جيجابت/ثانية لحفظ صور الأشعة والسونار دون فقدان دقة، يضيف $4 جودة لكل فحص + $1,350 مكافأة.',
+    cost: 81000,
+    installReward: 1350,
+    category: 'efficiency',
+    benefitSummaryAr: '+$4 أرشفة فورية لكل فحص · منحة $1,350',
+    imagePath: ASSETS.shopTeleradiologyImg,
+  },
+  {
+    id: 'dental_opg_ceph',
+    titleAr: 'جهاز أشعة الأسنان البانورامي (OPG)',
+    subtitleAr: 'Panoramic Dental OPG Rig',
+    descriptionAr:
+      'جناح متكامل لتصوير الفكين والأسنان والجمجمة الجانبية يضيف $4 عائد تخصصي لكل فحص أشعة + $1,390 مكافأة.',
+    cost: 84000,
+    installReward: 1390,
+    category: 'modality',
+    benefitSummaryAr: '+$4 عائد OPG لكل فحص · منحة $1,390',
+    imagePath: ASSETS.xrayFacialBonesImg,
+  },
+  {
+    id: 'hospital_faraday_vault',
+    titleAr: 'درع غرف متكامل ضد الإشعاع والتشويش',
+    subtitleAr: 'Full-Room Lead & RF Vault',
+    descriptionAr:
+      'تغليف هندسي كامل للجدران والأبواب بعزل رصاصي وكهرومغناطيسي بمعايير المستشفيات الكبرى، يضيف $4 أمان لكل فحص + $1,450 مكافأة.',
+    cost: 86000,
+    installReward: 1450,
+    category: 'safety',
+    benefitSummaryAr: '+$4 عزل شامل لكل فحص · منحة $1,450',
+    imagePath: ASSETS.shopLeadGlassImg,
+  },
+  {
+    id: 'color_doppler_4d',
+    titleAr: 'محرك دوبلر ملون رباعي الأبعاد (4D)',
+    subtitleAr: '4D Color Doppler Ultrasound',
+    descriptionAr:
+      'تقنية دوبلر ملون وتجسيم رباعي الأبعاد فائق الوضوح للأجنة والأوعية الدموية، يضيف $4 جودة لكل فحص سونار + $1,500 مكافأة.',
+    cost: 91000,
+    installReward: 1500,
+    category: 'modality',
+    benefitSummaryAr: '+$4 دوبلر 4D لكل سونار · منحة $1,500',
+    imagePath: ASSETS.usPregnancyAbdomenImg,
+  },
+  {
+    id: 'night_shift_support',
+    titleAr: 'طاقم دعم سريري للمناوبة الليلية',
+    subtitleAr: 'Night-Shift Clinical Support',
+    descriptionAr:
+      'فريق تمريض ومساعدة سريري يغطي فترات الذروة والمناوبات الليلية بكفاءة عالية، يضيف $4 جودة لكل فحص + $1,550 مكافأة.',
+    cost: 94000,
+    installReward: 1550,
+    category: 'staff',
+    benefitSummaryAr: '+$4 تشغيل مستمر لكل فحص · منحة $1,550',
+    imagePath: ASSETS.shopAssistantTechImg,
+  },
+  {
+    id: 'oled_diagnostic_bank',
+    titleAr: 'شاشات تشخيص طبية فائقة التباين (12MP)',
+    subtitleAr: '12MP Medical OLED Display Array',
+    descriptionAr:
+      'مصفوفة شاشات طبية معايرة بمعيار DICOM بدقة 12 ميجابكسل تكشف أدق الشروخ العظمية وتضيف $4 لكل فحص + $1,580 مكافأة.',
+    cost: 96000,
+    installReward: 1580,
+    category: 'modality',
+    benefitSummaryAr: '+$4 شاشات 12MP لكل فحص · منحة $1,580',
+    imagePath: ASSETS.shopAiPacsImg,
+  },
+  {
+    id: 'robotic_tube_stand',
+    titleAr: 'حامل أنبوب روبوتي ذاتي التوجيه',
+    subtitleAr: 'Robotic Auto-Tracking Tube Arm',
+    descriptionAr:
+      'ذراع أشعة روبوتي يضبط المسافة والزاوية ويتمركز آلياً مع الكاشف الرقمي ليضيف $4 جودة لكل فحص أشعة + $1,650 مكافأة.',
+    cost: 98000,
+    installReward: 1650,
+    category: 'efficiency',
+    benefitSummaryAr: '+$4 توجيه روبوتي لكل فحص · منحة $1,650',
+    imagePath: ASSETS.shopDrSystemImg,
+  },
+  {
+    id: 'cbct_orthopedic_3d',
+    titleAr: 'منظومة تصوير عظام ثلاثي الأبعاد (CBCT)',
+    subtitleAr: 'Cone-Beam 3D Orthopedic Suite',
+    descriptionAr:
+      'تقنية الأشعة المخروطية ثلاثية الأبعاد للمفاصل والعمود الفقري بأدق تفاصيل، تضيف $5 جودة لكل فحص أشعة + $1,800 مكافأة.',
+    cost: 108000,
+    installReward: 1800,
+    category: 'modality',
+    benefitSummaryAr: '+$5 تصوير 3D لكل فحص · منحة $1,800',
+    imagePath: ASSETS.xrayKneeImg,
+  },
+  {
+    id: 'angio_workstation',
+    titleAr: 'محطة قسطرة وتصوير وعائي متقدم',
+    subtitleAr: 'Interventional Angio Console',
+    descriptionAr:
+      'محطة عمل متقدمة لتحليل الأوعية الدموية وطرح الخلفية العظمية رقمياً، تضيف $5 جودة لكل فحص + $2,050 مكافأة.',
+    cost: 122000,
+    installReward: 2050,
+    category: 'modality',
+    benefitSummaryAr: '+$5 تصوير وعائي لكل فحص · منحة $2,050',
+    imagePath: ASSETS.shopTeleradiologyImg,
+  },
+  {
+    id: 'qa_accreditation_dir',
+    titleAr: 'مدير الجودة والاعتماد الطبي الدولي',
+    subtitleAr: 'Clinical QA Accreditation Lead',
+    descriptionAr:
+      'قيادة طبية عليا تشرف على الاعتماد الدولي لمعايير الجودة والأشعة، ترفع عائد كل فحص بمقدار $5 + $2,200 مكافأة.',
+    cost: 130000,
+    installReward: 2200,
+    category: 'staff',
+    benefitSummaryAr: '+$5 اعتماد دولي لكل فحص · منحة $2,200',
+    imagePath: ASSETS.shopVipLoungeImg,
+  },
+  {
+    id: 'pacs_cloud_cluster',
+    titleAr: 'عنقود خوادم PACS سحابي فائق الأمان',
+    subtitleAr: 'Redundant AI Cloud PACS Cluster',
+    descriptionAr:
+      'بنية خوادم سحابية احتياطية مدمجة بفرز الذكاء الاصطناعي للكسور والأورام، تضيف $5 جودة لكل فحص + $2,250 مكافأة.',
+    cost: 134000,
+    installReward: 2250,
+    category: 'modality',
+    benefitSummaryAr: '+$5 ذكاء PACS لكل فحص · منحة $2,250',
+    imagePath: ASSETS.shopAiPacsImg,
+  },
+  {
+    id: 'contrast_power_pump',
+    titleAr: 'مضخة صبغة آلية ثنائية الرؤوس',
+    subtitleAr: 'Dual-Head Contrast Injector',
+    descriptionAr:
+      'حاقن صبغة مبرمج بدقة الضغط والتدفق للفحوصات التشخيصية المتقدمة، يضيف $5 جودة لكل فحص أشعة + $2,450 مكافأة.',
+    cost: 146000,
+    installReward: 2450,
+    category: 'modality',
+    benefitSummaryAr: '+$5 حقن صبغة لكل فحص · منحة $2,450',
+    imagePath: ASSETS.shopAutoProcessorImg,
+  },
+  {
+    id: 'trauma_resus_bay',
+    titleAr: 'وحدة تصوير إصابات الطوارئ السريعة',
+    subtitleAr: 'Rapid Trauma Imaging Bay',
+    descriptionAr:
+      'غرفة طوارئ متكاملة بسقف معلق وأجهزة مسح فوري لحالات الإصابات الحرجة، تضيف $6 جودة لكل فحص أشعة وسونار + $2,850 مكافأة!',
+    cost: 168000,
+    installReward: 2850,
+    category: 'modality',
+    benefitSummaryAr: '+$6 وحدة طوارئ لكل فحص · منحة $2,850',
+    imagePath: ASSETS.clinicRoomImg,
+  },
+  {
     id: 'ct_scanner',
     titleAr: 'جهاز الأشعة المقطعية (المفراس CT)',
     subtitleAr: '64-Slice CT Scanner Suite',
@@ -1927,6 +2479,60 @@ export const UPGRADES: UpgradeItem[] = [
     comingSoon: true,
   },
 ];
+
+const EXTRA_UPGRADE_EXAM_BONUSES: Partial<
+  Record<
+    UpgradeId,
+    {xraySafety?: number; xrayQuality?: number; usQuality?: number}
+  >
+> = {
+  rolling_lead_barrier: {xraySafety: 1},
+  pediatric_gonadal_set: {xraySafety: 1},
+  door_interlock_beacon: {xraySafety: 1},
+  barium_wall_lining: {xraySafety: 2},
+  digital_dap_meter: {xraySafety: 2},
+  wireless_scatter_pod: {xraySafety: 2},
+  ceiling_acrylic_shield: {xraySafety: 2},
+  dose_audit_logger: {xraySafety: 3},
+  negative_pressure_lock: {xraySafety: 3, usQuality: 3},
+  rad_decon_station: {xraySafety: 4},
+  hospital_faraday_vault: {xraySafety: 4, usQuality: 4},
+  wireless_footswitch: {xrayQuality: 1, usQuality: 1},
+  digital_angle_caliper: {xrayQuality: 1},
+  heated_gel_warmer: {usQuality: 2},
+  carbon_floating_table: {xrayQuality: 2},
+  dual_track_suspension: {xrayQuality: 2},
+  panel_battery_dock: {xrayQuality: 2},
+  cassette_barcode_hub: {xrayQuality: 2},
+  motorized_wall_bucky: {xrayQuality: 2},
+  hf_inverter_generator: {xrayQuality: 3},
+  ergonomic_dual_console: {xrayQuality: 3, usQuality: 3},
+  acoustic_room_panels: {xrayQuality: 3, usQuality: 3},
+  qa_calibration_phantom: {xrayQuality: 3, usQuality: 3},
+  dicom_fiber_archive: {xrayQuality: 4, usQuality: 4},
+  robotic_tube_stand: {xrayQuality: 4},
+  probe_sanitizer_uv: {usQuality: 2},
+  cardiac_phased_probe: {usQuality: 3},
+  portable_ward_xray: {xrayQuality: 3},
+  mammography_addon: {xrayQuality: 3},
+  c_arm_fluoroscopy: {xrayQuality: 4},
+  dexa_bone_scanner: {xrayQuality: 4},
+  dental_opg_ceph: {xrayQuality: 4},
+  color_doppler_4d: {usQuality: 4},
+  oled_diagnostic_bank: {xrayQuality: 4, usQuality: 4},
+  cbct_orthopedic_3d: {xrayQuality: 5},
+  angio_workstation: {xrayQuality: 5, usQuality: 5},
+  pacs_cloud_cluster: {xrayQuality: 5, usQuality: 5},
+  contrast_power_pump: {xrayQuality: 5},
+  trauma_resus_bay: {xrayQuality: 6, usQuality: 6},
+  triage_coordinator: {xrayQuality: 1, usQuality: 1},
+  infection_ctrl_nurse: {xraySafety: 2, usQuality: 2},
+  biomed_calib_eng: {xrayQuality: 2, usQuality: 2},
+  pediatric_comfort_aid: {xrayQuality: 3, usQuality: 3},
+  consultant_radiologist: {xrayQuality: 4, usQuality: 4},
+  night_shift_support: {xrayQuality: 4, usQuality: 4},
+  qa_accreditation_dir: {xrayQuality: 5, usQuality: 5},
+};
 
 export const CLINIC_RANKS: ClinicRank[] = [
   {
@@ -3441,7 +4047,15 @@ export function evaluateExposure(params: {
   }
 
   const hasProtocolAssist = ownedUpgrades.includes('protocol_assist');
-  // Every shop device grants at most +$2 per exam (DR adds +$2 to X-Ray base fee)
+  let extraSafetyBonus = 0;
+  let extraQualityBonus = 0;
+  for (const upId of ownedUpgrades) {
+    const bonus = EXTRA_UPGRADE_EXAM_BONUSES[upId];
+    if (bonus) {
+      extraSafetyBonus += bonus.xraySafety ?? 0;
+      extraQualityBonus += bonus.xrayQuality ?? 0;
+    }
+  }
   const baseEarned =
     exam.modality === 'XRAY' && hasDR ? exam.baseFee + 2 : exam.baseFee;
   const safetyBonus =
@@ -3449,7 +4063,8 @@ export function evaluateExposure(params: {
     (hasAreaMonitor ? 1 : 0) +
     (hasDosimeter ? 1 : 0) +
     (hasThyroidCollar ? 1 : 0) +
-    (hasLeadGlass ? 2 : 0);
+    (hasLeadGlass ? 2 : 0) +
+    extraSafetyBonus;
   const qualityBonus =
     (hasAutoProc ? 1 : 0) +
     (patientPrepped ? 2 : 0) +
@@ -3464,7 +4079,8 @@ export function evaluateExposure(params: {
     (hasDryPrinter ? 2 : 0) +
     (hasAiPacs ? 2 : 0) +
     (hasTeleradiology ? 2 : 0) +
-    (hasVipLounge ? 2 : 0);
+    (hasVipLounge ? 2 : 0) +
+    extraQualityBonus;
   const totalEarned = baseEarned + safetyBonus + qualityBonus;
 
   return {
@@ -3858,14 +4474,22 @@ export function evaluateUltrasoundScan(params: {
   const hasTeleradiology = ownedUpgrades.includes('teleradiology_link');
   const hasVipLounge = ownedUpgrades.includes('vip_lounge');
 
-  // Cap every shop device reward at $2 max per exam
+  let extraUsBonus = 0;
+  for (const upId of ownedUpgrades) {
+    const bonus = EXTRA_UPGRADE_EXAM_BONUSES[upId];
+    if (bonus?.usQuality) {
+      extraUsBonus += bonus.usQuality;
+    }
+  }
+
   const qualityBonus =
     (hasProtocolAssist ? 1 : 0) +
     (hasHepaSterilizer ? 2 : 0) +
     (hasDryPrinter ? 2 : 0) +
     (hasAiPacs ? 2 : 0) +
     (hasTeleradiology ? 2 : 0) +
-    (hasVipLounge ? 2 : 0);
+    (hasVipLounge ? 2 : 0) +
+    extraUsBonus;
 
   const successFeedbackMap: Record<string, string> = {
     us_ob_abdomen:

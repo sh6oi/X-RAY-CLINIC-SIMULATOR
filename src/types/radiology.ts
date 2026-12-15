@@ -97,6 +97,7 @@ export interface TechProfile {
   uid: string;
   name: string;
   email: string;
+  isAdmin?: boolean;
 }
 
 export interface ExamProtocol {
@@ -196,6 +197,17 @@ export type UpgradeId =
   | 'dosimeter_badge'
   | 'thyroid_collar'
   | 'lead_glass_barrier'
+  | 'rolling_lead_barrier'
+  | 'pediatric_gonadal_set'
+  | 'door_interlock_beacon'
+  | 'barium_wall_lining'
+  | 'digital_dap_meter'
+  | 'wireless_scatter_pod'
+  | 'ceiling_acrylic_shield'
+  | 'dose_audit_logger'
+  | 'negative_pressure_lock'
+  | 'rad_decon_station'
+  | 'hospital_faraday_vault'
   | 'auto_processor'
   | 'immobilization_kit'
   | 'bucky_grid'
@@ -205,12 +217,47 @@ export type UpgradeId =
   | 'waiting_room'
   | 'ergonomic_table_pad'
   | 'tube_cooler'
-  | 'hepa_sterilizer'
   | 'dry_laser_printer'
   | 'ai_pacs'
+  | 'wireless_footswitch'
+  | 'digital_angle_caliper'
+  | 'heated_gel_warmer'
+  | 'carbon_floating_table'
+  | 'dual_track_suspension'
+  | 'panel_battery_dock'
+  | 'cassette_barcode_hub'
+  | 'motorized_wall_bucky'
+  | 'hf_inverter_generator'
+  | 'ergonomic_dual_console'
+  | 'acoustic_room_panels'
+  | 'qa_calibration_phantom'
+  | 'dicom_fiber_archive'
+  | 'robotic_tube_stand'
   | 'teleradiology_link'
   | 'digital_dr'
   | 'vip_lounge'
+  | 'probe_sanitizer_uv'
+  | 'cardiac_phased_probe'
+  | 'portable_ward_xray'
+  | 'mammography_addon'
+  | 'c_arm_fluoroscopy'
+  | 'dexa_bone_scanner'
+  | 'dental_opg_ceph'
+  | 'color_doppler_4d'
+  | 'oled_diagnostic_bank'
+  | 'cbct_orthopedic_3d'
+  | 'angio_workstation'
+  | 'pacs_cloud_cluster'
+  | 'contrast_power_pump'
+  | 'trauma_resus_bay'
+  | 'hepa_sterilizer'
+  | 'triage_coordinator'
+  | 'infection_ctrl_nurse'
+  | 'biomed_calib_eng'
+  | 'pediatric_comfort_aid'
+  | 'consultant_radiologist'
+  | 'night_shift_support'
+  | 'qa_accreditation_dir'
   | 'assistant_tech'
   | 'ct_scanner'
   | 'mri_suite';
@@ -263,7 +310,7 @@ export type CassetteState =
   | 'EXPOSED_IN_HAND'
   | 'IN_CR_READER';
 
-export type ScreenMode = 'AUTH' | 'PLAYING';
+export type ScreenMode = 'AUTH' | 'PLAYING' | 'ADMIN';
 export type WorkspaceTab = 'IMAGE' | 'LOG' | 'SHOP' | 'PROTOCOLS';
 
 export interface DaySummaryRecord {
