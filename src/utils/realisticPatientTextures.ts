@@ -86,12 +86,12 @@ export interface SharedAnatomyMaps {
 }
 
 const SKIN_PALETTE = [
-  {skin: 0xe6bfa4, lip: 0xc2766d},
-  {skin: 0xd9aa8c, lip: 0xb46961},
-  {skin: 0xc89373, lip: 0x9f5d55},
-  {skin: 0xf0cdb8, lip: 0xc98078},
-  {skin: 0xb27b5b, lip: 0x8e5149},
-  {skin: 0x926046, lip: 0x76423a},
+  {skin: 0xdcb092, lip: 0xb66860},
+  {skin: 0xcf9b7b, lip: 0xa65b53},
+  {skin: 0xbd8565, lip: 0x935048},
+  {skin: 0xe6beaa, lip: 0xbe726b},
+  {skin: 0xa76f51, lip: 0x84473f},
+  {skin: 0x87563d, lip: 0x6b3a32},
 ];
 
 const IRIS_COLORS = [0x3b2314, 0x4e321b, 0x2a1a10, 0x5c4627, 0x3b5266];
@@ -445,7 +445,7 @@ export function resolvePatientVisualProfile(info: {
         outfit.style === 'oxford_shirt' || outfit.style === 'polo_knit',
       hasHood: false,
       hasCrewNeckRib: outfit.style === 'crew_sweater',
-      hasBelt: outfit.style === 'oxford_shirt' || outfit.style === 'polo_knit',
+      hasBelt: outfit.style === 'oxford_shirt',
       hasTunicSkirt: false,
       hasBeard,
       hasMustache,

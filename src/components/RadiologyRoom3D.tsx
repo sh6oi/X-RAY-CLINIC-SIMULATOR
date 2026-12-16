@@ -33,11 +33,13 @@ import {
   isBilateralRegion,
 } from '../i18n/translations';
 import {getElementStageRect, toStagePoint} from '../utils/stageViewport';
+import {buildAnatomicalFirstPersonHandGeos} from '../three/anatomicalHumanGeo';
+import {getSharedCharacterPbrMaps} from '../three/proceduralPbrMaps';
 import {
-  getRealisticPatientTextures,
-  getSharedAnatomyMaps,
-  resolvePatientVisualProfile,
-} from '../utils/realisticPatientTextures';
+  buildRealisticTechHand,
+  createRealisticCharacterRig,
+  type RealisticCharacterRig,
+} from '../three/realisticCharacterRig';
 
 export type SceneTargetAction =
   | {type: 'REGION'; region: BodyRegion; side?: BodySide}
@@ -2373,10 +2375,10 @@ export const RadiologyRoom3D: React.FC<RadiologyRoom3DProps> = ({
     // =========================================================================
     // LIGHTWEIGHT, EVEN CLINICAL LIGHTING RIG (3 LIGHTS TOTAL FOR FAST SHADERS)
     // =========================================================================
-    const hemiLight = new THREE.HemisphereLight(0xf6fafe, 0x677a8c, 1.32);
+    const hemiLight = new THREE.HemisphereLight(0xf6fafe, 0x5c6e7f, 1.08);
     scene.add(hemiLight);
 
-    const keyLight = new THREE.DirectionalLight(0xfff9f0, 1.18);
+    const keyLight = new THREE.DirectionalLight(0xfff9f0, 1.3);
     keyLight.position.set(2.4, 5.4, 3.4);
     keyLight.shadow.camera.left = -5.5;
     keyLight.shadow.camera.right = 7.2;
@@ -2789,57 +2791,20 @@ export const RadiologyRoom3D: React.FC<RadiologyRoom3DProps> = ({
     handsGroup.position.set(0, -0.26, -0.42);
     camera.add(handsGroup);
 
-    const buildTechHand = (side: -1 | 1) => {
-      const handRoot = new THREE.Group();
-      handRoot.position.set(side * 0.22, -0.02, 0.05);
-      handRoot.rotation.set(0.28, side * -0.18, side * 0.12);
-
-      const forearm = new THREE.Mesh(
-        track(new THREE.CapsuleGeometry(0.036, 0.22, 8, 12)),
-        matCoatWhite
-      );
-      forearm.rotation.x = Math.PI / 2;
-      forearm.position.set(0, -0.03, 0.16);
-      handRoot.add(forearm);
-
-      const wrist = new THREE.Mesh(
-        track(new THREE.CapsuleGeometry(0.03, 0.06, 8, 12)),
-        matGloveBlue
-      );
-      wrist.rotation.x = Math.PI / 2;
-      wrist.position.set(0, 0, 0.03);
-      handRoot.add(wrist);
-
-      const palm = new THREE.Mesh(
-        track(new THREE.BoxGeometry(0.055, 0.026, 0.072)),
-        matGloveBlue
-      );
-      palm.position.set(0, 0.005, -0.025);
-      handRoot.add(palm);
-
-      const thumb = new THREE.Mesh(
-        track(new THREE.CapsuleGeometry(0.011, 0.035, 6, 8)),
-        matGloveBlue
-      );
-      thumb.rotation.set(0.9, 0, side * 0.5);
-      thumb.position.set(-side * 0.032, 0.014, -0.022);
-      handRoot.add(thumb);
-
-      [-0.018, -0.006, 0.006, 0.018].forEach((fx) => {
-        const finger = new THREE.Mesh(
-          track(new THREE.CapsuleGeometry(0.0085, 0.04, 6, 8)),
-          matGloveBlue
-        );
-        finger.rotation.x = Math.PI / 2 + 0.18;
-        finger.position.set(fx, 0.002, -0.078);
-        handRoot.add(finger);
-      });
-
-      return handRoot;
-    };
-
-    const leftTechHand = buildTechHand(-1);
-    const rightTechHand = buildTechHand(1);
+    const leftTechHand = buildRealisticTechHand(
+      -1,
+      matCoatWhite,
+      matGloveBlue,
+      texAniso,
+      track
+    );
+    const rightTechHand = buildRealisticTechHand(
+      1,
+      matCoatWhite,
+      matGloveBlue,
+      texAniso,
+      track
+    );
     handsGroup.add(leftTechHand);
     handsGroup.add(rightTechHand);
 
@@ -7163,358 +7128,73 @@ export const RadiologyRoom3D: React.FC<RadiologyRoom3DProps> = ({
     scene.add(wallBuckyGroup);
 
     // =========================================================================
-    // 7. DETAILED ARTICULATED 3D PATIENT RIG (REALISTIC MEN / WOMEN / CHILDREN)
+    // 7. HIGH-QUALITY REALISTIC 3D SKELETAL PATIENT RIG (SKINNED + PBR + LOD)
     // =========================================================================
-    const sharedAnatomyMaps = getSharedAnatomyMaps(texAniso);
-    const matPatientSkin = track(
-      new THREE.MeshPhysicalMaterial({
-        color: 0xdba88a,
-        roughness: 0.56,
-        metalness: 0.0,
-        sheen: 0.3,
-        sheenRoughness: 0.72,
-        sheenColor: new THREE.Color(0xf6b89e),
-        bumpMap: sharedAnatomyMaps.skinBump,
-        bumpScale: 0.0022,
-      })
-    );
-    const matPatientHeadFace = track(
-      new THREE.MeshPhysicalMaterial({
-        color: 0xffffff,
-        roughness: 0.56,
-        metalness: 0.0,
-        sheen: 0.28,
-        sheenRoughness: 0.72,
-        sheenColor: new THREE.Color(0xf6b89e),
-        bumpMap: sharedAnatomyMaps.skinBump,
-        bumpScale: 0.002,
-      })
-    );
-    const matPatientTop = track(
-      new THREE.MeshPhysicalMaterial({
-        color: 0xffffff,
-        roughness: 0.84,
-        metalness: 0.0,
-        sheen: 0.42,
-        sheenRoughness: 0.85,
-        sheenColor: new THREE.Color(0xdbe4ef),
-        bumpMap: sharedAnatomyMaps.fabricBump,
-        bumpScale: 0.0038,
-      })
-    );
-    const matPatientTopSolid = track(
-      new THREE.MeshPhysicalMaterial({
-        color: 0xffffff,
-        roughness: 0.85,
-        metalness: 0.0,
-        sheen: 0.4,
-        sheenRoughness: 0.86,
-        sheenColor: new THREE.Color(0xdbe4ef),
-        bumpMap: sharedAnatomyMaps.fabricBump,
-        bumpScale: 0.0036,
-      })
-    );
-    const matPatientSleeve = track(
-      new THREE.MeshPhysicalMaterial({
-        color: 0xffffff,
-        roughness: 0.85,
-        metalness: 0.0,
-        sheen: 0.4,
-        sheenRoughness: 0.86,
-        sheenColor: new THREE.Color(0xdbe4ef),
-        bumpMap: sharedAnatomyMaps.fabricBump,
-        bumpScale: 0.0036,
-      })
-    );
-    const matPatientForearmSleeve = track(
-      new THREE.MeshPhysicalMaterial({
-        color: 0xffffff,
-        roughness: 0.85,
-        metalness: 0.0,
-        sheen: 0.4,
-        sheenRoughness: 0.86,
-        sheenColor: new THREE.Color(0xdbe4ef),
-        bumpMap: sharedAnatomyMaps.fabricBump,
-        bumpScale: 0.0036,
-      })
-    );
-    const matPatientAccent = track(
-      new THREE.MeshPhysicalMaterial({
-        color: 0x93c5fd,
-        roughness: 0.78,
-        metalness: 0.02,
-        sheen: 0.32,
-        sheenRoughness: 0.82,
-        bumpMap: sharedAnatomyMaps.fabricBump,
-        bumpScale: 0.003,
-      })
-    );
-    const matPatientBottom = track(
-      new THREE.MeshPhysicalMaterial({
-        color: 0xffffff,
-        roughness: 0.86,
-        metalness: 0.0,
-        sheen: 0.34,
-        sheenRoughness: 0.88,
-        sheenColor: new THREE.Color(0xcbd5e1),
-        bumpMap: sharedAnatomyMaps.fabricBump,
-        bumpScale: 0.0042,
-      })
-    );
-    const matPatientHair = track(
-      new THREE.MeshPhysicalMaterial({
-        color: 0xffffff,
-        roughness: 0.46,
-        metalness: 0.04,
-        sheen: 0.56,
-        sheenRoughness: 0.48,
-        sheenColor: new THREE.Color(0x9ea8b8),
-        bumpMap: sharedAnatomyMaps.hairBump,
-        bumpScale: 0.0045,
-      })
-    );
-    const matPatientHairSecondary = track(
-      new THREE.MeshPhysicalMaterial({
-        color: 0x9aa2ad,
-        roughness: 0.48,
-        metalness: 0.04,
-        sheen: 0.52,
-        sheenRoughness: 0.5,
-        bumpMap: sharedAnatomyMaps.hairBump,
-        bumpScale: 0.004,
-      })
-    );
-    const matPatientHairAccessory = track(
-      new THREE.MeshPhysicalMaterial({
-        color: 0xf2b5bf,
-        roughness: 0.45,
-        metalness: 0.04,
-        sheen: 0.6,
-        sheenRoughness: 0.5,
-      })
-    );
-    const matGlassesRectFrame = track(
-      new THREE.MeshStandardMaterial({
-        color: 0x161a22,
-        roughness: 0.22,
-        metalness: 0.42,
-      })
-    );
-    const matGlassesRoundFrame = track(
-      new THREE.MeshStandardMaterial({
-        color: 0x263248,
-        roughness: 0.24,
-        metalness: 0.36,
-      })
-    );
-    const matGlassesLens = track(
-      new THREE.MeshStandardMaterial({
-        color: 0xdbeafe,
-        roughness: 0.06,
-        metalness: 0.16,
-        transparent: true,
-        opacity: 0.24,
-      })
-    );
-    const matPatientHijab = track(
-      new THREE.MeshPhysicalMaterial({
-        color: 0xf1f5f9,
-        roughness: 0.76,
-        metalness: 0.0,
-        sheen: 0.55,
-        sheenRoughness: 0.72,
-        sheenColor: new THREE.Color(0xffffff),
-        bumpMap: sharedAnatomyMaps.fabricBump,
-        bumpScale: 0.0024,
-      })
-    );
-    const matPatientHijabTrim = track(
-      new THREE.MeshPhysicalMaterial({
-        color: 0xe2e8f0,
-        roughness: 0.78,
-        metalness: 0.0,
-        sheen: 0.42,
-        sheenRoughness: 0.8,
-        bumpMap: sharedAnatomyMaps.fabricBump,
-        bumpScale: 0.0024,
-      })
-    );
-    const matPatientEyeWhite = track(
-      new THREE.MeshPhysicalMaterial({
-        color: 0xf7f4f0,
-        roughness: 0.14,
-        metalness: 0.0,
-        clearcoat: 0.85,
-        clearcoatRoughness: 0.08,
-      })
-    );
-    const matPatientIris = track(
-      new THREE.MeshPhysicalMaterial({
-        color: 0x4e321b,
-        map: sharedAnatomyMaps.irisMap,
-        roughness: 0.16,
-        metalness: 0.02,
-        clearcoat: 1.0,
-        clearcoatRoughness: 0.04,
-      })
-    );
-    const matEyeCatchlight = track(
-      new THREE.MeshBasicMaterial({
-        color: 0xffffff,
-      })
-    );
-    const matEyelash = track(
-      new THREE.MeshStandardMaterial({
-        color: 0x161210,
-        roughness: 0.55,
-        metalness: 0.02,
-      })
-    );
-    const matEarringPearl = track(
-      new THREE.MeshPhysicalMaterial({
-        color: 0xf7eed8,
-        roughness: 0.18,
-        metalness: 0.35,
-        clearcoat: 0.9,
-        clearcoatRoughness: 0.1,
-      })
-    );
-    const matPatientLips = track(
-      new THREE.MeshPhysicalMaterial({
-        color: 0xb56862,
-        roughness: 0.38,
-        metalness: 0.0,
-        clearcoat: 0.25,
-        clearcoatRoughness: 0.35,
-        sheen: 0.2,
-        sheenRoughness: 0.65,
-      })
-    );
-    const matPatientBelt = track(
-      new THREE.MeshStandardMaterial({
-        color: 0x182232,
-        roughness: 0.4,
-        metalness: 0.18,
-      })
-    );
-    const matPatientShoeUpper = track(
-      new THREE.MeshPhysicalMaterial({
-        color: 0x334155,
-        roughness: 0.42,
-        metalness: 0.08,
-        clearcoat: 0.16,
-        clearcoatRoughness: 0.45,
-      })
-    );
-    const matPatientShoeAccent = track(
-      new THREE.MeshStandardMaterial({
-        color: 0x94a3b8,
-        roughness: 0.45,
-        metalness: 0.1,
-      })
-    );
-    const matPatientShoeSole = track(
-      new THREE.MeshStandardMaterial({
-        color: 0xf1f5f9,
-        roughness: 0.54,
-        metalness: 0.03,
-      })
-    );
-    const matPatientPupil = track(
-      new THREE.MeshPhysicalMaterial({
-        color: 0x06080d,
-        roughness: 0.08,
-        metalness: 0.05,
-        clearcoat: 1.0,
-        clearcoatRoughness: 0.03,
-      })
-    );
-
     const patientWorldAnchor = new THREE.Group();
     const patientLocalBody = new THREE.Group();
     patientWorldAnchor.add(patientLocalBody);
     scene.add(patientWorldAnchor);
 
-    // Pelvis & Lower Hip Base
-    const pPelvis = new THREE.Mesh(
-      track(new THREE.CapsuleGeometry(0.142, 0.145, 8, 14)),
-      matPatientBottom
-    );
-    pPelvis.rotation.z = Math.PI / 2;
-    pPelvis.scale.set(1, 1.04, 0.78);
-    pPelvis.position.set(0, -0.04, 0);
-    patientLocalBody.add(pPelvis);
+    const patientRig = createRealisticCharacterRig({
+      texAniso,
+      isLowPower,
+      isSoftwareGl,
+      maxDetailLod: 0,
+      lodDistances: isSoftwareGl ? [0, 3.2, 6.4] : [0, 4.8, 9.2],
+      track,
+    });
+    patientLocalBody.add(patientRig.root);
 
-    // Waistband Belt / Sash + Chrome Buckle
-    const pBelt = new THREE.Mesh(
-      track(new THREE.CylinderGeometry(0.153, 0.156, 0.04, 14)),
-      matPatientBelt
-    );
-    pBelt.scale.set(1.06, 1, 0.76);
-    pBelt.position.set(0, 0.048, 0.002);
-    patientLocalBody.add(pBelt);
+    // Coordinate-exact socket & bone adapters preserving all Ultrasound, Hotspot & Posture mechanics
+    const pSpinePivot = patientRig.sockets.spine;
+    const pChestGroup = patientRig.sockets.chest;
+    const pHeadGroup = patientRig.sockets.head;
+    const pNeckGroup = patientRig.sockets.neck;
+    const shoulderPivots = [
+      patientRig.bones.leftUpperArm,
+      patientRig.bones.rightUpperArm,
+    ];
+    const claviclePivots = [
+      patientRig.bones.leftClavicle,
+      patientRig.bones.rightClavicle,
+    ];
+    const elbowPivots = [
+      patientRig.bones.leftForearm,
+      patientRig.bones.rightForearm,
+    ];
+    const wristPivots = [patientRig.bones.leftHand, patientRig.bones.rightHand];
+    const shoulderSockets = [
+      patientRig.sockets.leftShoulder,
+      patientRig.sockets.rightShoulder,
+    ];
+    const elbowSockets = [
+      patientRig.sockets.leftElbow,
+      patientRig.sockets.rightElbow,
+    ];
+    const wristSockets = [
+      patientRig.sockets.leftWrist,
+      patientRig.sockets.rightWrist,
+    ];
+    const thighPivots = [
+      patientRig.bones.leftThigh,
+      patientRig.bones.rightThigh,
+    ];
+    const kneePivots = [patientRig.bones.leftShin, patientRig.bones.rightShin];
+    const anklePivots = [patientRig.bones.leftFoot, patientRig.bones.rightFoot];
+    const thighSockets = [
+      patientRig.sockets.leftThigh,
+      patientRig.sockets.rightThigh,
+    ];
+    const kneeSockets = [
+      patientRig.sockets.leftKnee,
+      patientRig.sockets.rightKnee,
+    ];
+    const ankleSockets = [
+      patientRig.sockets.leftAnkle,
+      patientRig.sockets.rightAnkle,
+    ];
 
-    const pBeltBuckle = new THREE.Mesh(
-      track(new THREE.BoxGeometry(0.05, 0.034, 0.022)),
-      matChrome
-    );
-    pBeltBuckle.position.set(0, 0.048, 0.121);
-    patientLocalBody.add(pBeltBuckle);
-
-    // Flared tunic / blouse hem for female patients
-    const pTunicSkirt = new THREE.Mesh(
-      track(new THREE.CylinderGeometry(0.158, 0.222, 0.3, 14)),
-      matPatientTop
-    );
-    pTunicSkirt.scale.set(1.12, 1, 0.82);
-    pTunicSkirt.position.set(0, -0.06, 0);
-    pTunicSkirt.visible = false;
-    patientLocalBody.add(pTunicSkirt);
-
-    // Articulated Spine / Upper Torso Pivot (supports realistic breathing pitch, walking lean & speech posture)
-    const pSpinePivot = new THREE.Group();
-    pSpinePivot.position.set(0, 0.05, 0);
-    patientLocalBody.add(pSpinePivot);
-
-    const pAbdomen = new THREE.Mesh(
-      track(new THREE.CapsuleGeometry(0.138, 0.17, 8, 14)),
-      matPatientTopSolid
-    );
-    pAbdomen.scale.set(1.1, 1, 0.78);
-    pAbdomen.position.set(0, 0.07, 0);
-    pSpinePivot.add(pAbdomen);
-
-    // Gentle Sculpted Pregnant Abdomen Contour (visible only for Obstetric Ultrasound patients)
-    const pPregnantBelly = new THREE.Mesh(
-      track(new THREE.SphereGeometry(0.145, 16, 14)),
-      matPatientTopSolid
-    );
-    pPregnantBelly.scale.set(1.04, 1.12, 0.88);
-    pPregnantBelly.position.set(0, 0.055, 0.095);
-    pPregnantBelly.visible = false;
-    pSpinePivot.add(pPregnantBelly);
-
-    // Exposed-Belly Ultrasound Details (Rolled-Up Shirt Hem, Subtle Navel, Clinical Pelvic Drape & Glossy Acoustic Gel)
-    const pShirtRolledHem = new THREE.Group();
-    pShirtRolledHem.position.set(0, 0.2, 0.012);
-    pShirtRolledHem.visible = false;
-    const pShirtHemFold = new THREE.Mesh(
-      track(new THREE.TorusGeometry(0.145, 0.024, 10, 22)),
-      matPatientTopSolid
-    );
-    pShirtHemFold.rotation.x = Math.PI / 2;
-    pShirtHemFold.scale.set(1.16, 0.86, 0.9);
-    pShirtRolledHem.add(pShirtHemFold);
-    const pShirtHemTrim = new THREE.Mesh(
-      track(new THREE.TorusGeometry(0.144, 0.011, 8, 20)),
-      matPatientAccent
-    );
-    pShirtHemTrim.rotation.x = Math.PI / 2;
-    pShirtHemTrim.position.y = -0.016;
-    pShirtHemTrim.scale.set(1.15, 0.85, 0.9);
-    pShirtRolledHem.add(pShirtHemTrim);
-    pSpinePivot.add(pShirtRolledHem);
-
+    // Exposed-Belly Ultrasound Details (Anatomical Navel, Clinical Pelvic Drape & Glossy Acoustic Gel)
     const matNavelShade = track(
       new THREE.MeshStandardMaterial({
         color: 0x9c6e55,
@@ -7523,10 +7203,10 @@ export const RadiologyRoom3D: React.FC<RadiologyRoom3DProps> = ({
       })
     );
     const pNavel = new THREE.Mesh(
-      track(new THREE.SphereGeometry(0.012, 10, 8)),
+      track(new THREE.SphereGeometry(0.011, 12, 10)),
       matNavelShade
     );
-    pNavel.scale.set(1.0, 1.25, 0.35);
+    pNavel.scale.set(1.0, 1.25, 0.32);
     pNavel.position.set(0, 0.052, 0.111);
     pNavel.visible = false;
     pSpinePivot.add(pNavel);
@@ -7549,20 +7229,20 @@ export const RadiologyRoom3D: React.FC<RadiologyRoom3DProps> = ({
     pUsLowerDrape.position.set(0, -0.045, 0.008);
     pUsLowerDrape.visible = false;
     const drapeWrap = new THREE.Mesh(
-      track(new THREE.CylinderGeometry(0.168, 0.176, 0.16, 16)),
+      track(new THREE.CylinderGeometry(0.172, 0.18, 0.16, 20)),
       matUsDrapeSheet
     );
     drapeWrap.scale.set(1.12, 1, 0.86);
     pUsLowerDrape.add(drapeWrap);
     const drapeTopFold = new THREE.Mesh(
-      track(new THREE.TorusGeometry(0.158, 0.018, 8, 20)),
+      track(new THREE.TorusGeometry(0.162, 0.018, 10, 24)),
       matUsDrapeCuff
     );
     drapeTopFold.rotation.x = Math.PI / 2;
     drapeTopFold.position.y = 0.075;
     drapeTopFold.scale.set(1.12, 0.86, 0.9);
     pUsLowerDrape.add(drapeTopFold);
-    patientLocalBody.add(pUsLowerDrape);
+    patientRig.sockets.hips.add(pUsLowerDrape);
 
     const matUsGel = track(
       new THREE.MeshPhysicalMaterial({
@@ -7596,7 +7276,7 @@ export const RadiologyRoom3D: React.FC<RadiologyRoom3DProps> = ({
     });
     pSpinePivot.add(pUsGelGroup);
 
-    // Guided 3D Ultrasound Target Marker on Patient's Body (Shows exact spot for gel & probe)
+    // Guided 3D Ultrasound Target Marker on Patient's Body
     const pUsTargetRingGroup = new THREE.Group();
     pUsTargetRingGroup.visible = false;
     const matUsTargetOuter = track(
@@ -7654,7 +7334,7 @@ export const RadiologyRoom3D: React.FC<RadiologyRoom3DProps> = ({
     pUsTargetRingGroup.add(usTargetHitMesh);
     pSpinePivot.add(pUsTargetRingGroup);
 
-    // Contoured Anatomical Skin Touch Surface for Direct Hand-Held Probe Dragging (Neck to Pelvis)
+    // Contoured Anatomical Skin Touch Surface for Direct Hand-Held Probe Dragging
     const usBodyTouchGeo = track(new THREE.PlaneGeometry(0.28, 0.6, 12, 18));
     const touchPosAttr = usBodyTouchGeo.attributes.position;
     for (let vi = 0; vi < touchPosAttr.count; vi++) {
@@ -7683,7 +7363,6 @@ export const RadiologyRoom3D: React.FC<RadiologyRoom3DProps> = ({
     usBodyTouchMesh.position.set(0, 0.16, 0);
     pSpinePivot.add(usBodyTouchMesh);
 
-    // Live 3D Hand-Aiming Reticle shown on skin while technician aims/slides the probe
     const matUsHoverReticle = track(
       new THREE.MeshBasicMaterial({
         color: 0x2dd4bf,
@@ -7708,7 +7387,7 @@ export const RadiologyRoom3D: React.FC<RadiologyRoom3DProps> = ({
     pUsHoverReticle.add(hoverDot);
     pSpinePivot.add(pUsHoverReticle);
 
-    // 3D Live-Sliding Ultrasound Probe + Articulated Gloved Hand on Patient's Skin
+    // 3D Live-Sliding Ultrasound Probe + Sculpted Anatomical Gloved Hand
     const pPlacedUsProbeGroup = new THREE.Group();
     pPlacedUsProbeGroup.visible = false;
     const matPlacedProbeTip = track(
@@ -7753,45 +7432,49 @@ export const RadiologyRoom3D: React.FC<RadiologyRoom3DProps> = ({
     placedProbeShaft.rotation.x = Math.PI / 2;
     placedProbeShaft.position.z = 0.088;
     pPlacedUsProbeGroup.add(placedProbeShaft);
-    // Articulated Gloved Technician Hand & Wrist Gripping the Probe Handle
+
+    // Anatomical Sculpted Gloved Hand & Coat Cuff Gripping the Probe Handle
+    const sharedPbr = getSharedCharacterPbrMaps(texAniso);
+    const placedHandGeos = buildAnatomicalFirstPersonHandGeos(1);
+    track(placedHandGeos.coatSleeveGeo);
+    track(placedHandGeos.glovedHandGeo);
+    const matPlacedGlovePbr = track(
+      new THREE.MeshPhysicalMaterial({
+        color: matGloveBlue.color,
+        roughness: 0.55,
+        roughnessMap: sharedPbr.gloveRoughnessMap,
+        normalMap: sharedPbr.gloveNormalMap,
+        normalScale: new THREE.Vector2(0.45, 0.45),
+        clearcoat: 0.28,
+        clearcoatRoughness: 0.35,
+      })
+    );
+    const matPlacedCoatPbr = track(
+      new THREE.MeshPhysicalMaterial({
+        color: matCoatWhite.color,
+        roughness: 0.88,
+        roughnessMap: sharedPbr.fabric.woven.roughnessMap,
+        normalMap: sharedPbr.fabric.woven.normalMap,
+        normalScale: new THREE.Vector2(0.55, 0.55),
+        sheen: 0.35,
+      })
+    );
     const placedHandGrip = new THREE.Group();
-    const placedPalm = new THREE.Mesh(
-      track(createRoundedBoxGeo(0.056, 0.048, 0.066, 0.014, 0.004)),
-      matGloveBlue
+    placedHandGrip.position.set(0.072, -0.014, 0.118);
+    placedHandGrip.rotation.set(0.32, Math.PI / 2 - 0.22, -0.18);
+    const placedAnatHand = new THREE.Mesh(
+      placedHandGeos.glovedHandGeo,
+      matPlacedGlovePbr
     );
-    placedPalm.position.set(0.026, -0.006, 0.095);
-    placedHandGrip.add(placedPalm);
-    const placedThumb = new THREE.Mesh(
-      track(new THREE.CapsuleGeometry(0.0105, 0.038, 6, 8)),
-      matGloveBlue
+    placedHandGrip.add(placedAnatHand);
+    const placedAnatSleeve = new THREE.Mesh(
+      placedHandGeos.coatSleeveGeo,
+      matPlacedCoatPbr
     );
-    placedThumb.rotation.set(0.25, 0.35, 0.82);
-    placedThumb.position.set(-0.012, 0.019, 0.082);
-    placedHandGrip.add(placedThumb);
-    [-0.016, -0.005, 0.006, 0.017].forEach((fy, idx) => {
-      const fMesh = new THREE.Mesh(
-        track(new THREE.CapsuleGeometry(0.0082, 0.036, 6, 8)),
-        matGloveBlue
-      );
-      fMesh.rotation.set(0.15, 0.12, Math.PI / 2 - 0.35);
-      fMesh.position.set(-0.004, fy - 0.01, 0.072 + idx * 0.015);
-      placedHandGrip.add(fMesh);
-    });
-    const placedWrist = new THREE.Mesh(
-      track(new THREE.CapsuleGeometry(0.027, 0.055, 8, 12)),
-      matGloveBlue
-    );
-    placedWrist.rotation.set(0.32, 0, -Math.PI / 2 + 0.25);
-    placedWrist.position.set(0.074, -0.018, 0.118);
-    placedHandGrip.add(placedWrist);
-    const placedCoatSleeve = new THREE.Mesh(
-      track(new THREE.CapsuleGeometry(0.034, 0.14, 8, 12)),
-      matCoatWhite
-    );
-    placedCoatSleeve.rotation.set(0.32, 0, -Math.PI / 2 + 0.25);
-    placedCoatSleeve.position.set(0.155, -0.034, 0.146);
-    placedHandGrip.add(placedCoatSleeve);
+    placedAnatSleeve.position.set(0, -0.014, 0.015);
+    placedHandGrip.add(placedAnatSleeve);
     pPlacedUsProbeGroup.add(placedHandGrip);
+
     const placedProbeCord = new THREE.Mesh(
       track(new THREE.CylinderGeometry(0.006, 0.006, 0.14, 8)),
       matDarkPad
@@ -7837,915 +7520,13 @@ export const RadiologyRoom3D: React.FC<RadiologyRoom3DProps> = ({
     const _usTargetSurfTmp = new THREE.Vector3();
     const _usProbeSurfTmp = new THREE.Vector3();
 
-    // Sculpted Ribcage + Shoulder Clavicle Bridge
-    const pChestGroup = new THREE.Group();
-    pChestGroup.position.set(0, 0.29, 0.01);
-    pSpinePivot.add(pChestGroup);
-
-    const pChest = new THREE.Mesh(
-      track(new THREE.CapsuleGeometry(0.165, 0.21, 10, 16)),
-      matPatientTop
-    );
-    pChest.scale.set(1.18, 1, 0.78);
-    pChest.castShadow = !isLowPower;
-    pChestGroup.add(pChest);
-
-    const pClavicleBridge = new THREE.Mesh(
-      track(new THREE.CapsuleGeometry(0.066, 0.34, 10, 16)),
-      matPatientTopSolid
-    );
-    pClavicleBridge.rotation.z = Math.PI / 2;
-    pClavicleBridge.scale.set(0.85, 1, 0.72);
-    pClavicleBridge.position.set(0, 0.115, -0.005);
-    pClavicleBridge.castShadow = true;
-    pChestGroup.add(pClavicleBridge);
-
-    // Sculpted 3D Ribbed Crewneck Collar Ring (for knit crewneck sweaters)
-    const pCrewNeckRing = new THREE.Mesh(
-      track(new THREE.TorusGeometry(0.074, 0.016, 10, 22)),
-      matPatientTopSolid
-    );
-    pCrewNeckRing.rotation.x = Math.PI / 2 + 0.12;
-    pCrewNeckRing.position.set(0, 0.184, 0.006);
-    pCrewNeckRing.visible = false;
-    pChestGroup.add(pCrewNeckRing);
-
-    // Tailored Collar + Placket + Buttons + Chest Pocket + Pen Clip (toggled per character outfit)
-    const pCollarMeshes: THREE.Mesh[] = [];
-    [-1, 1].forEach((side) => {
-      const collar = new THREE.Mesh(
-        track(new THREE.CapsuleGeometry(0.015, 0.125, 6, 10)),
-        matPatientAccent
-      );
-      collar.position.set(side * 0.056, 0.13, 0.112);
-      collar.rotation.set(0.34, 0, side * -0.45);
-      pChestGroup.add(collar);
-      pCollarMeshes.push(collar);
-    });
-
-    const pPlacket = new THREE.Mesh(
-      track(new THREE.BoxGeometry(0.028, 0.23, 0.014)),
-      matPatientAccent
-    );
-    pPlacket.position.set(0, -0.01, 0.13);
-    pChestGroup.add(pPlacket);
-
-    const pChestButtons: THREE.Mesh[] = [];
-    [0.06, -0.01, -0.08].forEach((by) => {
-      const btn = new THREE.Mesh(
-        track(new THREE.CylinderGeometry(0.007, 0.007, 0.008, 10)),
-        matClinicalWhite
-      );
-      btn.rotation.x = Math.PI / 2;
-      btn.position.set(0, by, 0.138);
-      pChestGroup.add(btn);
-      pChestButtons.push(btn);
-    });
-
-    const chestPocket = new THREE.Mesh(
-      track(new THREE.BoxGeometry(0.072, 0.08, 0.016)),
-      matPatientAccent
-    );
-    chestPocket.position.set(0.095, 0.02, 0.132);
-    pChestGroup.add(chestPocket);
-
-    const pocketPen = new THREE.Mesh(
-      track(new THREE.CylinderGeometry(0.004, 0.004, 0.055, 8)),
-      matChrome
-    );
-    pocketPen.position.set(0.11, 0.048, 0.14);
-    pChestGroup.add(pocketPen);
-
-    // Sculpted 3D Hoodie Collar/Hood + Drawstrings (for hooded characters)
-    const pHoodieGroup = new THREE.Group();
-    pHoodieGroup.visible = false;
-    const hoodBack = new THREE.Mesh(
-      track(new THREE.TorusGeometry(0.105, 0.036, 10, 20, Math.PI * 1.45)),
-      matPatientSleeve
-    );
-    hoodBack.rotation.set(Math.PI / 2 - 0.28, 0, -Math.PI * 0.225);
-    hoodBack.position.set(0, 0.155, -0.032);
-    pHoodieGroup.add(hoodBack);
-    const hoodFoldBack = new THREE.Mesh(
-      track(new THREE.SphereGeometry(0.098, 14, 12)),
-      matPatientSleeve
-    );
-    hoodFoldBack.scale.set(1.22, 0.72, 0.65);
-    hoodFoldBack.position.set(0, 0.132, -0.102);
-    pHoodieGroup.add(hoodFoldBack);
-    [-1, 1].forEach((side) => {
-      const cord = new THREE.Mesh(
-        track(new THREE.CylinderGeometry(0.0042, 0.0042, 0.14, 8)),
-        matPatientSleeve
-      );
-      cord.position.set(side * 0.044, 0.068, 0.138);
-      cord.rotation.z = side * 0.06;
-      pHoodieGroup.add(cord);
-      const aglet = new THREE.Mesh(
-        track(new THREE.CylinderGeometry(0.005, 0.005, 0.014, 8)),
-        matChrome
-      );
-      aglet.position.set(side * 0.048, -0.004, 0.139);
-      pHoodieGroup.add(aglet);
-    });
-    pChestGroup.add(pHoodieGroup);
-
-    // Sculpted Head & Expressive Facial Features (Anatomical Neck, Glossy Eyes, Eyelashes, Two-Part Lips)
-    const pHeadGroup = new THREE.Group();
-    pHeadGroup.position.set(0, 0.51, 0);
-    const neckProfilePts = [
-      new THREE.Vector2(0.078, -0.068),
-      new THREE.Vector2(0.065, -0.042),
-      new THREE.Vector2(0.055, -0.005),
-      new THREE.Vector2(0.052, 0.038),
-      new THREE.Vector2(0.056, 0.07),
-    ];
-    const pNeck = new THREE.Mesh(
-      track(new THREE.LatheGeometry(neckProfilePts, 20)),
-      matPatientSkin
-    );
-    pNeck.position.set(0, 0.05, 0);
-    pHeadGroup.add(pNeck);
-
-    const pHead = new THREE.Mesh(
-      track(new THREE.SphereGeometry(0.126, 28, 22)),
-      matPatientHeadFace
-    );
-    pHead.scale.set(0.92, 1.07, 0.98);
-    pHead.position.set(0, 0.222, 0.01);
-    pHead.castShadow = !isLowPower;
-    pHeadGroup.add(pHead);
-
-    const pPrimitiveFaceMeshes: THREE.Mesh[] = [];
-
-    // Sculpted Jaw / Chin + Subtle Cheekbones + Ears + Stud Earrings
-    const pJaw = new THREE.Mesh(
-      track(new THREE.SphereGeometry(0.095, 16, 14)),
-      matPatientSkin
-    );
-    pJaw.scale.set(0.85, 0.76, 0.9);
-    pJaw.position.set(0, 0.146, 0.024);
-    pHeadGroup.add(pJaw);
-    pPrimitiveFaceMeshes.push(pJaw);
-
-    const earringMeshes: THREE.Mesh[] = [];
-    [-1, 1].forEach((side) => {
-      const cheek = new THREE.Mesh(
-        track(new THREE.SphereGeometry(0.036, 12, 10)),
-        matPatientSkin
-      );
-      cheek.scale.set(1.1, 0.78, 0.82);
-      cheek.position.set(side * 0.062, 0.198, 0.094);
-      pHeadGroup.add(cheek);
-      pPrimitiveFaceMeshes.push(cheek);
-
-      const ear = new THREE.Mesh(
-        track(new THREE.SphereGeometry(0.025, 12, 10)),
-        matPatientSkin
-      );
-      ear.scale.set(0.45, 1.15, 0.75);
-      ear.position.set(side * 0.116, 0.215, 0.005);
-      pHeadGroup.add(ear);
-
-      const earring = new THREE.Mesh(
-        track(new THREE.SphereGeometry(0.0052, 8, 8)),
-        matEarringPearl
-      );
-      earring.position.set(side * 0.122, 0.192, 0.009);
-      earring.visible = false;
-      pHeadGroup.add(earring);
-      earringMeshes.push(earring);
-    });
-
-    // Natural Nose Bridge + Tip + Nostril Wings
-    const pNoseBridge = new THREE.Mesh(
-      track(new THREE.CapsuleGeometry(0.0105, 0.03, 6, 10)),
-      matPatientSkin
-    );
-    pNoseBridge.rotation.x = -0.28;
-    pNoseBridge.position.set(0, 0.215, 0.128);
-    pHeadGroup.add(pNoseBridge);
-    pPrimitiveFaceMeshes.push(pNoseBridge);
-
-    const pNoseTip = new THREE.Mesh(
-      track(new THREE.SphereGeometry(0.0125, 12, 10)),
-      matPatientSkin
-    );
-    pNoseTip.position.set(0, 0.196, 0.138);
-    pHeadGroup.add(pNoseTip);
-    pPrimitiveFaceMeshes.push(pNoseTip);
-
-    [-1, 1].forEach((side) => {
-      const nostrilWing = new THREE.Mesh(
-        track(new THREE.SphereGeometry(0.0075, 8, 8)),
-        matPatientSkin
-      );
-      nostrilWing.scale.set(1.05, 0.78, 0.9);
-      nostrilWing.position.set(side * 0.0115, 0.192, 0.132);
-      pHeadGroup.add(nostrilWing);
-      pPrimitiveFaceMeshes.push(nostrilWing);
-    });
-
-    // Layered Glossy Eyes (Sclera + Fibrotic Iris + Pupil + Specular Catchlight + Eyelashes + Blinking Eyelids)
-    const browMeshes: THREE.Mesh[] = [];
-    const eyelidMeshes: THREE.Mesh[] = [];
-    const eyelashMeshes: THREE.Mesh[] = [];
-    [-1, 1].forEach((side) => {
-      const sclera = new THREE.Mesh(
-        track(new THREE.SphereGeometry(0.017, 14, 12)),
-        matPatientEyeWhite
-      );
-      sclera.scale.set(1.22, 0.78, 0.6);
-      sclera.position.set(side * 0.043, 0.242, 0.114);
-      pHeadGroup.add(sclera);
-      pPrimitiveFaceMeshes.push(sclera);
-
-      const iris = new THREE.Mesh(
-        track(new THREE.SphereGeometry(0.0102, 12, 10)),
-        matPatientIris
-      );
-      iris.position.set(side * 0.043, 0.242, 0.123);
-      pHeadGroup.add(iris);
-      pPrimitiveFaceMeshes.push(iris);
-
-      const pupil = new THREE.Mesh(
-        track(new THREE.SphereGeometry(0.0052, 8, 8)),
-        matPatientPupil
-      );
-      pupil.position.set(side * 0.043, 0.242, 0.1292);
-      pHeadGroup.add(pupil);
-      pPrimitiveFaceMeshes.push(pupil);
-
-      const catchlight = new THREE.Mesh(
-        track(new THREE.SphereGeometry(0.0023, 6, 6)),
-        matEyeCatchlight
-      );
-      catchlight.position.set(side * 0.043 + 0.0032, 0.2452, 0.1322);
-      pHeadGroup.add(catchlight);
-      pPrimitiveFaceMeshes.push(catchlight);
-
-      const eyelash = new THREE.Mesh(
-        track(new THREE.TorusGeometry(0.0165, 0.0021, 6, 14, Math.PI * 0.85)),
-        matEyelash
-      );
-      eyelash.position.set(side * 0.043, 0.241, 0.1215);
-      eyelash.scale.set(1.24, 0.82, 0.65);
-      eyelash.rotation.z = Math.PI * 0.075;
-      pHeadGroup.add(eyelash);
-      eyelashMeshes.push(eyelash);
-      pPrimitiveFaceMeshes.push(eyelash);
-
-      const eyelid = new THREE.Mesh(
-        track(
-          new THREE.SphereGeometry(
-            0.0185,
-            12,
-            10,
-            0,
-            Math.PI * 2,
-            0,
-            Math.PI * 0.52
-          )
-        ),
-        matPatientSkin
-      );
-      eyelid.scale.set(1.24, 0.88, 0.72);
-      eyelid.position.set(side * 0.043, 0.244, 0.115);
-      eyelid.rotation.x = -1.15;
-      pHeadGroup.add(eyelid);
-      eyelidMeshes.push(eyelid);
-      pPrimitiveFaceMeshes.push(eyelid);
-
-      const brow = new THREE.Mesh(
-        track(new THREE.CapsuleGeometry(0.0052, 0.029, 6, 8)),
-        matPatientHair
-      );
-      brow.rotation.z = Math.PI / 2 - side * 0.11;
-      brow.position.set(side * 0.044, 0.267, 0.116);
-      pHeadGroup.add(brow);
-      browMeshes.push(brow);
-      pPrimitiveFaceMeshes.push(brow);
-    });
-
-    // Two-Part Realistic Lips (Sculpted Upper Lip + Articulated Lower Lip)
-    const pUpperLip = new THREE.Mesh(
-      track(new THREE.CapsuleGeometry(0.0055, 0.032, 6, 10)),
-      matPatientLips
-    );
-    pUpperLip.rotation.z = Math.PI / 2;
-    pUpperLip.scale.set(0.95, 1.0, 0.68);
-    pUpperLip.position.set(0, 0.1685, 0.117);
-    pHeadGroup.add(pUpperLip);
-    pPrimitiveFaceMeshes.push(pUpperLip);
-
-    const pLips = new THREE.Mesh(
-      track(new THREE.CapsuleGeometry(0.0072, 0.028, 6, 10)),
-      matPatientLips
-    );
-    pLips.rotation.z = Math.PI / 2;
-    pLips.scale.set(1, 1, 0.68);
-    pLips.position.set(0, 0.1605, 0.1165);
-    pHeadGroup.add(pLips);
-    pPrimitiveFaceMeshes.push(pLips);
-
-    // Base Scalp Hair + Male Sculpted Top Crown + Sideburns
-    const pHair = new THREE.Mesh(
-      track(
-        new THREE.SphereGeometry(0.132, 24, 18, 0, Math.PI * 2, 0, Math.PI * 0.58)
-      ),
-      matPatientHair
-    );
-    pHair.rotation.x = -0.35;
-    pHair.position.set(0, 0.232, -0.005);
-    pHeadGroup.add(pHair);
-
-    const pHairCrown = new THREE.Mesh(
-      track(new THREE.CapsuleGeometry(0.068, 0.09, 10, 14)),
-      matPatientHair
-    );
-    pHairCrown.scale.set(1.28, 0.62, 1.05);
-    pHairCrown.rotation.x = 0.35;
-    pHairCrown.position.set(0, 0.325, 0.032);
-    pHeadGroup.add(pHairCrown);
-
-    const pSideburns: THREE.Mesh[] = [];
-    [-1, 1].forEach((side) => {
-      const sb = new THREE.Mesh(
-        track(new THREE.BoxGeometry(0.018, 0.065, 0.032)),
-        matPatientHair
-      );
-      sb.position.set(side * 0.11, 0.21, 0.035);
-      pHeadGroup.add(sb);
-      pSideburns.push(sb);
-    });
-
-    // Male Groomed Beard + Chin Taper + Mustache
-    const pBeard = new THREE.Mesh(
-      track(
-        new THREE.SphereGeometry(
-          0.114,
-          18,
-          14,
-          -Math.PI * 0.45,
-          Math.PI * 0.9,
-          Math.PI * 0.54,
-          Math.PI * 0.44
-        )
-      ),
-      matPatientHair
-    );
-    pBeard.scale.set(0.91, 1.06, 0.99);
-    pBeard.position.set(0, 0.205, 0.016);
-    pBeard.rotation.y = Math.PI / 2;
-    pBeard.visible = false;
-    pHeadGroup.add(pBeard);
-
-    const pMustache = new THREE.Mesh(
-      track(new THREE.CapsuleGeometry(0.01, 0.044, 6, 8)),
-      matPatientHair
-    );
-    pMustache.rotation.z = Math.PI / 2;
-    pMustache.position.set(0, 0.178, 0.12);
-    pMustache.visible = false;
-    pHeadGroup.add(pMustache);
-
-    // 3D Sculpted Curly Afro Hair (for boy_plane)
-    const pAfroHairGroup = new THREE.Group();
-    pAfroHairGroup.visible = false;
-    const afroCurlGeo = track(new THREE.SphereGeometry(0.044, 10, 8));
-    [
-      [0, 0.352, 0.012, 1.35],
-      [-0.068, 0.34, 0.018, 1.15],
-      [0.068, 0.34, 0.018, 1.15],
-      [-0.106, 0.296, 0.005, 1.05],
-      [0.106, 0.296, 0.005, 1.05],
-      [-0.112, 0.245, -0.022, 0.95],
-      [0.112, 0.245, -0.022, 0.95],
-      [0, 0.335, 0.075, 1.08],
-      [-0.062, 0.32, 0.072, 0.98],
-      [0.062, 0.32, 0.072, 0.98],
-      [0, 0.325, -0.068, 1.25],
-      [-0.072, 0.305, -0.065, 1.1],
-      [0.072, 0.305, -0.065, 1.1],
-      [0, 0.255, -0.105, 1.15],
-      [-0.068, 0.235, -0.095, 1.0],
-      [0.068, 0.235, -0.095, 1.0],
-    ].forEach(([ax, ay, az, sc]) => {
-      const puff = new THREE.Mesh(afroCurlGeo, matPatientHair);
-      puff.position.set(ax, ay, az);
-      puff.scale.setScalar(sc);
-      pAfroHairGroup.add(puff);
-    });
-    pHeadGroup.add(pAfroHairGroup);
-
-    // 3D Sculpted Dense Curly Boy Hair Crown (exact 360-degree silhouette matching all 4 turnaround views)
-    const pCurlyBoyHairGroup = new THREE.Group();
-    pCurlyBoyHairGroup.visible = false;
-    const curlyCoilGeo = track(new THREE.SphereGeometry(0.036, 9, 7));
-    const curlyBoyCoords: [number, number, number, number, boolean][] = [
-      // Top crown volume (fluffy rounded curls)
-      [0, 0.352, 0.01, 1.32, false],
-      [-0.056, 0.348, 0.026, 1.15, true],
-      [0.056, 0.348, 0.026, 1.15, false],
-      [-0.095, 0.324, 0.012, 1.05, false],
-      [0.095, 0.324, 0.012, 1.05, true],
-      [0, 0.346, -0.052, 1.28, true],
-      [-0.062, 0.336, -0.046, 1.12, false],
-      [0.062, 0.336, -0.046, 1.12, true],
-      // Front forehead hairline curls (organic wavy fringe leaving brow clearly visible)
-      [-0.072, 0.312, 0.078, 0.94, true],
-      [-0.036, 0.325, 0.092, 0.98, false],
-      [0.004, 0.328, 0.095, 1.02, true],
-      [0.042, 0.322, 0.09, 0.96, false],
-      [0.076, 0.308, 0.074, 0.92, true],
-      // Left & right temple curls framing upper ears cleanly
-      [-0.108, 0.286, 0.048, 0.88, false],
-      [0.108, 0.286, 0.048, 0.88, true],
-      [-0.118, 0.264, -0.004, 0.92, true],
-      [0.118, 0.264, -0.004, 0.92, false],
-      [-0.112, 0.228, -0.048, 0.88, false],
-      [0.112, 0.228, -0.048, 0.88, true],
-      // Back upper, mid, and lower nape curls (exact rounded profile from Views 2, 3, and 4)
-      [0, 0.315, -0.102, 1.24, false],
-      [-0.065, 0.302, -0.096, 1.12, true],
-      [0.065, 0.302, -0.096, 1.12, false],
-      [-0.102, 0.278, -0.062, 1.02, true],
-      [0.102, 0.278, -0.062, 1.02, false],
-      [0, 0.262, -0.122, 1.22, true],
-      [-0.064, 0.252, -0.112, 1.08, false],
-      [0.064, 0.252, -0.112, 1.08, true],
-      [0, 0.205, -0.12, 1.14, false],
-      [-0.056, 0.2, -0.108, 1.0, true],
-      [0.056, 0.2, -0.108, 1.0, false],
-      [-0.088, 0.186, -0.076, 0.86, false],
-      [0.088, 0.186, -0.076, 0.86, true],
-      [0, 0.156, -0.102, 0.95, true],
-      [-0.046, 0.158, -0.092, 0.84, false],
-      [0.046, 0.158, -0.092, 0.84, true],
-    ];
-    curlyBoyCoords.forEach(([cx, cy, cz, sc, useAlt]) => {
-      const curl = new THREE.Mesh(
-        curlyCoilGeo,
-        useAlt ? matPatientHairSecondary : matPatientHair
-      );
-      curl.position.set(cx, cy, cz);
-      curl.scale.setScalar(sc);
-      pCurlyBoyHairGroup.add(curl);
-    });
-    pHeadGroup.add(pCurlyBoyHairGroup);
-
-    // 3D Sculpted Boy Fringe Hair Locks (for messy dark & blonde boys)
-    const pBoyFringeGroup = new THREE.Group();
-    pBoyFringeGroup.visible = false;
-    [
-      [-0.056, 0.298, 0.092, 0.32, 0.42, 0.024, 0.055],
-      [-0.016, 0.308, 0.102, 0.28, 0.14, 0.025, 0.06],
-      [0.026, 0.305, 0.1, 0.28, -0.18, 0.024, 0.058],
-      [0.064, 0.292, 0.088, 0.32, -0.45, 0.022, 0.052],
-    ].forEach(([fx, fy, fz, rx, rz, rad, len]) => {
-      const lock = new THREE.Mesh(
-        track(new THREE.CapsuleGeometry(rad, len, 6, 10)),
-        matPatientHair
-      );
-      lock.position.set(fx, fy, fz);
-      lock.rotation.set(rx, 0, rz);
-      pBoyFringeGroup.add(lock);
-    });
-    pHeadGroup.add(pBoyFringeGroup);
-
-    // 3D Rectangular Black Eyeglasses (for man_glasses)
-    const pGlassesRectGroup = new THREE.Group();
-    pGlassesRectGroup.visible = false;
-    [-1, 1].forEach((side) => {
-      const topBar = new THREE.Mesh(
-        track(new THREE.BoxGeometry(0.052, 0.0055, 0.006)),
-        matGlassesRectFrame
-      );
-      topBar.position.set(side * 0.044, 0.259, 0.132);
-      pGlassesRectGroup.add(topBar);
-      const botBar = new THREE.Mesh(
-        track(new THREE.BoxGeometry(0.048, 0.0048, 0.006)),
-        matGlassesRectFrame
-      );
-      botBar.position.set(side * 0.044, 0.226, 0.132);
-      pGlassesRectGroup.add(botBar);
-      [-1, 1].forEach((es) => {
-        const vBar = new THREE.Mesh(
-          track(new THREE.BoxGeometry(0.005, 0.036, 0.006)),
-          matGlassesRectFrame
-        );
-        vBar.position.set(side * 0.044 + es * 0.024, 0.242, 0.132);
-        pGlassesRectGroup.add(vBar);
-      });
-      const lens = new THREE.Mesh(
-        track(new THREE.PlaneGeometry(0.045, 0.03)),
-        matGlassesLens
-      );
-      lens.position.set(side * 0.044, 0.242, 0.131);
-      pGlassesRectGroup.add(lens);
-      const temple = new THREE.Mesh(
-        track(new THREE.BoxGeometry(0.0045, 0.005, 0.125)),
-        matGlassesRectFrame
-      );
-      temple.position.set(side * 0.088, 0.248, 0.072);
-      temple.rotation.y = side * -0.22;
-      pGlassesRectGroup.add(temple);
-    });
-    const rectBridge = new THREE.Mesh(
-      track(new THREE.BoxGeometry(0.036, 0.005, 0.006)),
-      matGlassesRectFrame
-    );
-    rectBridge.position.set(0, 0.252, 0.133);
-    pGlassesRectGroup.add(rectBridge);
-    pHeadGroup.add(pGlassesRectGroup);
-
-    // 3D Round Navy Eyeglasses (for boy_glasses)
-    const pGlassesRoundGroup = new THREE.Group();
-    pGlassesRoundGroup.visible = false;
-    [-1, 1].forEach((side) => {
-      const rim = new THREE.Mesh(
-        track(new THREE.TorusGeometry(0.025, 0.0038, 8, 20)),
-        matGlassesRoundFrame
-      );
-      rim.position.set(side * 0.044, 0.242, 0.134);
-      pGlassesRoundGroup.add(rim);
-      const lens = new THREE.Mesh(
-        track(new THREE.CircleGeometry(0.0235, 16)),
-        matGlassesLens
-      );
-      lens.position.set(side * 0.044, 0.242, 0.133);
-      pGlassesRoundGroup.add(lens);
-      const temple = new THREE.Mesh(
-        track(new THREE.BoxGeometry(0.0042, 0.0045, 0.122)),
-        matGlassesRoundFrame
-      );
-      temple.position.set(side * 0.088, 0.244, 0.072);
-      temple.rotation.y = side * -0.22;
-      pGlassesRoundGroup.add(temple);
-    });
-    const roundBridge = new THREE.Mesh(
-      track(new THREE.BoxGeometry(0.036, 0.0045, 0.0055)),
-      matGlassesRoundFrame
-    );
-    roundBridge.position.set(0, 0.246, 0.135);
-    pGlassesRoundGroup.add(roundBridge);
-    pHeadGroup.add(pGlassesRoundGroup);
-
-    // Female Layered Long Hair
-    const pBangL = new THREE.Mesh(
-      track(new THREE.CapsuleGeometry(0.035, 0.095, 8, 12)),
-      matPatientHair
-    );
-    pBangL.position.set(-0.065, 0.285, 0.072);
-    pBangL.rotation.set(0.28, 0, 0.62);
-    pBangL.visible = false;
-    pHeadGroup.add(pBangL);
-
-    const pBangR = new THREE.Mesh(
-      track(new THREE.CapsuleGeometry(0.035, 0.095, 8, 12)),
-      matPatientHair
-    );
-    pBangR.position.set(0.065, 0.285, 0.072);
-    pBangR.rotation.set(0.28, 0, -0.62);
-    pBangR.visible = false;
-    pHeadGroup.add(pBangR);
-
-    const pHairBand = new THREE.Mesh(
-      track(new THREE.TorusGeometry(0.126, 0.011, 8, 24)),
-      matPatientAccent
-    );
-    pHairBand.rotation.x = Math.PI / 2 - 0.36;
-    pHairBand.position.set(0, 0.255, 0.012);
-    pHairBand.visible = false;
-    pHeadGroup.add(pHairBand);
-
-    const pLongHairBack = new THREE.Mesh(
-      track(new THREE.CapsuleGeometry(0.12, 0.25, 12, 18)),
-      matPatientHair
-    );
-    pLongHairBack.scale.set(1.1, 1, 0.56);
-    pLongHairBack.position.set(0, 0.095, -0.072);
-    pLongHairBack.visible = false;
-    pHeadGroup.add(pLongHairBack);
-
-    const pHairSideL = new THREE.Mesh(
-      track(new THREE.CapsuleGeometry(0.038, 0.2, 10, 12)),
-      matPatientHair
-    );
-    pHairSideL.position.set(-0.102, 0.12, -0.01);
-    pHairSideL.visible = false;
-    pHeadGroup.add(pHairSideL);
-
-    const pHairSideR = new THREE.Mesh(
-      track(new THREE.CapsuleGeometry(0.038, 0.2, 10, 12)),
-      matPatientHair
-    );
-    pHairSideR.position.set(0.102, 0.12, -0.01);
-    pHairSideR.visible = false;
-    pHeadGroup.add(pHairSideR);
-
-    // Female Layered Draped Hijab
-    const pHijabUnderscarf = new THREE.Mesh(
-      track(new THREE.TorusGeometry(0.118, 0.016, 10, 24)),
-      matPatientHijabTrim
-    );
-    pHijabUnderscarf.rotation.x = 0.18;
-    pHijabUnderscarf.position.set(0, 0.235, 0.025);
-    pHijabUnderscarf.visible = false;
-    pHeadGroup.add(pHijabUnderscarf);
-
-    const pHijabCap = new THREE.Mesh(
-      track(new THREE.SphereGeometry(0.14, 24, 20)),
-      matPatientHijab
-    );
-    pHijabCap.scale.set(0.96, 1.1, 1.03);
-    pHijabCap.position.set(0, 0.224, -0.016);
-    pHijabCap.visible = false;
-    pHeadGroup.add(pHijabCap);
-
-    const pHijabDrape = new THREE.Mesh(
-      track(new THREE.CylinderGeometry(0.098, 0.175, 0.25, 22)),
-      matPatientHijab
-    );
-    pHijabDrape.scale.set(1.06, 1, 0.88);
-    pHijabDrape.position.set(0, 0.035, -0.005);
-    pHijabDrape.visible = false;
-    pHeadGroup.add(pHijabDrape);
-
-    const pHijabFold = new THREE.Mesh(
-      track(new THREE.TorusGeometry(0.11, 0.022, 10, 20)),
-      matPatientHijab
-    );
-    pHijabFold.rotation.x = Math.PI / 2 + 0.18;
-    pHijabFold.position.set(0, 0.09, 0.025);
-    pHijabFold.visible = false;
-    pHeadGroup.add(pHijabFold);
-
-    // Woman Neat Low Chignon Bun (professional bun + satin hair tie)
-    const pWomanBunGroup = new THREE.Group();
-    pWomanBunGroup.visible = false;
-    const womanBunBack = new THREE.Mesh(
-      track(new THREE.SphereGeometry(0.068, 16, 14)),
-      matPatientHair
-    );
-    womanBunBack.scale.set(1.06, 0.94, 0.85);
-    womanBunBack.position.set(0, 0.175, -0.142);
-    pWomanBunGroup.add(womanBunBack);
-    const womanBunTie = new THREE.Mesh(
-      track(new THREE.TorusGeometry(0.056, 0.011, 8, 18)),
-      matPatientHairAccessory
-    );
-    womanBunTie.position.set(0, 0.178, -0.116);
-    pWomanBunGroup.add(womanBunTie);
-    pHeadGroup.add(pWomanBunGroup);
-
-    // Girl Twin Pigtails with Pastel Satin Scrunchies
-    const pGirlPigtailsGroup = new THREE.Group();
-    pGirlPigtailsGroup.visible = false;
-    [-1, 1].forEach((side) => {
-      const scrunchie = new THREE.Mesh(
-        track(new THREE.TorusGeometry(0.025, 0.011, 8, 16)),
-        matPatientHairAccessory
-      );
-      scrunchie.position.set(side * 0.132, 0.258, -0.025);
-      scrunchie.rotation.y = side * 0.95;
-      pGirlPigtailsGroup.add(scrunchie);
-
-      const tail = new THREE.Mesh(
-        track(new THREE.CapsuleGeometry(0.036, 0.115, 8, 12)),
-        matPatientHair
-      );
-      tail.position.set(side * 0.158, 0.195, -0.036);
-      tail.rotation.z = side * 0.26;
-      pGirlPigtailsGroup.add(tail);
-
-      const tip = new THREE.Mesh(
-        track(new THREE.SphereGeometry(0.032, 10, 8)),
-        matPatientHair
-      );
-      tip.position.set(side * 0.174, 0.128, -0.036);
-      pGirlPigtailsGroup.add(tip);
-    });
-    pHeadGroup.add(pGirlPigtailsGroup);
-
-    // Girl Pastel Enamel Side Hairclip (for bob hairstyle)
-    const pGirlClipMesh = new THREE.Mesh(
-      track(new THREE.CapsuleGeometry(0.0085, 0.028, 6, 8)),
-      matPatientHairAccessory
-    );
-    pGirlClipMesh.position.set(0.088, 0.278, 0.072);
-    pGirlClipMesh.rotation.set(0.25, -0.5, -0.82);
-    pGirlClipMesh.visible = false;
-    pHeadGroup.add(pGirlClipMesh);
-
-    pSpinePivot.add(pHeadGroup);
-
-    // 2-Bone Articulated Arms (Shoulder Pivot -> UpperArm -> Elbow Pivot -> Forearm -> Wrist -> Multi-Finger Hand)
-    const shoulderPivots: THREE.Group[] = [];
-    const elbowPivots: THREE.Group[] = [];
-    const wristPivots: THREE.Group[] = [];
-    const pSleeveCuffs: THREE.Mesh[] = [];
-    const pElbowCaps: THREE.Mesh[] = [];
-    const pForearms: THREE.Mesh[] = [];
-    [1, -1].forEach((side) => {
-      const shoulderPivot = new THREE.Group();
-      shoulderPivot.position.set(side * 0.245, 0.39, 0);
-
-      const shoulderCap = new THREE.Mesh(
-        track(new THREE.SphereGeometry(0.064, 16, 14)),
-        matPatientTopSolid
-      );
-      shoulderPivot.add(shoulderCap);
-
-      const upperArm = new THREE.Mesh(
-        track(new THREE.CapsuleGeometry(0.047, 0.2, 12, 16)),
-        matPatientSleeve
-      );
-      upperArm.position.set(0, -0.14, 0);
-      upperArm.castShadow = true;
-      shoulderPivot.add(upperArm);
-
-      const sleeveCuff = new THREE.Mesh(
-        track(new THREE.CylinderGeometry(0.051, 0.053, 0.032, 16)),
-        matPatientAccent
-      );
-      sleeveCuff.position.set(0, -0.235, 0);
-      shoulderPivot.add(sleeveCuff);
-      pSleeveCuffs.push(sleeveCuff);
-
-      // Elbow Joint Pivot
-      const elbowPivot = new THREE.Group();
-      elbowPivot.position.set(0, -0.275, 0);
-      shoulderPivot.add(elbowPivot);
-
-      const elbowCap = new THREE.Mesh(
-        track(new THREE.SphereGeometry(0.044, 12, 10)),
-        matPatientSkin
-      );
-      elbowPivot.add(elbowCap);
-      pElbowCaps.push(elbowCap);
-
-      const forearm = new THREE.Mesh(
-        track(new THREE.CapsuleGeometry(0.04, 0.19, 12, 16)),
-        matPatientSkin
-      );
-      forearm.position.set(0, -0.125, 0);
-      forearm.castShadow = true;
-      elbowPivot.add(forearm);
-      pForearms.push(forearm);
-
-      if (side === -1) {
-        const watchStrap = new THREE.Mesh(
-          track(new THREE.CylinderGeometry(0.04, 0.04, 0.022, 14)),
-          matPatientBelt
-        );
-        watchStrap.position.set(0, -0.215, 0);
-        elbowPivot.add(watchStrap);
-      } else {
-        // Hospital Patient Identification Wristband
-        const idBand = new THREE.Mesh(
-          track(new THREE.CylinderGeometry(0.039, 0.039, 0.018, 14)),
-          matClinicalWhite
-        );
-        idBand.position.set(0, -0.215, 0);
-        elbowPivot.add(idBand);
-      }
-
-      // Wrist + Sculpted Multi-Finger Hand
-      const wristPivot = new THREE.Group();
-      wristPivot.position.set(0, -0.25, 0);
-      elbowPivot.add(wristPivot);
-
-      const palm = new THREE.Mesh(
-        track(new THREE.CapsuleGeometry(0.025, 0.042, 8, 12)),
-        matPatientSkin
-      );
-      palm.scale.set(0.7, 1, 1.18);
-      palm.position.set(0, -0.042, 0);
-      wristPivot.add(palm);
-
-      const thumb = new THREE.Mesh(
-        track(new THREE.CapsuleGeometry(0.0085, 0.026, 6, 8)),
-        matPatientSkin
-      );
-      thumb.position.set(-side * 0.014, -0.038, 0.028);
-      thumb.rotation.x = 0.5;
-      wristPivot.add(thumb);
-
-      [-0.018, -0.006, 0.006, 0.018].forEach((fz, fi) => {
-        const len = fi === 1 || fi === 2 ? 0.034 : 0.028;
-        const finger = new THREE.Mesh(
-          track(new THREE.CapsuleGeometry(0.0068, len, 6, 8)),
-          matPatientSkin
-        );
-        finger.position.set(-side * 0.004, -0.078, fz);
-        finger.rotation.z = side * 0.14;
-        wristPivot.add(finger);
-      });
-
-      pSpinePivot.add(shoulderPivot);
-      shoulderPivots.push(shoulderPivot);
-      elbowPivots.push(elbowPivot);
-      wristPivots.push(wristPivot);
-    });
-
-    // 3-Bone Articulated Legs (Hip -> Thigh -> Knee -> Shin -> Ankle -> Detailed Two-Tone Sneaker)
-    const thighPivots: THREE.Group[] = [];
-    const kneePivots: THREE.Group[] = [];
-    const anklePivots: THREE.Group[] = [];
-    [1, -1].forEach((side) => {
-      const hipPivot = new THREE.Group();
-      hipPivot.position.set(side * 0.108, -0.11, 0);
-
-      const thigh = new THREE.Mesh(
-        track(new THREE.CapsuleGeometry(0.068, 0.32, 12, 18)),
-        matPatientBottom
-      );
-      thigh.position.set(0, -0.21, 0);
-      thigh.castShadow = true;
-      hipPivot.add(thigh);
-
-      const kneeJoint = new THREE.Group();
-      kneeJoint.position.set(0, -0.43, 0);
-
-      const kneeCap = new THREE.Mesh(
-        track(new THREE.SphereGeometry(0.063, 14, 12)),
-        matPatientBottom
-      );
-      kneeJoint.add(kneeCap);
-
-      const shin = new THREE.Mesh(
-        track(new THREE.CapsuleGeometry(0.053, 0.33, 12, 18)),
-        matPatientBottom
-      );
-      shin.position.set(0, -0.21, 0);
-      shin.castShadow = true;
-      kneeJoint.add(shin);
-
-      const ankleHem = new THREE.Mesh(
-        track(new THREE.CylinderGeometry(0.057, 0.059, 0.03, 16)),
-        matPatientBottom
-      );
-      ankleHem.position.set(0, -0.37, 0);
-      kneeJoint.add(ankleHem);
-
-      // Ankle Pivot + Detailed Sneaker
-      const anklePivot = new THREE.Group();
-      anklePivot.position.set(0, -0.415, 0);
-      kneeJoint.add(anklePivot);
-
-      const sockCollar = new THREE.Mesh(
-        track(new THREE.CylinderGeometry(0.044, 0.046, 0.036, 14)),
-        matClinicalWhite
-      );
-      sockCollar.position.set(0, 0.005, 0);
-      anklePivot.add(sockCollar);
-
-      const shoeSole = new THREE.Mesh(
-        track(new THREE.BoxGeometry(0.094, 0.026, 0.195)),
-        matPatientShoeSole
-      );
-      shoeSole.position.set(0, -0.036, 0.056);
-      anklePivot.add(shoeSole);
-
-      const shoeUpper = new THREE.Mesh(
-        track(new THREE.CapsuleGeometry(0.043, 0.1, 10, 14)),
-        matPatientShoeUpper
-      );
-      shoeUpper.rotation.x = Math.PI / 2;
-      shoeUpper.scale.set(1, 1, 0.72);
-      shoeUpper.position.set(0, -0.01, 0.054);
-      anklePivot.add(shoeUpper);
-
-      const shoeHeelTrim = new THREE.Mesh(
-        track(new THREE.BoxGeometry(0.092, 0.034, 0.035)),
-        matPatientShoeAccent
-      );
-      shoeHeelTrim.position.set(0, -0.012, -0.025);
-      anklePivot.add(shoeHeelTrim);
-
-      const shoeLaces = new THREE.Mesh(
-        track(new THREE.BoxGeometry(0.045, 0.008, 0.055)),
-        matClinicalWhite
-      );
-      shoeLaces.position.set(0, 0.018, 0.068);
-      shoeLaces.rotation.x = 0.24;
-      anklePivot.add(shoeLaces);
-
-      hipPivot.add(kneeJoint);
-      patientLocalBody.add(hipPivot);
-      thighPivots.push(hipPivot);
-      kneePivots.push(kneeJoint);
-      anklePivots.push(anklePivot);
-    });
-
     const leadApronMesh = new THREE.Mesh(
       track(new THREE.BoxGeometry(0.36, 0.32, 0.045)),
       matLeadApron
     );
     leadApronMesh.position.set(0, -0.02, 0.145);
     leadApronMesh.visible = false;
-    patientLocalBody.add(leadApronMesh);
+    patientRig.sockets.hips.add(leadApronMesh);
 
     const reqPaperAsset = createRequisitionPaperTexture();
     track(reqPaperAsset.texture);
@@ -8761,13 +7542,16 @@ export const RadiologyRoom3D: React.FC<RadiologyRoom3DProps> = ({
         info.isUrgent
       );
 
-      const profile = resolvePatientVisualProfile({
-        id: info.id,
-        gender: info.gender,
-        age: info.age,
-        isPregnant: info.isPregnant,
-      });
-      const pTex = getRealisticPatientTextures(profile, texAniso);
+      const exposeBelly = Boolean(info.isUltrasound);
+      const profile = patientRig.applyProfile(
+        {
+          id: info.id,
+          gender: info.gender,
+          age: info.age,
+          isPregnant: info.isPregnant,
+        },
+        {exposeBelly}
+      );
 
       const isFemale = profile.isFemale;
       const isPed = profile.isPediatric;
@@ -8779,274 +7563,13 @@ export const RadiologyRoom3D: React.FC<RadiologyRoom3DProps> = ({
       patientScaleRef.current = statureScale;
       patientLocalBody.scale.setScalar(statureScale);
 
-      // Apply high-realism PBR skin, clothing, denim/chino, and hair strand textures
-      pPrimitiveFaceMeshes.forEach((m) => {
-        m.visible = true;
-      });
-      matPatientSkin.color.setHex(profile.skinHex);
-      matPatientHeadFace.color.setHex(0xffffff);
-      matPatientHeadFace.map = pTex.headSkinTex;
-      matPatientHeadFace.needsUpdate = true;
-      matPatientLips.color.setHex(profile.lipHex);
-      matPatientIris.color.setHex(profile.irisHex);
-
-      matPatientTop.color.setHex(0xffffff);
-      matPatientTop.map = pTex.torsoTex;
-      matPatientTop.needsUpdate = true;
-      matPatientTopSolid.color.setHex(0xffffff);
-      matPatientTopSolid.map = pTex.torsoSolidTex;
-      matPatientTopSolid.needsUpdate = true;
-      matPatientSleeve.color.setHex(0xffffff);
-      matPatientSleeve.map = pTex.sleeveTex;
-      matPatientSleeve.needsUpdate = true;
-      matPatientForearmSleeve.color.setHex(0xffffff);
-      matPatientForearmSleeve.map = pTex.forearmTex;
-      matPatientForearmSleeve.needsUpdate = true;
-      matPatientBottom.color.setHex(0xffffff);
-      matPatientBottom.map = pTex.pantsTex;
-      matPatientBottom.needsUpdate = true;
-
-      matPatientHair.color.setHex(0xffffff);
-      matPatientHair.map = pTex.hairTex;
-      matPatientHair.needsUpdate = true;
-      matPatientHairSecondary.color.setHex(profile.hairSecondaryHex);
-
-      matPatientAccent.color.setHex(profile.accentHex);
-      matPatientHijab.color.setHex(profile.hijabHex);
-      matPatientHijabTrim.color.setHex(profile.hijabTrimHex);
-      matPatientHairAccessory.color.setHex(profile.hairAccessoryHex);
-      matPatientBelt.color.setHex(profile.beltHex);
-      matPatientShoeUpper.color.setHex(profile.shoeUpperHex);
-      matPatientShoeUpper.map = null;
-      matPatientShoeUpper.needsUpdate = true;
-      matPatientShoeAccent.color.setHex(profile.shoeAccentHex);
-      matPatientShoeSole.color.setHex(profile.shoeSoleHex);
-
-      // Anatomical proportions across Men, Women, and Children
-      pHeadGroup.scale.setScalar(isPed ? 1.13 : 1.0);
-      if (isPed) {
-        pChest.scale.set(isFemale ? 0.96 : 1.02, 0.96, 0.8);
-        pClavicleBridge.scale.set(0.8, 0.92, 0.72);
-        pAbdomen.scale.set(0.92, 0.98, 0.78);
-        pPelvis.scale.set(0.96, 1.0, 0.78);
-        pNeck.scale.set(0.88, 0.95, 0.88);
-        pHead.scale.set(0.98, 1.08, 1.02);
-        pJaw.scale.set(0.86, 0.72, 0.88);
-        browMeshes.forEach((b) => {
-          b.scale.set(0.82, 0.85, 0.85);
-        });
-        eyelashMeshes.forEach((el) => {
-          el.scale.set(1.26, 0.9, 0.72);
-        });
-        shoulderPivots.forEach((arm, idx) => {
-          arm.position.x = (idx === 0 ? 1 : -1) * 0.218;
-          arm.scale.set(0.92, 0.96, 0.92);
-        });
-        thighPivots.forEach((hip, idx) => {
-          hip.position.x = (idx === 0 ? 1 : -1) * 0.102;
-          hip.scale.set(0.95, 0.96, 0.95);
-        });
-      } else if (isFemale) {
-        pChest.scale.set(0.94, 0.95, 0.77);
-        pClavicleBridge.scale.set(0.74, 0.88, 0.68);
-        pAbdomen.scale.set(0.82, 1.0, 0.69);
-        pPelvis.scale.set(1.14, 1.07, 0.83);
-        pNeck.scale.set(0.82, 1.02, 0.82);
-        pHead.scale.set(0.89, 1.05, 0.95);
-        pJaw.scale.set(0.8, 0.72, 0.86);
-        browMeshes.forEach((b) => {
-          b.scale.set(0.8, 0.85, 0.85);
-        });
-        eyelashMeshes.forEach((el) => {
-          el.scale.set(1.28, 0.92, 0.76);
-        });
-        shoulderPivots.forEach((arm, idx) => {
-          arm.position.x = (idx === 0 ? 1 : -1) * 0.208;
-          arm.scale.set(0.86, 0.96, 0.86);
-        });
-        thighPivots.forEach((hip, idx) => {
-          hip.position.x = (idx === 0 ? 1 : -1) * 0.114;
-          hip.scale.set(0.95, 0.97, 0.95);
-        });
-      } else {
-        pChest.scale.set(1.22, 1.02, 0.83);
-        pClavicleBridge.scale.set(0.9, 1.02, 0.75);
-        pAbdomen.scale.set(1.1, 1.0, 0.8);
-        pPelvis.scale.set(0.97, 1.02, 0.77);
-        pNeck.scale.set(1.05, 1.0, 1.05);
-        pHead.scale.set(0.95, 1.08, 0.99);
-        pJaw.scale.set(0.92, 0.78, 0.92);
-        browMeshes.forEach((b) => {
-          b.scale.set(1.18, 1.06, 1.08);
-        });
-        eyelashMeshes.forEach((el) => {
-          el.scale.set(1.18, 0.74, 0.58);
-        });
-        shoulderPivots.forEach((arm, idx) => {
-          arm.position.x = (idx === 0 ? 1 : -1) * 0.264;
-          arm.scale.set(1.04, 1.02, 1.04);
-        });
-        thighPivots.forEach((hip, idx) => {
-          hip.position.x = (idx === 0 ? 1 : -1) * 0.105;
-          hip.scale.set(1.02, 1.02, 1.02);
-        });
-      }
-
-      // Garment silhouettes & sleeves
-      pTunicSkirt.visible = profile.hasTunicSkirt;
-      pHoodieGroup.visible = profile.hasHood;
-      pCrewNeckRing.visible = profile.hasCrewNeckRib;
-      pCollarMeshes.forEach((c) => {
-        c.visible = profile.hasTailoredCollar;
-      });
-      // Garment front pockets & plackets are crisply rendered in torsoTex
-      pPlacket.visible = false;
-      pChestButtons.forEach((b) => {
-        b.visible = false;
-      });
-      chestPocket.visible = false;
-      pocketPen.visible = false;
-
-      pElbowCaps.forEach((m) => {
-        m.material = profile.hasLongSleeves
-          ? matPatientForearmSleeve
-          : matPatientSkin;
-      });
-      pForearms.forEach((m) => {
-        m.material = profile.hasLongSleeves
-          ? matPatientForearmSleeve
-          : matPatientSkin;
-      });
-      pSleeveCuffs.forEach((c) => {
-        c.visible = !profile.hasLongSleeves;
-      });
-
-      // Reset all hairstyle, facial hair & accessory meshes
-      pHair.visible = false;
-      pHairCrown.visible = false;
-      pAfroHairGroup.visible = false;
-      pCurlyBoyHairGroup.visible = false;
-      pBoyFringeGroup.visible = false;
-      pBangL.visible = false;
-      pBangR.visible = false;
-      pHairBand.visible = false;
-      pLongHairBack.visible = false;
-      pHairSideL.visible = false;
-      pHairSideR.visible = false;
-      pHijabCap.visible = false;
-      pHijabUnderscarf.visible = false;
-      pHijabDrape.visible = false;
-      pHijabFold.visible = false;
-      pWomanBunGroup.visible = false;
-      pGirlPigtailsGroup.visible = false;
-      pGirlClipMesh.visible = false;
-      pSideburns.forEach((sb) => {
-        sb.visible = false;
-        sb.material = matPatientHair;
-      });
-
-      switch (profile.hairStyle) {
-        case 'man_side_part':
-          pHair.visible = true;
-          pHairCrown.visible = true;
-          pSideburns.forEach((sb) => {
-            sb.visible = true;
-          });
-          break;
-        case 'man_textured_short':
-          pHair.visible = true;
-          pBoyFringeGroup.visible = true;
-          pSideburns.forEach((sb) => {
-            sb.visible = true;
-          });
-          break;
-        case 'man_senior_silver':
-          pHair.visible = true;
-          pSideburns.forEach((sb) => {
-            sb.visible = true;
-            sb.material = matPatientHairSecondary;
-          });
-          break;
-        case 'woman_hijab':
-          pHijabCap.visible = true;
-          pHijabUnderscarf.visible = true;
-          pHijabDrape.visible = true;
-          pHijabFold.visible = true;
-          break;
-        case 'woman_long_layered':
-          pHair.visible = true;
-          pBangL.visible = true;
-          pBangR.visible = true;
-          pLongHairBack.visible = true;
-          pHairSideL.visible = true;
-          pHairSideR.visible = true;
-          break;
-        case 'woman_low_bun':
-          pHair.visible = true;
-          pBangL.visible = true;
-          pBangR.visible = true;
-          pWomanBunGroup.visible = true;
-          break;
-        case 'boy_swept_fringe':
-          pHair.visible = true;
-          pBoyFringeGroup.visible = true;
-          break;
-        case 'boy_soft_curls':
-          pHair.visible = true;
-          pCurlyBoyHairGroup.visible = true;
-          break;
-        case 'girl_pigtails':
-          pHair.visible = true;
-          pBangL.visible = true;
-          pBangR.visible = true;
-          pGirlPigtailsGroup.visible = true;
-          break;
-        case 'girl_clip_bob':
-          pHair.visible = true;
-          pBangL.visible = true;
-          pBangR.visible = true;
-          pHairSideL.visible = true;
-          pHairSideR.visible = true;
-          pGirlClipMesh.visible = true;
-          break;
-      }
-
-      pBeard.visible = profile.hasBeard;
-      pMustache.visible = profile.hasMustache;
-      pGlassesRectGroup.visible =
-        profile.hasGlasses && profile.glassesStyle === 'rect';
-      pGlassesRoundGroup.visible =
-        profile.hasGlasses && profile.glassesStyle === 'round';
-      earringMeshes.forEach((er) => {
-        er.visible = profile.hasEarrings;
-      });
-
-      pPregnantBelly.visible = Boolean(info.isPregnant);
-
-      // Expose bare abdomen & pull shirt above ribcage when lying down for Ultrasound exams
-      const exposeBelly = Boolean(info.isUltrasound);
-      pAbdomen.material = exposeBelly ? matPatientSkin : matPatientTopSolid;
-      pPregnantBelly.material = exposeBelly ? matPatientSkin : matPatientTopSolid;
-      pShirtRolledHem.visible = exposeBelly;
       pUsLowerDrape.visible = exposeBelly;
       pNavel.visible = exposeBelly;
-      pBelt.visible = !exposeBelly && profile.hasBelt;
-      pBeltBuckle.visible = !exposeBelly && profile.hasBelt;
-
       if (exposeBelly) {
-        // Pull shirt hem cleanly up onto the upper ribcage to uncover the abdomen
-        pTunicSkirt.visible = false;
-        pChest.position.y = 0.072;
-        pChest.scale.y = 0.62;
-        pPlacket.position.y = 0.068;
-        pPlacket.scale.y = 0.56;
-        pShirtRolledHem.scale.set(
-          isFemale ? 0.9 : 1.04,
-          1,
-          isFemale ? 0.94 : 1.0
-        );
-        // Slightly darken skin tone for subtle anatomical navel dimple
-        matNavelShade.color.copy(matPatientSkin.color).multiplyScalar(0.76);
+        matNavelShade.color
+          .setHex(profile.skinHex)
+          .multiplyScalar(0.74);
+        usBodyTouchMesh.position.z = info.isPregnant ? 0.085 : 0;
         const bellyFrontZ = info.isPregnant ? 0.222 : isFemale ? 0.098 : 0.112;
         pNavel.position.set(0, info.isPregnant ? 0.058 : 0.052, bellyFrontZ);
         pUsGelGroup.position.set(
@@ -9055,9 +7578,7 @@ export const RadiologyRoom3D: React.FC<RadiologyRoom3DProps> = ({
           bellyFrontZ + 0.005
         );
       } else {
-        pChest.position.y = 0;
-        pPlacket.position.y = -0.01;
-        pPlacket.scale.y = 1;
+        usBodyTouchMesh.position.z = 0;
         pUsGelGroup.visible = false;
       }
     };
@@ -9065,36 +7586,14 @@ export const RadiologyRoom3D: React.FC<RadiologyRoom3DProps> = ({
     applyPatientAppearanceRef.current = applyPatientAppearance;
     applyPatientAppearance();
 
-    // Fallback clickable body meshes so tapping anywhere else on the patient opens Posture Menu
-    [pHead, pChest, pAbdomen, pPregnantBelly, pPelvis, pTunicSkirt].forEach((mesh) => {
+    // Fallback clickable body colliders so tapping anywhere on the patient opens Posture Menu
+    patientRig.hitColliderMeshes.forEach((mesh) => {
       mesh.layers.enable(1);
       mesh.userData.action = {type: 'PATIENT_BODY'} satisfies SceneTargetAction;
       interactiveMeshes.push(mesh);
     });
-    thighPivots.forEach((hipPivot) => {
-      hipPivot.traverse((obj) => {
-        if (obj instanceof THREE.Mesh) {
-          obj.layers.enable(1);
-          obj.userData.action = {
-            type: 'PATIENT_BODY',
-          } satisfies SceneTargetAction;
-          interactiveMeshes.push(obj);
-        }
-      });
-    });
-    shoulderPivots.forEach((sPivot) => {
-      sPivot.traverse((obj) => {
-        if (obj instanceof THREE.Mesh) {
-          obj.layers.enable(1);
-          obj.userData.action = {
-            type: 'PATIENT_BODY',
-          } satisfies SceneTargetAction;
-          interactiveMeshes.push(obj);
-        }
-      });
-    });
 
-    // Realistic clickable exam requisition paper held in the patient's right hand (wristPivots[1])
+    // Realistic clickable exam requisition paper held in the patient's right hand
     const requisitionPaperGroup = new THREE.Group();
     requisitionPaperGroup.position.set(-0.024, -0.072, 0.056);
     requisitionPaperGroup.rotation.set(-0.34, -0.22, 0.14);
@@ -9182,7 +7681,7 @@ export const RadiologyRoom3D: React.FC<RadiologyRoom3DProps> = ({
     requisitionPaperGroup.add(paperHitbox);
     interactiveMeshes.push(paperHitbox);
 
-    wristPivots[1]?.add(requisitionPaperGroup);
+    wristSockets[1].add(requisitionPaperGroup);
 
     // Clickable Patient Anatomical Regions (26 Regions + Left/Right Bilateral Support)
     const hotspotRings: {region: BodyRegion; side: BodySide; mesh: THREE.Mesh}[] = [];
@@ -9219,46 +7718,46 @@ export const RadiologyRoom3D: React.FC<RadiologyRoom3DProps> = ({
       });
     };
 
-    // Head, Face, Nose & Neck Zones (on pHeadGroup)
+    // Head, Face, Nose & Neck Zones (aligned cleanly to sculpted HEAD & NECK bones)
     registerRegionHitMesh(
       pHeadGroup,
       'head',
       'NONE',
       0.135,
-      [0, 0.25, -0.02],
-      [[0, 0.26, -0.15]]
+      [0, 0.19, -0.02],
+      [[0, 0.20, -0.14]]
     );
     registerRegionHitMesh(
       pHeadGroup,
       'facial_bones',
       'NONE',
       0.075,
-      [0, 0.175, 0.1],
-      [[0, 0.175, 0.15]]
+      [0, 0.12, 0.095],
+      [[0, 0.12, 0.145]]
     );
     registerRegionHitMesh(
       pHeadGroup,
       'nasal_bones',
       'NONE',
       0.055,
-      [0, 0.215, 0.145],
-      [[0, 0.215, 0.165]]
+      [0, 0.155, 0.13],
+      [[0, 0.155, 0.155]]
     );
     registerRegionHitMesh(
-      pHeadGroup,
+      pNeckGroup,
       'soft_tissue_neck',
       'NONE',
-      0.068,
-      [0, 0.055, 0.055],
-      [[0, 0.055, 0.095]]
+      0.064,
+      [0, 0.05, 0.055],
+      [[0, 0.05, 0.095]]
     );
     registerRegionHitMesh(
-      pHeadGroup,
+      pNeckGroup,
       'cervical',
       'NONE',
-      0.082,
-      [0, 0.055, -0.04],
-      [[0, 0.055, -0.10]]
+      0.078,
+      [0, 0.05, -0.04],
+      [[0, 0.05, -0.10]]
     );
 
     // Midline Spine, Thorax, Abdomen & Pelvis/Sacrum
@@ -9295,7 +7794,7 @@ export const RadiologyRoom3D: React.FC<RadiologyRoom3DProps> = ({
       [[0, 0.08, -0.155]]
     );
     registerRegionHitMesh(
-      patientLocalBody,
+      patientRig.sockets.hips,
       'pelvis',
       'NONE',
       0.135,
@@ -9303,7 +7802,7 @@ export const RadiologyRoom3D: React.FC<RadiologyRoom3DProps> = ({
       [[0, -0.09, 0.165]]
     );
     registerRegionHitMesh(
-      patientLocalBody,
+      patientRig.sockets.hips,
       'sacrum_coccyx',
       'NONE',
       0.115,
@@ -9336,9 +7835,9 @@ export const RadiologyRoom3D: React.FC<RadiologyRoom3DProps> = ({
     // Bilateral Upper Limbs: Shoulder -> Humerus -> Elbow -> Forearm -> Wrist -> Hand
     [0, 1].forEach((idx) => {
       const side: BodySide = idx === 0 ? 'LEFT' : 'RIGHT';
-      const shoulder = shoulderPivots[idx];
-      const elbow = elbowPivots[idx];
-      const wrist = wristPivots[idx];
+      const shoulder = shoulderSockets[idx];
+      const elbow = elbowSockets[idx];
+      const wrist = wristSockets[idx];
       registerRegionHitMesh(shoulder, 'shoulder', side, 0.105, [0, 0, 0], [
         [0, 0, 0.095],
       ]);
@@ -9362,9 +7861,9 @@ export const RadiologyRoom3D: React.FC<RadiologyRoom3DProps> = ({
     // Bilateral Lower Limbs: Hip -> Femur -> Knee -> Tibia/Fibula -> Ankle -> Foot -> Toes
     [0, 1].forEach((idx) => {
       const side: BodySide = idx === 0 ? 'LEFT' : 'RIGHT';
-      const hip = thighPivots[idx];
-      const knee = kneePivots[idx];
-      const ankle = anklePivots[idx];
+      const hip = thighSockets[idx];
+      const knee = kneeSockets[idx];
+      const ankle = ankleSockets[idx];
       registerRegionHitMesh(hip, 'hip', side, 0.10, [0, 0.01, 0], [
         [0, 0.01, 0.115],
       ]);
@@ -9779,50 +8278,11 @@ export const RadiologyRoom3D: React.FC<RadiologyRoom3DProps> = ({
     scene.add(processorGroup);
 
     // =========================================================================
-    // 8B. VISIBLE WAITING ROOM PATIENTS (STANDING BY DOOR + SEATED ON BENCHES)
+    // 8B. REALISTIC SKELETAL WAITING ROOM PATIENTS WITH AUTOMATIC 3-TIER LOD
     // =========================================================================
     interface WaitingRig {
-      root: THREE.Group;
-      spinePivot: THREE.Group;
-      chest: THREE.Mesh;
-      pelvis: THREE.Mesh;
-      headGroup: THREE.Group;
-      eyelids: THREE.Mesh[];
-      shoulderPivots: THREE.Group[];
-      elbowPivots: THREE.Group[];
-      legPivots: THREE.Group[];
-      phoneMesh: THREE.Mesh;
-      hairScalp: THREE.Mesh;
-      hairCrown: THREE.Mesh;
-      beard: THREE.Mesh;
-      hijab: THREE.Mesh;
-      hijabDrape: THREE.Mesh;
-      longHair: THREE.Mesh;
-      womanBun: THREE.Group;
-      girlPigtails: THREE.Group;
-      boyFringe: THREE.Group;
-      tunic: THREE.Mesh;
-      matSkin: THREE.MeshPhysicalMaterial;
-      matHeadFace: THREE.MeshPhysicalMaterial;
-      matTop: THREE.MeshPhysicalMaterial;
-      matTopSolid: THREE.MeshPhysicalMaterial;
-      matAccent: THREE.MeshPhysicalMaterial;
-      matBot: THREE.MeshPhysicalMaterial;
-      matHair: THREE.MeshPhysicalMaterial;
-      matHijab: THREE.MeshPhysicalMaterial;
-      matHairAccessory: THREE.MeshPhysicalMaterial;
-      matSleeve: THREE.MeshPhysicalMaterial;
-      matForearmSleeve: THREE.MeshPhysicalMaterial;
-      matShoe: THREE.MeshPhysicalMaterial;
-      matLips: THREE.MeshPhysicalMaterial;
-      forearmMeshes: THREE.Mesh[];
-      collarMeshes: THREE.Mesh[];
-      primitiveFaceMeshes: THREE.Mesh[];
-      afroGroup: THREE.Group;
-      curlyBoyHairGroup: THREE.Group;
-      glassesRect: THREE.Group;
-      glassesRound: THREE.Group;
-      hoodMesh: THREE.Mesh;
+      rig: RealisticCharacterRig;
+      phoneMesh: THREE.Group;
       baseX: number;
       baseY: number;
       activeBaseY: number;
@@ -9831,68 +8291,55 @@ export const RadiologyRoom3D: React.FC<RadiologyRoom3DProps> = ({
       hasPhone: boolean;
     }
 
-    // Shared Geometry Pool for Waiting Room Patients (saves GPU buffers on weak devices)
-    const waitGeo = {
-      pelvis: track(new THREE.CapsuleGeometry(0.14, 0.13, 8, 12)),
-      tunic: track(new THREE.CylinderGeometry(0.155, 0.21, 0.26, 14)),
-      chest: track(new THREE.CapsuleGeometry(0.16, 0.26, 10, 14)),
-      wCollar: track(new THREE.CapsuleGeometry(0.013, 0.1, 4, 6)),
-      neck: track(new THREE.CylinderGeometry(0.05, 0.062, 0.12, 14)),
-      head: track(new THREE.SphereGeometry(0.122, 18, 16)),
-      nose: track(new THREE.CapsuleGeometry(0.01, 0.025, 4, 6)),
-      lips: track(new THREE.CapsuleGeometry(0.0072, 0.028, 4, 6)),
-      ear: track(new THREE.SphereGeometry(0.022, 8, 6)),
-      sclera: track(new THREE.SphereGeometry(0.0155, 10, 8)),
-      iris: track(new THREE.SphereGeometry(0.0095, 8, 8)),
-      catchlight: track(new THREE.SphereGeometry(0.0022, 6, 6)),
-      eyelid: track(
-        new THREE.SphereGeometry(
-          0.0165,
-          8,
-          6,
-          0,
-          Math.PI * 2,
-          0,
-          Math.PI * 0.52
-        )
-      ),
-      brow: track(new THREE.CapsuleGeometry(0.005, 0.025, 4, 6)),
-      hairScalp: track(
-        new THREE.SphereGeometry(0.126, 16, 12, 0, Math.PI * 2, 0, Math.PI * 0.58)
-      ),
-      hairCrown: track(new THREE.CapsuleGeometry(0.062, 0.082, 8, 10)),
-      beard: track(
-        new THREE.SphereGeometry(
-          0.106,
-          12,
-          8,
-          -Math.PI * 0.45,
-          Math.PI * 0.9,
-          Math.PI * 0.55,
-          Math.PI * 0.42
-        )
-      ),
-      hijab: track(new THREE.SphereGeometry(0.135, 16, 12)),
-      hijabDrape: track(new THREE.CylinderGeometry(0.095, 0.16, 0.22, 14)),
-      longHair: track(new THREE.CapsuleGeometry(0.11, 0.22, 6, 10)),
-      bun: track(new THREE.SphereGeometry(0.062, 12, 10)),
-      bunTie: track(new THREE.TorusGeometry(0.05, 0.01, 6, 14)),
-      pigtail: track(new THREE.CapsuleGeometry(0.032, 0.105, 6, 10)),
-      scrunchie: track(new THREE.TorusGeometry(0.022, 0.01, 6, 12)),
-      fringeLock: track(new THREE.CapsuleGeometry(0.022, 0.05, 4, 8)),
-      uArm: track(new THREE.CapsuleGeometry(0.044, 0.19, 6, 10)),
-      fArm: track(new THREE.CapsuleGeometry(0.036, 0.18, 6, 10)),
-      hand: track(new THREE.CapsuleGeometry(0.024, 0.038, 4, 8)),
-      phone: track(new THREE.BoxGeometry(0.068, 0.01, 0.12)),
-      seatedThigh: track(new THREE.CapsuleGeometry(0.062, 0.29, 6, 10)),
-      seatedShin: track(new THREE.CapsuleGeometry(0.052, 0.34, 6, 10)),
-      seatedSole: track(new THREE.BoxGeometry(0.09, 0.024, 0.18)),
-      seatedShoe: track(new THREE.CapsuleGeometry(0.04, 0.09, 6, 10)),
-      standThigh: track(new THREE.CapsuleGeometry(0.064, 0.33, 6, 10)),
-      standShin: track(new THREE.CapsuleGeometry(0.052, 0.34, 6, 10)),
-      standSole: track(new THREE.BoxGeometry(0.09, 0.025, 0.185)),
-      standShoe: track(new THREE.CapsuleGeometry(0.042, 0.095, 6, 10)),
-    };
+    const phoneCanvas = document.createElement('canvas');
+    phoneCanvas.width = 128;
+    phoneCanvas.height = 256;
+    const pCtx = phoneCanvas.getContext('2d');
+    if (pCtx) {
+      const bg = pCtx.createLinearGradient(0, 0, 0, 256);
+      bg.addColorStop(0, '#0f172a');
+      bg.addColorStop(1, '#1e293b');
+      pCtx.fillStyle = bg;
+      pCtx.fillRect(0, 0, 128, 256);
+      // Status bar & header card
+      pCtx.fillStyle = '#38bdf8';
+      pCtx.fillRect(14, 18, 100, 34);
+      pCtx.fillStyle = 'rgba(255,255,255,0.88)';
+      pCtx.fillRect(20, 26, 56, 6);
+      pCtx.fillStyle = 'rgba(255,255,255,0.55)';
+      pCtx.fillRect(20, 38, 80, 4);
+      // Queue/message cards
+      [64, 114, 164].forEach((cy, ci) => {
+        pCtx.fillStyle = 'rgba(148,163,184,0.18)';
+        pCtx.fillRect(14, cy, 100, 40);
+        pCtx.fillStyle = ci === 0 ? '#34d399' : '#94a3b8';
+        pCtx.fillRect(20, cy + 10, 62, 6);
+        pCtx.fillStyle = 'rgba(226,232,240,0.45)';
+        pCtx.fillRect(20, cy + 22, 84, 5);
+      });
+    }
+    const phoneScreenTex = track(new THREE.CanvasTexture(phoneCanvas));
+    phoneScreenTex.colorSpace = THREE.SRGBColorSpace;
+    phoneScreenTex.needsUpdate = true;
+
+    const phoneBodyGeo = track(createRoundedBoxGeo(0.068, 0.0075, 0.136, 0.004, 0.002));
+    const phoneScreenGeo = track(new THREE.PlaneGeometry(0.06, 0.124));
+    const phoneBodyMat = track(
+      new THREE.MeshStandardMaterial({
+        color: 0x161b24,
+        roughness: 0.28,
+        metalness: 0.55,
+      })
+    );
+    const phoneScreenMat = track(
+      new THREE.MeshStandardMaterial({
+        map: phoneScreenTex,
+        emissiveMap: phoneScreenTex,
+        emissive: 0xe0f2fe,
+        emissiveIntensity: 0.28,
+        roughness: 0.14,
+      })
+    );
 
     const buildWaitingPatientRig = (
       x: number,
@@ -9900,525 +8347,42 @@ export const RadiologyRoom3D: React.FC<RadiologyRoom3DProps> = ({
       seated: boolean,
       hasPhone: boolean
     ): WaitingRig => {
-      const root = new THREE.Group();
-      const baseY = seated ? 0.51 : 0.96;
-      root.position.set(x, baseY, z);
-
-      const matSkin = track(
-        new THREE.MeshPhysicalMaterial({
-          color: 0xdba88a,
-          roughness: 0.56,
-          sheen: 0.28,
-          sheenRoughness: 0.72,
-          sheenColor: new THREE.Color(0xf6b89e),
-          bumpMap: sharedAnatomyMaps.skinBump,
-          bumpScale: 0.002,
-        })
-      );
-      const matHeadFace = track(
-        new THREE.MeshPhysicalMaterial({
-          color: 0xffffff,
-          roughness: 0.56,
-          sheen: 0.26,
-          sheenRoughness: 0.72,
-          sheenColor: new THREE.Color(0xf6b89e),
-          bumpMap: sharedAnatomyMaps.skinBump,
-          bumpScale: 0.0018,
-        })
-      );
-      const matTop = track(
-        new THREE.MeshPhysicalMaterial({
-          color: 0xffffff,
-          roughness: 0.84,
-          sheen: 0.4,
-          sheenRoughness: 0.85,
-          bumpMap: sharedAnatomyMaps.fabricBump,
-          bumpScale: 0.0036,
-        })
-      );
-      const matTopSolid = track(
-        new THREE.MeshPhysicalMaterial({
-          color: 0xffffff,
-          roughness: 0.85,
-          sheen: 0.38,
-          sheenRoughness: 0.85,
-          bumpMap: sharedAnatomyMaps.fabricBump,
-          bumpScale: 0.0034,
-        })
-      );
-      const matSleeve = track(
-        new THREE.MeshPhysicalMaterial({
-          color: 0xffffff,
-          roughness: 0.85,
-          sheen: 0.38,
-          sheenRoughness: 0.85,
-          bumpMap: sharedAnatomyMaps.fabricBump,
-          bumpScale: 0.0034,
-        })
-      );
-      const matForearmSleeve = track(
-        new THREE.MeshPhysicalMaterial({
-          color: 0xffffff,
-          roughness: 0.85,
-          sheen: 0.38,
-          sheenRoughness: 0.85,
-          bumpMap: sharedAnatomyMaps.fabricBump,
-          bumpScale: 0.0034,
-        })
-      );
-      const matAccent = track(
-        new THREE.MeshPhysicalMaterial({
-          color: 0x93c5fd,
-          roughness: 0.78,
-          sheen: 0.3,
-          sheenRoughness: 0.82,
-        })
-      );
-      const matBot = track(
-        new THREE.MeshPhysicalMaterial({
-          color: 0xffffff,
-          roughness: 0.86,
-          sheen: 0.32,
-          sheenRoughness: 0.86,
-          bumpMap: sharedAnatomyMaps.fabricBump,
-          bumpScale: 0.004,
-        })
-      );
-      const matHair = track(
-        new THREE.MeshPhysicalMaterial({
-          color: 0xffffff,
-          roughness: 0.46,
-          sheen: 0.54,
-          sheenRoughness: 0.48,
-          bumpMap: sharedAnatomyMaps.hairBump,
-          bumpScale: 0.0042,
-        })
-      );
-      const matHijab = track(
-        new THREE.MeshPhysicalMaterial({
-          color: 0xf8fafc,
-          roughness: 0.76,
-          sheen: 0.52,
-          sheenRoughness: 0.72,
-          bumpMap: sharedAnatomyMaps.fabricBump,
-          bumpScale: 0.0024,
-        })
-      );
-      const matHairAccessory = track(
-        new THREE.MeshPhysicalMaterial({
-          color: 0xf2b5bf,
-          roughness: 0.46,
-          sheen: 0.55,
-          sheenRoughness: 0.5,
-        })
-      );
-      const matShoe = track(
-        new THREE.MeshPhysicalMaterial({
-          color: 0x334155,
-          roughness: 0.44,
-          clearcoat: 0.14,
-          clearcoatRoughness: 0.48,
-        })
-      );
-      const matLips = track(
-        new THREE.MeshPhysicalMaterial({
-          color: 0xb56862,
-          roughness: 0.4,
-          clearcoat: 0.22,
-          clearcoatRoughness: 0.38,
-        })
-      );
-
-      const pelvis = new THREE.Mesh(waitGeo.pelvis, matBot);
-      pelvis.rotation.z = Math.PI / 2;
-      pelvis.scale.set(1, 1.04, 0.78);
-      pelvis.position.set(0, -0.02, 0);
-      root.add(pelvis);
-
-      const tunic = new THREE.Mesh(waitGeo.tunic, matTopSolid);
-      tunic.position.set(0, -0.04, 0);
-      tunic.visible = false;
-      root.add(tunic);
-
-      const spinePivot = new THREE.Group();
-      spinePivot.position.set(0, 0.04, 0);
-      root.add(spinePivot);
-
-      const chest = new THREE.Mesh(waitGeo.chest, matTop);
-      chest.scale.set(1.14, 1, 0.78);
-      chest.position.set(0, 0.19, 0);
-      chest.castShadow = !isSoftwareGl;
-      spinePivot.add(chest);
-
-      const collarMeshes: THREE.Mesh[] = [];
-      [-1, 1].forEach((side) => {
-        const wCollar = new THREE.Mesh(waitGeo.wCollar, matAccent);
-        wCollar.position.set(side * 0.05, 0.33, 0.105);
-        wCollar.rotation.set(0.32, 0, side * -0.45);
-        spinePivot.add(wCollar);
-        collarMeshes.push(wCollar);
+      const rig = createRealisticCharacterRig({
+        texAniso,
+        isLowPower,
+        isSoftwareGl,
+        maxDetailLod: 0,
+        lodDistances: isSoftwareGl ? [0, 2.8, 5.5] : [0, 3.8, 7.5],
+        track,
       });
+      const baseY = seated ? 0.565 : 1.004;
+      rig.root.position.set(x, baseY, z);
 
-      const hoodMesh = new THREE.Mesh(
-        track(new THREE.SphereGeometry(0.095, 10, 8)),
-        matSleeve
-      );
-      hoodMesh.scale.set(1.18, 0.68, 0.65);
-      hoodMesh.position.set(0, 0.35, -0.1);
-      hoodMesh.visible = false;
-      spinePivot.add(hoodMesh);
+      if (seated) {
+        rig.bones.leftThigh.rotation.x = -1.48;
+        rig.bones.leftShin.rotation.x = 1.48;
+        rig.bones.leftFoot.rotation.x = 0.04;
+        rig.bones.rightThigh.rotation.x = -1.48;
+        rig.bones.rightShin.rotation.x = 1.48;
+        rig.bones.rightFoot.rotation.x = 0.04;
+      }
 
-      const headGroup = new THREE.Group();
-      headGroup.position.set(0, 0.44, 0);
+      const phoneMesh = new THREE.Group();
+      const phoneChassis = new THREE.Mesh(phoneBodyGeo, phoneBodyMat);
+      phoneMesh.add(phoneChassis);
+      const phoneScreen = new THREE.Mesh(phoneScreenGeo, phoneScreenMat);
+      phoneScreen.rotation.x = -Math.PI / 2;
+      phoneScreen.position.y = 0.0041;
+      phoneMesh.add(phoneScreen);
+      phoneMesh.position.set(-0.01, -0.056, 0.014);
+      phoneMesh.rotation.set(-0.22, 0.05, 0.18);
+      phoneMesh.visible = hasPhone;
+      rig.sockets.leftWrist.add(phoneMesh);
 
-      const neck = new THREE.Mesh(waitGeo.neck, matSkin);
-      neck.position.y = 0.04;
-      headGroup.add(neck);
-
-      const head = new THREE.Mesh(waitGeo.head, matHeadFace);
-      head.scale.set(0.92, 1.06, 0.96);
-      head.position.set(0, 0.195, 0.01);
-      headGroup.add(head);
-
-      const primitiveFaceMeshes: THREE.Mesh[] = [];
-
-      const nose = new THREE.Mesh(waitGeo.nose, matSkin);
-      nose.rotation.x = -0.26;
-      nose.position.set(0, 0.188, 0.124);
-      headGroup.add(nose);
-      primitiveFaceMeshes.push(nose);
-
-      const lips = new THREE.Mesh(waitGeo.lips, matLips);
-      lips.rotation.z = Math.PI / 2;
-      lips.position.set(0, 0.142, 0.112);
-      headGroup.add(lips);
-      primitiveFaceMeshes.push(lips);
-
-      const eyelids: THREE.Mesh[] = [];
-      [-1, 1].forEach((side) => {
-        const ear = new THREE.Mesh(waitGeo.ear, matSkin);
-        ear.scale.set(0.45, 1.12, 0.72);
-        ear.position.set(side * 0.112, 0.192, 0.005);
-        headGroup.add(ear);
-
-        const sclera = new THREE.Mesh(waitGeo.sclera, matPatientEyeWhite);
-        sclera.scale.set(1.2, 0.78, 0.6);
-        sclera.position.set(side * 0.041, 0.214, 0.11);
-        headGroup.add(sclera);
-        primitiveFaceMeshes.push(sclera);
-
-        const iris = new THREE.Mesh(waitGeo.iris, matPatientIris);
-        iris.position.set(side * 0.041, 0.214, 0.118);
-        headGroup.add(iris);
-        primitiveFaceMeshes.push(iris);
-
-        const catchlight = new THREE.Mesh(waitGeo.catchlight, matEyeCatchlight);
-        catchlight.position.set(side * 0.041 + 0.003, 0.217, 0.126);
-        headGroup.add(catchlight);
-        primitiveFaceMeshes.push(catchlight);
-
-        const eyelid = new THREE.Mesh(waitGeo.eyelid, matSkin);
-        eyelid.scale.set(1.22, 0.88, 0.7);
-        eyelid.position.set(side * 0.041, 0.216, 0.111);
-        eyelid.rotation.x = -1.15;
-        headGroup.add(eyelid);
-        eyelids.push(eyelid);
-        primitiveFaceMeshes.push(eyelid);
-
-        const brow = new THREE.Mesh(waitGeo.brow, matHair);
-        brow.rotation.z = Math.PI / 2 - side * 0.12;
-        brow.position.set(side * 0.042, 0.236, 0.112);
-        headGroup.add(brow);
-        primitiveFaceMeshes.push(brow);
-      });
-
-      const hairScalp = new THREE.Mesh(waitGeo.hairScalp, matHair);
-      hairScalp.rotation.x = -0.3;
-      hairScalp.position.set(0, 0.21, -0.004);
-      headGroup.add(hairScalp);
-
-      const hairCrown = new THREE.Mesh(waitGeo.hairCrown, matHair);
-      hairCrown.scale.set(1.24, 0.6, 1.02);
-      hairCrown.rotation.x = 0.34;
-      hairCrown.position.set(0, 0.298, 0.028);
-      hairCrown.visible = false;
-      headGroup.add(hairCrown);
-
-      const beard = new THREE.Mesh(waitGeo.beard, matHair);
-      beard.rotation.y = Math.PI / 2;
-      beard.position.set(0, 0.176, 0.016);
-      beard.visible = false;
-      headGroup.add(beard);
-
-      const hijab = new THREE.Mesh(waitGeo.hijab, matHijab);
-      hijab.scale.set(0.96, 1.08, 1.02);
-      hijab.position.set(0, 0.2, -0.015);
-      hijab.visible = false;
-      headGroup.add(hijab);
-
-      const hijabDrape = new THREE.Mesh(waitGeo.hijabDrape, matHijab);
-      hijabDrape.position.set(0, 0.025, -0.004);
-      hijabDrape.visible = false;
-      headGroup.add(hijabDrape);
-
-      const longHair = new THREE.Mesh(waitGeo.longHair, matHair);
-      longHair.position.set(0, 0.08, -0.07);
-      longHair.visible = false;
-      headGroup.add(longHair);
-
-      const womanBun = new THREE.Group();
-      womanBun.visible = false;
-      const wBunBall = new THREE.Mesh(waitGeo.bun, matHair);
-      wBunBall.position.set(0, 0.155, -0.134);
-      womanBun.add(wBunBall);
-      const wBunTie = new THREE.Mesh(waitGeo.bunTie, matHairAccessory);
-      wBunTie.position.set(0, 0.158, -0.11);
-      womanBun.add(wBunTie);
-      headGroup.add(womanBun);
-
-      const girlPigtails = new THREE.Group();
-      girlPigtails.visible = false;
-      [-1, 1].forEach((side) => {
-        const sc = new THREE.Mesh(waitGeo.scrunchie, matHairAccessory);
-        sc.position.set(side * 0.125, 0.232, -0.022);
-        sc.rotation.y = side * 0.95;
-        girlPigtails.add(sc);
-        const tail = new THREE.Mesh(waitGeo.pigtail, matHair);
-        tail.position.set(side * 0.15, 0.172, -0.032);
-        tail.rotation.z = side * 0.25;
-        girlPigtails.add(tail);
-      });
-      headGroup.add(girlPigtails);
-
-      const boyFringe = new THREE.Group();
-      boyFringe.visible = false;
-      [
-        [-0.048, 0.272, 0.086, 0.3, 0.38],
-        [0, 0.28, 0.095, 0.28, 0.08],
-        [0.048, 0.272, 0.086, 0.3, -0.38],
-      ].forEach(([fx, fy, fz, rx, rz]) => {
-        const lock = new THREE.Mesh(waitGeo.fringeLock, matHair);
-        lock.position.set(fx, fy, fz);
-        lock.rotation.set(rx, 0, rz);
-        boyFringe.add(lock);
-      });
-      headGroup.add(boyFringe);
-
-      const afroGroup = new THREE.Group();
-      afroGroup.visible = false;
-      [
-        [0, 0.315, 0.01, 1.25],
-        [-0.072, 0.292, 0.01, 1.05],
-        [0.072, 0.292, 0.01, 1.05],
-        [0, 0.295, -0.065, 1.15],
-        [-0.085, 0.235, -0.02, 0.95],
-        [0.085, 0.235, -0.02, 0.95],
-      ].forEach(([ax, ay, az, sc]) => {
-        const puff = new THREE.Mesh(afroCurlGeo, matHair);
-        puff.position.set(ax, ay, az);
-        puff.scale.setScalar(sc);
-        afroGroup.add(puff);
-      });
-      headGroup.add(afroGroup);
-
-      const curlyBoyHairGroup = new THREE.Group();
-      curlyBoyHairGroup.visible = false;
-      [
-        [0, 0.324, 0.01, 1.25],
-        [-0.056, 0.318, 0.024, 1.08],
-        [0.056, 0.318, 0.024, 1.08],
-        [-0.092, 0.292, 0.01, 0.98],
-        [0.092, 0.292, 0.01, 0.98],
-        [0, 0.316, -0.052, 1.2],
-        [-0.062, 0.304, -0.048, 1.06],
-        [0.062, 0.304, -0.048, 1.06],
-        [-0.045, 0.296, 0.082, 0.92],
-        [0.004, 0.3, 0.088, 0.95],
-        [0.048, 0.294, 0.08, 0.92],
-        [-0.108, 0.242, -0.018, 0.9],
-        [0.108, 0.242, -0.018, 0.9],
-        [0, 0.268, -0.104, 1.18],
-        [-0.064, 0.256, -0.094, 1.04],
-        [0.064, 0.256, -0.094, 1.04],
-        [0, 0.205, -0.112, 1.1],
-        [-0.056, 0.198, -0.098, 0.95],
-        [0.056, 0.198, -0.098, 0.95],
-        [0, 0.154, -0.096, 0.9],
-      ].forEach(([cx, cy, cz, sc]) => {
-        const curl = new THREE.Mesh(curlyCoilGeo, matHair);
-        curl.position.set(cx, cy, cz);
-        curl.scale.setScalar(sc);
-        curlyBoyHairGroup.add(curl);
-      });
-      headGroup.add(curlyBoyHairGroup);
-
-      const glassesRect = new THREE.Group();
-      glassesRect.visible = false;
-      [-1, 1].forEach((side) => {
-        const rim = new THREE.Mesh(
-          track(new THREE.BoxGeometry(0.044, 0.028, 0.006)),
-          matGlassesRectFrame
-        );
-        rim.position.set(side * 0.041, 0.214, 0.125);
-        glassesRect.add(rim);
-      });
-      headGroup.add(glassesRect);
-
-      const glassesRound = new THREE.Group();
-      glassesRound.visible = false;
-      [-1, 1].forEach((side) => {
-        const rim = new THREE.Mesh(
-          track(new THREE.TorusGeometry(0.022, 0.0036, 6, 14)),
-          matGlassesRoundFrame
-        );
-        rim.position.set(side * 0.041, 0.214, 0.127);
-        glassesRound.add(rim);
-      });
-      headGroup.add(glassesRound);
-
-      spinePivot.add(headGroup);
-
-      // 2-Segment Articulated Arms + Optional Smartphone
-      const shoulderPivots: THREE.Group[] = [];
-      const elbowPivots: THREE.Group[] = [];
-      const forearmMeshes: THREE.Mesh[] = [];
-      let phoneMesh!: THREE.Mesh;
-
-      [1, -1].forEach((side) => {
-        const sPivot = new THREE.Group();
-        sPivot.position.set(side * 0.225, 0.34, 0);
-
-        const uArm = new THREE.Mesh(waitGeo.uArm, matSleeve);
-        uArm.position.set(0, -0.13, 0);
-        sPivot.add(uArm);
-
-        const ePivot = new THREE.Group();
-        ePivot.position.set(0, -0.25, 0);
-        sPivot.add(ePivot);
-
-        const fArm = new THREE.Mesh(waitGeo.fArm, matSkin);
-        fArm.position.set(0, -0.115, 0);
-        ePivot.add(fArm);
-        forearmMeshes.push(fArm);
-
-        const hand = new THREE.Mesh(waitGeo.hand, matSkin);
-        hand.position.set(0, -0.24, 0);
-        ePivot.add(hand);
-
-        if (side === 1) {
-          phoneMesh = new THREE.Mesh(
-            waitGeo.phone,
-            track(
-              new THREE.MeshStandardMaterial({
-                color: 0x0f172a,
-                emissive: 0x38bdf8,
-                emissiveIntensity: 0.75,
-                roughness: 0.2,
-              })
-            )
-          );
-          phoneMesh.position.set(-0.01, -0.245, 0.042);
-          phoneMesh.visible = hasPhone;
-          ePivot.add(phoneMesh);
-        }
-
-        spinePivot.add(sPivot);
-        shoulderPivots.push(sPivot);
-        elbowPivots.push(ePivot);
-      });
-
-      // Articulated Legs + Two-Tone Sneakers resting on floor
-      const legPivots: THREE.Group[] = [];
-      [1, -1].forEach((side) => {
-        const lPivot = new THREE.Group();
-        lPivot.position.set(side * 0.1, -0.06, 0);
-
-        if (seated) {
-          const thigh = new THREE.Mesh(waitGeo.seatedThigh, matBot);
-          thigh.rotation.x = Math.PI / 2;
-          thigh.position.set(0, -0.02, 0.17);
-          lPivot.add(thigh);
-
-          const shin = new THREE.Mesh(waitGeo.seatedShin, matBot);
-          shin.position.set(0, -0.23, 0.33);
-          lPivot.add(shin);
-
-          const sole = new THREE.Mesh(waitGeo.seatedSole, matClinicalWhite);
-          sole.position.set(0, -0.438, 0.385);
-          lPivot.add(sole);
-
-          const shoe = new THREE.Mesh(waitGeo.seatedShoe, matShoe);
-          shoe.rotation.x = Math.PI / 2;
-          shoe.scale.set(1, 1, 0.72);
-          shoe.position.set(0, -0.415, 0.385);
-          lPivot.add(shoe);
-        } else {
-          const thigh = new THREE.Mesh(waitGeo.standThigh, matBot);
-          thigh.position.set(0, -0.21, 0);
-          lPivot.add(thigh);
-
-          const shin = new THREE.Mesh(waitGeo.standShin, matBot);
-          shin.position.set(0, -0.61, 0);
-          lPivot.add(shin);
-
-          const sole = new THREE.Mesh(waitGeo.standSole, matClinicalWhite);
-          sole.position.set(0, -0.885, 0.055);
-          lPivot.add(sole);
-
-          const shoe = new THREE.Mesh(waitGeo.standShoe, matShoe);
-          shoe.rotation.x = Math.PI / 2;
-          shoe.scale.set(1, 1, 0.72);
-          shoe.position.set(0, -0.86, 0.055);
-          lPivot.add(shoe);
-        }
-
-        root.add(lPivot);
-        legPivots.push(lPivot);
-      });
-
-      waitingRoomGroup.add(root);
+      waitingRoomGroup.add(rig.root);
       return {
-        root,
-        spinePivot,
-        chest,
-        pelvis,
-        headGroup,
-        eyelids,
-        shoulderPivots,
-        elbowPivots,
-        legPivots,
+        rig,
         phoneMesh,
-        hairScalp,
-        hairCrown,
-        beard,
-        hijab,
-        hijabDrape,
-        longHair,
-        womanBun,
-        girlPigtails,
-        boyFringe,
-        tunic,
-        matSkin,
-        matHeadFace,
-        matTop,
-        matTopSolid,
-        matAccent,
-        matBot,
-        matHair,
-        matHijab,
-        matHairAccessory,
-        matSleeve,
-        matForearmSleeve,
-        matShoe,
-        matLips,
-        forearmMeshes,
-        collarMeshes,
-        primitiveFaceMeshes,
-        afroGroup,
-        curlyBoyHairGroup,
-        glassesRect,
-        glassesRound,
-        hoodMesh,
         baseX: x,
         baseY,
         activeBaseY: baseY,
@@ -10437,18 +8401,17 @@ export const RadiologyRoom3D: React.FC<RadiologyRoom3DProps> = ({
 
     const applyWaitingPatients = () => {
       const list = waitingPatientsRef.current;
-      waitingPatientRigs.forEach((rig, idx) => {
+      waitingPatientRigs.forEach((entry, idx) => {
         const info = list[idx];
-        rig.root.visible = Boolean(info);
+        entry.rig.root.visible = Boolean(info);
         if (!info) return;
 
-        const profile = resolvePatientVisualProfile({
+        const profile = entry.rig.applyProfile({
           id: info.id,
           gender: info.gender,
           age: info.age,
           isPregnant: info.isPregnant,
         });
-        const pTex = getRealisticPatientTextures(profile, texAniso);
 
         const isPed = profile.isPediatric;
         const isFemale = profile.isFemale;
@@ -10457,115 +8420,13 @@ export const RadiologyRoom3D: React.FC<RadiologyRoom3DProps> = ({
           : isFemale
             ? 0.935
             : 1.0;
-        rig.root.scale.setScalar(waitScale);
-        rig.activeBaseY = rig.seated ? 0.51 : 0.96 * waitScale;
-        rig.root.position.y = rig.activeBaseY;
-        rig.headGroup.scale.setScalar(isPed ? 1.13 : 1.0);
-
-        rig.primitiveFaceMeshes.forEach((m) => {
-          m.visible = true;
-        });
-
-        rig.matSkin.color.setHex(profile.skinHex);
-        rig.matHeadFace.color.setHex(0xffffff);
-        rig.matHeadFace.map = pTex.headSkinTex;
-        rig.matHeadFace.needsUpdate = true;
-        rig.matLips.color.setHex(profile.lipHex);
-
-        rig.matTop.color.setHex(0xffffff);
-        rig.matTop.map = pTex.torsoTex;
-        rig.matTop.needsUpdate = true;
-        rig.matTopSolid.color.setHex(0xffffff);
-        rig.matTopSolid.map = pTex.torsoSolidTex;
-        rig.matTopSolid.needsUpdate = true;
-        rig.matSleeve.color.setHex(0xffffff);
-        rig.matSleeve.map = pTex.sleeveTex;
-        rig.matSleeve.needsUpdate = true;
-        rig.matForearmSleeve.color.setHex(0xffffff);
-        rig.matForearmSleeve.map = pTex.forearmTex;
-        rig.matForearmSleeve.needsUpdate = true;
-        rig.matBot.color.setHex(0xffffff);
-        rig.matBot.map = pTex.pantsTex;
-        rig.matBot.needsUpdate = true;
-        rig.matHair.color.setHex(0xffffff);
-        rig.matHair.map = pTex.hairTex;
-        rig.matHair.needsUpdate = true;
-
-        rig.matAccent.color.setHex(profile.accentHex);
-        rig.matHijab.color.setHex(profile.hijabHex);
-        rig.matHairAccessory.color.setHex(profile.hairAccessoryHex);
-        rig.matShoe.color.setHex(profile.shoeUpperHex);
-
-        rig.chest.scale.set(
-          isPed ? (isFemale ? 0.96 : 1.02) : isFemale ? 0.95 : 1.18,
-          isFemale || isPed ? 0.96 : 1.0,
-          isFemale ? 0.76 : 0.82
-        );
-        rig.tunic.visible = profile.hasTunicSkirt;
-        rig.hoodMesh.visible = profile.hasHood;
-        rig.collarMeshes.forEach((c) => {
-          c.visible = profile.hasTailoredCollar;
-        });
-        rig.forearmMeshes.forEach((f) => {
-          f.material = profile.hasLongSleeves
-            ? rig.matForearmSleeve
-            : rig.matSkin;
-        });
-
-        rig.hairScalp.visible = false;
-        rig.hairCrown.visible = false;
-        rig.hijab.visible = false;
-        rig.hijabDrape.visible = false;
-        rig.longHair.visible = false;
-        rig.womanBun.visible = false;
-        rig.girlPigtails.visible = false;
-        rig.boyFringe.visible = false;
-        rig.afroGroup.visible = false;
-        rig.curlyBoyHairGroup.visible = false;
-
-        switch (profile.hairStyle) {
-          case 'man_side_part':
-            rig.hairScalp.visible = true;
-            rig.hairCrown.visible = true;
-            break;
-          case 'man_textured_short':
-          case 'boy_swept_fringe':
-            rig.hairScalp.visible = true;
-            rig.boyFringe.visible = true;
-            break;
-          case 'man_senior_silver':
-            rig.hairScalp.visible = true;
-            break;
-          case 'woman_hijab':
-            rig.hijab.visible = true;
-            rig.hijabDrape.visible = true;
-            break;
-          case 'woman_long_layered':
-          case 'girl_clip_bob':
-            rig.hairScalp.visible = true;
-            rig.longHair.visible = true;
-            break;
-          case 'woman_low_bun':
-            rig.hairScalp.visible = true;
-            rig.womanBun.visible = true;
-            break;
-          case 'boy_soft_curls':
-            rig.hairScalp.visible = true;
-            rig.curlyBoyHairGroup.visible = true;
-            break;
-          case 'girl_pigtails':
-            rig.hairScalp.visible = true;
-            rig.girlPigtails.visible = true;
-            break;
-        }
-
-        rig.beard.visible = profile.hasBeard;
-        rig.glassesRect.visible =
-          profile.hasGlasses && profile.glassesStyle === 'rect';
-        rig.glassesRound.visible =
-          profile.hasGlasses && profile.glassesStyle === 'round';
+        entry.rig.root.scale.setScalar(waitScale);
+        entry.activeBaseY = entry.seated
+          ? 0.565 * waitScale + 0.08 * (1 - waitScale)
+          : 1.004 * waitScale;
+        entry.rig.root.position.y = entry.activeBaseY;
         // Younger children don't stare at smartphones in the waiting room
-        rig.phoneMesh.visible = rig.hasPhone && !isPed;
+        entry.phoneMesh.visible = entry.hasPhone && !isPed;
       });
     };
 
@@ -10751,10 +8612,7 @@ export const RadiologyRoom3D: React.FC<RadiologyRoom3DProps> = ({
       _pointerNdc.x = ((pt.x - rect.left) / rect.width) * 2 - 1;
       _pointerNdc.y = -((pt.y - rect.top) / rect.height) * 2 + 1;
       usBodyRaycaster.setFromCamera(_pointerNdc, camera);
-      const targets: THREE.Object3D[] = pPregnantBelly.visible
-        ? [pPregnantBelly, usBodyTouchMesh]
-        : [usBodyTouchMesh];
-      const hits = usBodyRaycaster.intersectObjects(targets, false);
+      const hits = usBodyRaycaster.intersectObject(usBodyTouchMesh, false);
       if (hits.length === 0) return null;
       pSpinePivot.updateWorldMatrix(true, false);
       pSpinePivot.worldToLocal(_usLocalHit.copy(hits[0].point));
@@ -11698,67 +9556,65 @@ export const RadiologyRoom3D: React.FC<RadiologyRoom3DProps> = ({
           ? 1.25 + Math.sin(elapsed * 16) * 0.25
           : 0.85;
 
-      // Lifelike idle breathing, blinking, phone glances & weight-shifting in Waiting Room (throttled for low CPU usage)
+      // Lifelike skeletal idle breathing, blinking, phone glances & weight-shifting in Waiting Room + LOD update
       const waitStride = runtimeLowSpec ? 4 : 2;
       if (frameCounter % waitStride === 0) {
         const rigDelta = Math.min(delta * waitStride, 0.09);
-        waitingPatientRigs.forEach((rig, idx) => {
+        waitingPatientRigs.forEach((entry, idx) => {
+          const {rig} = entry;
           if (!rig.root.visible) return;
+          rig.updateLod(camera, runtimeLowSpec ? 2 : 0);
+
           const phase = elapsed * 1.35 + idx * 1.7;
           const blinkCycle = (elapsed + idx * 1.15) % 4.1;
           const isBlinking = blinkCycle > 3.92;
-          rig.eyelids.forEach((lid) => {
-            lid.rotation.x = THREE.MathUtils.damp(
-              lid.rotation.x,
-              isBlinking ? 0.62 : -1.15,
-              28,
-              rigDelta
-            );
-          });
+          rig.setBlink(isBlinking, rigDelta);
+          rig.setChestBreath(Math.sin(phase * 1.1));
 
-          rig.spinePivot.rotation.x = rig.hasPhone
-            ? 0.06 + Math.sin(phase) * 0.012
+          rig.bones.spine.rotation.x = entry.hasPhone
+            ? 0.055 + Math.sin(phase) * 0.012
             : Math.sin(phase) * 0.014;
-          rig.chest.scale.z = 0.78 + Math.sin(phase * 1.1) * 0.022;
 
-          if (rig.hasPhone) {
+          if (entry.hasPhone) {
             const checkPhone = Math.sin(phase * 0.45) > -0.35;
-            rig.headGroup.rotation.x = THREE.MathUtils.damp(
-              rig.headGroup.rotation.x,
+            rig.bones.head.rotation.x = THREE.MathUtils.damp(
+              rig.bones.head.rotation.x,
               checkPhone ? 0.28 : -0.04,
               5,
               rigDelta
             );
-            rig.headGroup.rotation.y = THREE.MathUtils.damp(
-              rig.headGroup.rotation.y,
+            rig.bones.head.rotation.y = THREE.MathUtils.damp(
+              rig.bones.head.rotation.y,
               checkPhone ? 0.14 : Math.sin(phase * 0.5) * 0.22,
               4,
               rigDelta
             );
-            rig.shoulderPivots[0].rotation.set(-0.62, 0.15, -0.08);
-            rig.elbowPivots[0].rotation.set(-1.35, 0, -0.18);
-            rig.shoulderPivots[1].rotation.set(
-              rig.seated ? -0.32 : 0.05,
+            rig.bones.leftUpperArm.rotation.set(-0.62, 0.15, -0.08);
+            rig.bones.leftForearm.rotation.set(-1.32, 0, -0.18);
+            rig.bones.leftHand.rotation.set(0.2, 0.12, -0.32);
+            rig.bones.rightUpperArm.rotation.set(
+              entry.seated ? -0.32 : 0.05,
               0,
-              rig.seated ? 0.14 : -0.08
+              entry.seated ? 0.14 : -0.08
             );
-            rig.elbowPivots[1].rotation.set(rig.seated ? -0.82 : -0.22, 0, 0);
+            rig.bones.rightForearm.rotation.set(entry.seated ? -0.82 : -0.22, 0, 0);
           } else {
-            rig.headGroup.rotation.x = Math.sin(phase * 0.42) * 0.05;
-            rig.headGroup.rotation.y = Math.sin(phase * 0.52) * 0.24;
-            rig.shoulderPivots[0].rotation.set(-0.35, 0, 0.1);
-            rig.elbowPivots[0].rotation.set(-0.92, 0, -0.2);
-            rig.shoulderPivots[1].rotation.set(-0.35, 0, -0.1);
-            rig.elbowPivots[1].rotation.set(-0.92, 0, 0.2);
+            rig.bones.head.rotation.x = Math.sin(phase * 0.42) * 0.05;
+            rig.bones.head.rotation.y = Math.sin(phase * 0.52) * 0.24;
+            rig.bones.leftUpperArm.rotation.set(-0.35, 0, 0.1);
+            rig.bones.leftForearm.rotation.set(-0.92, 0, -0.2);
+            rig.bones.leftHand.rotation.set(0, 0, 0);
+            rig.bones.rightUpperArm.rotation.set(-0.35, 0, -0.1);
+            rig.bones.rightForearm.rotation.set(-0.92, 0, 0.2);
           }
 
-          if (!rig.seated) {
-            const sway = Math.sin(phase * 0.6) * 0.028;
-            rig.root.position.x = rig.baseX + sway;
+          if (!entry.seated) {
+            const sway = Math.sin(phase * 0.6) * 0.025;
+            rig.root.position.x = entry.baseX + sway;
             rig.root.position.y =
-              rig.activeBaseY + Math.abs(Math.sin(phase * 0.6)) * 0.008;
-            rig.legPivots[0].rotation.z = -sway * 1.1;
-            rig.legPivots[1].rotation.z = -sway * 1.1;
+              entry.activeBaseY + Math.abs(Math.sin(phase * 0.6)) * 0.006;
+            rig.bones.leftThigh.rotation.z = -sway * 1.05;
+            rig.bones.rightThigh.rotation.z = -sway * 1.05;
           }
         });
       }
@@ -12345,26 +10201,20 @@ export const RadiologyRoom3D: React.FC<RadiologyRoom3DProps> = ({
         obliqueWedgeMesh.position.z = posture === 'TABLE_RPO' ? -0.05 : 0.05;
       }
 
-      // Blinking Eyelids (quick natural blink every ~3.9s)
+      // Update Hero Patient LOD & Blinking Eyelids (quick natural blink every ~3.9s)
+      if (patientWorldAnchor.visible) {
+        patientRig.updateLod(camera, runtimeLowSpec ? 1 : 0);
+      }
       const pBlinkPhase = elapsed % 3.9;
       const pBlinking = pBlinkPhase > 3.81;
-      eyelidMeshes.forEach((lid) => {
-        lid.rotation.x = THREE.MathUtils.damp(
-          lid.rotation.x,
-          pBlinking ? 0.62 : -1.15,
-          30,
-          delta
-        );
-      });
+      patientRig.setBlink(pBlinking, delta);
 
-      // Talking Lips + Realistic Head Orientation per Posture / Region
-      const talkOsc = isSpeaking ? Math.abs(Math.sin(elapsed * 14.5)) : 0;
-      pLips.scale.y = THREE.MathUtils.damp(
-        pLips.scale.y,
-        1 + talkOsc * 0.85,
-        24,
-        delta
-      );
+      // Morph-Target Realistic Speech Lip-Sync + Natural Head Orientation per Posture / Region
+      const talkOsc = isSpeaking
+        ? Math.abs(Math.sin(elapsed * 13.5)) * 0.72 +
+          Math.abs(Math.sin(elapsed * 21.0)) * 0.28
+        : 0;
+      patientRig.setSpeechOpen(talkOsc, delta);
 
       let headGoalY = isSpeaking
         ? Math.sin(elapsed * 2.6) * 0.14
@@ -12414,20 +10264,20 @@ export const RadiologyRoom3D: React.FC<RadiologyRoom3DProps> = ({
         }
       }
 
-      pHeadGroup.rotation.y = THREE.MathUtils.damp(
-        pHeadGroup.rotation.y,
+      patientRig.bones.head.rotation.y = THREE.MathUtils.damp(
+        patientRig.bones.head.rotation.y,
         headGoalY,
         6.5,
         delta
       );
-      pHeadGroup.rotation.x = THREE.MathUtils.damp(
-        pHeadGroup.rotation.x,
+      patientRig.bones.head.rotation.x = THREE.MathUtils.damp(
+        patientRig.bones.head.rotation.x,
         headGoalX,
         6.5,
         delta
       );
-      pHeadGroup.rotation.z = THREE.MathUtils.damp(
-        pHeadGroup.rotation.z,
+      patientRig.bones.head.rotation.z = THREE.MathUtils.damp(
+        patientRig.bones.head.rotation.z,
         headGoalZ,
         6.5,
         delta
@@ -12435,20 +10285,22 @@ export const RadiologyRoom3D: React.FC<RadiologyRoom3DProps> = ({
 
       // Physiological Breathing + Spine Micro-Motion (pauses on breath hold!)
       const breathWave = patientPreppedRef.current ? 0 : Math.sin(elapsed * 2.25);
-      pChestGroup.scale.set(
-        1 + breathWave * 0.018,
-        1,
-        1 + breathWave * 0.032
-      );
-      pSpinePivot.rotation.x = THREE.MathUtils.damp(
-        pSpinePivot.rotation.x,
+      patientRig.setChestBreath(breathWave);
+      patientRig.bones.spine.rotation.x = THREE.MathUtils.damp(
+        patientRig.bones.spine.rotation.x,
         activeStride * 0.045 + sitBlend * 0.08 + breathWave * 0.012,
         6,
         delta
       );
-      pSpinePivot.rotation.y = THREE.MathUtils.damp(
-        pSpinePivot.rotation.y,
+      patientRig.bones.spine.rotation.y = THREE.MathUtils.damp(
+        patientRig.bones.spine.rotation.y,
         Math.sin(activeCycle) * 0.06 * activeStride,
+        8,
+        delta
+      );
+      patientRig.bones.hips.rotation.y = THREE.MathUtils.damp(
+        patientRig.bones.hips.rotation.y,
+        -Math.sin(activeCycle) * 0.05 * activeStride,
         8,
         delta
       );
@@ -12584,10 +10436,17 @@ export const RadiologyRoom3D: React.FC<RadiologyRoom3DProps> = ({
           }
         }
 
-        const breathLift = breathWave * 0.004;
-        sPivot.position.y = THREE.MathUtils.damp(
-          sPivot.position.y,
-          0.39 + sYOffset + breathLift,
+        const breathLift = breathWave * 0.003;
+        const cBone = claviclePivots[idx];
+        cBone.position.y = THREE.MathUtils.damp(
+          cBone.position.y,
+          0.09 + sYOffset + breathLift,
+          7.5,
+          delta
+        );
+        cBone.rotation.z = THREE.MathUtils.damp(
+          cBone.rotation.z,
+          sideSign * (sYOffset * 1.4 + (sX < -1.8 ? 0.22 : 0)),
           7.5,
           delta
         );
@@ -12908,7 +10767,7 @@ export const RadiologyRoom3D: React.FC<RadiologyRoom3DProps> = ({
       if (bubbleEl) {
         if (patientSpeechRef.current && patientWorldAnchor.visible) {
           pHeadGroup.getWorldPosition(_headWorldPos);
-          _headWorldPos.y += isErect ? 0.54 : 0.44;
+          _headWorldPos.y += isErect ? 0.48 : 0.38;
           _headProj.copy(_headWorldPos).project(camera);
           const cw = container?.clientWidth || 0;
           const ch = container?.clientHeight || 0;
