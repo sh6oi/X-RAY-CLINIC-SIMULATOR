@@ -509,7 +509,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                   </span>
                 </div>
                 <div className="flex items-center justify-between">
-                  <span>{isAr ? 'مكافآت اليوم ($100)' : 'Daily $100 Claims'}</span>
+                  <span>{isAr ? 'مكافآت اليوم ($250)' : 'Daily $250 Claims'}</span>
                   <span className="font-mono-num tabular-nums text-emerald-400">
                     {globalStats.dailyClaims24h}
                   </span>
@@ -778,7 +778,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                         {
                           id: 'DAILY_CLAIMED',
                           ar: 'استلموا مكافأة اليوم',
-                          en: 'Claimed Daily $100',
+                          en: 'Claimed Daily $250',
                         },
                       ] as const
                     ).map((tab) => (
@@ -863,7 +863,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                             {isAr ? 'تحدي 100' : 'Ch. 100'}
                           </th>
                           <th className="py-2.5 px-3 text-start">
-                            {isAr ? 'المكافأة اليومية' : 'Daily $100'}
+                            {isAr ? 'المكافأة اليومية' : 'Daily $250'}
                           </th>
                           <th className="py-2.5 px-3 text-start">
                             {isAr ? 'آخر نشاط' : 'Last Active'}
@@ -1448,7 +1448,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                       </div>
                       <div className="flex justify-between">
                         <span className="text-slate-400">
-                          {isAr ? 'آخر مكافأة يومية ($100)' : 'Last $100 Daily Claim'}
+                          {isAr ? 'آخر مكافأة يومية ($250)' : 'Last $250 Daily Claim'}
                         </span>
                         <span className="font-mono-num tabular-nums text-slate-200">
                           {selectedUser.save?.dailyLastClaimTimestamp

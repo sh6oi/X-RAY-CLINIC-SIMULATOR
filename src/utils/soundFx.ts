@@ -113,6 +113,49 @@ class SoundEffects {
       // Ignore audio failures
     }
   }
+
+  public playSlapPush() {
+    const ctx = this.getContext();
+    if (!ctx) return;
+    try {
+      const now = ctx.currentTime;
+      // 1) Crisp filtered noise transient for slap impact
+      const bufLen = Math.max(1, Math.floor(ctx.sampleRate * 0.08));
+      const buffer = ctx.createBuffer(1, bufLen, ctx.sampleRate);
+      const data = buffer.getChannelData(0);
+      for (let i = 0; i < bufLen; i++) {
+        data[i] = (Math.random() * 2 - 1) * Math.exp(-i / (bufLen * 0.28));
+      }
+      const noise = ctx.createBufferSource();
+      noise.buffer = buffer;
+      const bp = ctx.createBiquadFilter();
+      bp.type = 'bandpass';
+      bp.frequency.setValueAtTime(1450, now);
+      bp.Q.setValueAtTime(1.2, now);
+      const nGain = ctx.createGain();
+      nGain.gain.setValueAtTime(0.18, now);
+      nGain.gain.exponentialRampToValueAtTime(0.001, now + 0.075);
+      noise.connect(bp);
+      bp.connect(nGain);
+      nGain.connect(ctx.destination);
+      noise.start(now);
+
+      // 2) Short punchy low thud for shove feedback
+      const osc = ctx.createOscillator();
+      const oGain = ctx.createGain();
+      osc.type = 'triangle';
+      osc.frequency.setValueAtTime(175, now);
+      osc.frequency.exponentialRampToValueAtTime(58, now + 0.12);
+      oGain.gain.setValueAtTime(0.14, now);
+      oGain.gain.exponentialRampToValueAtTime(0.001, now + 0.13);
+      osc.connect(oGain);
+      oGain.connect(ctx.destination);
+      osc.start(now);
+      osc.stop(now + 0.14);
+    } catch {
+      // Ignore audio failures
+    }
+  }
 }
 
 export const soundFx = new SoundEffects();

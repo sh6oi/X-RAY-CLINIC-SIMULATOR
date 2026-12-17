@@ -399,6 +399,14 @@ export interface PlayerSkinConfig {
   shoeColor: number; // 0..4
 }
 
+export interface CoopPlayerShoveEvent {
+  id: string;
+  targetUid: string;
+  dx: number;
+  dz: number;
+  ts: number;
+}
+
 export interface RemotePlayerPresence {
   uid: string;
   name: string;
@@ -413,6 +421,7 @@ export interface RemotePlayerPresence {
   online: boolean;
   lastSeen: number;
   isHost?: boolean;
+  lastShove?: CoopPlayerShoveEvent;
 }
 
 export interface SharedRoomMeta {

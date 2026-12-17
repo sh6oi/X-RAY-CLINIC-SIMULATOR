@@ -172,6 +172,7 @@ import {
   leaveSharedRoom,
   normalizeRoomCode,
   openHostSharedRoom,
+  pushSharedPlayerShove,
   pushSharedPlayerSkin,
   pushSharedPlayerTransform,
   pushSharedRoomSave,
@@ -526,6 +527,13 @@ export default function App() {
   const [remotePlayers, setRemotePlayers] = useState<RemotePlayerPresence[]>(
     []
   );
+  const [incomingCoopShove, setIncomingCoopShove] = useState<{
+    id: string;
+    dx: number;
+    dz: number;
+    attackerName: string;
+  } | null>(null);
+  const lastHandledCoopShoveIdRef = useRef<string>('');
   const [coopCodeCopied, setCoopCodeCopied] = useState<boolean>(false);
 
   // Toast message
@@ -1966,9 +1974,11 @@ export default function App() {
       coopRoomCodeRef.current = null;
       coopIsHostRef.current = false;
       prevPartnerUidsRef.current = [];
+      lastHandledCoopShoveIdRef.current = '';
       setCoopRoomCode(null);
       setCoopIsHost(false);
       setRemotePlayers([]);
+      setIncomingCoopShove(null);
       setCoopError(null);
       setCoopPermDenied(false);
 
@@ -2078,6 +2088,11 @@ export default function App() {
         (p) => p && p.uid && p.uid !== myUid && p.online
       );
       prevPartnerUidsRef.current = others.map((p) => p.uid);
+      const existingShoveId =
+        others.find((p) => p.lastShove?.targetUid === myUid)?.lastShove?.id ??
+        '';
+      lastHandledCoopShoveIdRef.current = existingShoveId;
+      setIncomingCoopShove(null);
       setRemotePlayers(others);
 
       setPcOpen(false);
@@ -2412,6 +2427,41 @@ export default function App() {
     []
   );
 
+  const handleShovePartner = useCallback(
+    (targetUid: string, dx: number, dz: number, tooFar?: boolean) => {
+      if (tooFar) {
+        soundFx.playError();
+        showToast(
+          isAr
+            ? 'اقترب قليلاً من صديقك لضربه!'
+            : 'Move a bit closer to hit your partner!'
+        );
+        return;
+      }
+      const code = coopRoomCodeRef.current;
+      const uid = latestUidRef.current;
+      if (!code || !uid) return;
+      const now = getServerNowMs();
+      const shoveId = `${uid}_${now}_${Math.random().toString(36).slice(2, 6)}`;
+      soundFx.playSlapPush();
+      pushSharedPlayerShove(code, uid, {
+        id: shoveId,
+        targetUid,
+        dx,
+        dz,
+        ts: now,
+      });
+      const partner = remotePlayers.find((p) => p.uid === targetUid);
+      const partnerName = partner?.name || (isAr ? 'صديقك' : 'your partner');
+      showToast(
+        isAr
+          ? `قمت بضرب ${partnerName} ودفعه مسافة قليلة!`
+          : `You hit ${partnerName} and pushed them back slightly!`
+      );
+    },
+    [isAr, remotePlayers, showToast]
+  );
+
   // Real-time Firebase RTDB listener for active shared clinic room
   useEffect(() => {
     const uid = techProfile?.uid;
@@ -2440,6 +2490,27 @@ export default function App() {
               isArRef.current
                 ? `انضم ${p.name} إلى العيادة المشتركة!`
                 : `${p.name} joined the shared clinic!`
+            );
+          }
+          if (
+            p.lastShove &&
+            p.lastShove.targetUid === uid &&
+            p.lastShove.id &&
+            p.lastShove.id !== lastHandledCoopShoveIdRef.current &&
+            Math.abs(getServerNowMs() - p.lastShove.ts) < 20_000
+          ) {
+            lastHandledCoopShoveIdRef.current = p.lastShove.id;
+            setIncomingCoopShove({
+              id: p.lastShove.id,
+              dx: p.lastShove.dx,
+              dz: p.lastShove.dz,
+              attackerName: p.name,
+            });
+            soundFx.playSlapPush();
+            showToastRef.current(
+              isArRef.current
+                ? `${p.name} قام بضربك ودفعك قليلاً!`
+                : `${p.name} hit and pushed you back slightly!`
             );
           }
         }
@@ -2747,7 +2818,22 @@ export default function App() {
 
   const handleTechZoneChange = useCallback(
     (loc: TechLocation) => {
+      techLocationRef.current = loc;
       setTechLocation(loc);
+      const code = coopRoomCodeRef.current;
+      const uid = latestUidRef.current;
+      if (code && uid) {
+        const t = localTransformRef.current;
+        pushSharedPlayerTransform(code, uid, {
+          x: t.x,
+          y: t.y,
+          z: t.z,
+          yaw: t.yaw,
+          pitch: t.pitch,
+          location: loc,
+          moving: true,
+        });
+      }
       if (loc === 'BOOTH') {
         setUsConsoleOpen(false);
         showToast(
@@ -3688,6 +3774,23 @@ export default function App() {
       return;
     }
 
+    if (coopRoomCode && remotePlayers.length > 0) {
+      const partner = remotePlayers[0];
+      const partnerSafeInBooth =
+        partner.location === 'BOOTH' &&
+        partner.z >= 2.15 &&
+        partner.x <= -0.52;
+      if (!partnerSafeInBooth) {
+        soundFx.playError();
+        showToast(
+          isAr
+            ? `سلامة إشعاعية: لا يمكن إطلاق الجرعة! صديقك (${partner.name}) ما زال في غرفة المريض — يجب أن يعود إلى غرفة التحكم معك أولاً.`
+            : `Radiation Safety: Cannot expose! Your partner (${partner.name}) is still in the exam room — they must return to the Control Booth with you first.`
+        );
+        return;
+      }
+    }
+
     if (!cassetteReady) {
       soundFx.playError();
       showToast(
@@ -4477,11 +4580,21 @@ export default function App() {
                     ? 'الكاسيت في البكي الواقف'
                     : 'Cassette in Wall Bucky';
 
+  const activeCoopPartner =
+    coopRoomCode && remotePlayers.length > 0 ? remotePlayers[0] : null;
+  const coopPartnerInBooth =
+    !activeCoopPartner ||
+    (activeCoopPartner.location === 'BOOTH' &&
+      activeCoopPartner.z >= 2.15 &&
+      activeCoopPartner.x <= -0.52);
+
   return (
     <div className="app-landscape-stage">
       <div className="hud-play-root relative w-full h-[var(--stage-h,100vh)] overflow-hidden bg-[#09111C] text-slate-100 select-none">
         {/* FULL-SCREEN 3D RADIOLOGY CLINIC */}
         <RadiologyRoom3D
+          key={coopRoomCode ? 'coop-expanded-room' : 'solo-room'}
+          isExpandedCoopRoom={Boolean(coopRoomCode)}
           patient={activePatient}
           waitingPatients={queue
             .filter((p) => p.id !== activePatient?.id)
@@ -4533,6 +4646,8 @@ export default function App() {
           ownedUpgrades={save.ownedUpgrades}
           joystickRef={joystickRef}
           remotePlayers={coopRoomCode ? remotePlayers : undefined}
+          incomingShove={coopRoomCode ? incomingCoopShove : null}
+          onShovePartner={coopRoomCode ? handleShovePartner : undefined}
           onLocalTransformChange={
             coopRoomCode ? handleLocalTransformChange : undefined
           }
@@ -4922,14 +5037,35 @@ export default function App() {
                   <Copy className="w-3 h-3 text-emerald-300" />
                 )}
               </button>
-              <span className="text-slate-300">
-                {remotePlayers.length > 0
-                  ? isAr
-                    ? `الشريك: ${remotePlayers[0].name}`
-                    : `Partner: ${remotePlayers[0].name}`
-                  : isAr
-                    ? 'بانتظار دخول صديقك...'
-                    : 'Waiting for friend...'}
+              <span className="text-slate-300 flex items-center gap-1.5">
+                {activeCoopPartner ? (
+                  <>
+                    <span>
+                      {isAr
+                        ? `الشريك: ${activeCoopPartner.name}`
+                        : `Partner: ${activeCoopPartner.name}`}
+                    </span>
+                    <span
+                      className={`px-1.5 py-0.5 rounded text-[10px] font-bold border ${
+                        coopPartnerInBooth
+                          ? 'bg-emerald-500/20 border-emerald-400/50 text-emerald-200'
+                          : 'bg-amber-500/20 border-amber-400/50 text-amber-200'
+                      }`}
+                    >
+                      {coopPartnerInBooth
+                        ? isAr
+                          ? 'في التحكم ✓'
+                          : 'In Booth ✓'
+                        : isAr
+                          ? 'في غرفة المريض'
+                          : 'In Exam Room'}
+                    </span>
+                  </>
+                ) : isAr ? (
+                  'بانتظار دخول صديقك...'
+                ) : (
+                  'Waiting for friend...'
+                )}
               </span>
               <button
                 type="button"
@@ -5077,6 +5213,9 @@ export default function App() {
           xrayCenterAccuracyPct={xrayCenterMetrics.accuracyPct}
           xraySidCm={selectedSidCm}
           recommendedSidCm={recommendedSidCm}
+          coopPartnerPresent={Boolean(activeCoopPartner)}
+          coopPartnerInBooth={coopPartnerInBooth}
+          coopPartnerName={activeCoopPartner?.name}
           onClose={() => setConsoleOpen(false)}
         />
       )}

@@ -11,6 +11,7 @@ import {rtdb, getServerNowMs} from './firebase';
 import {sanitizePlayerSkin} from './data/playerSkins';
 import type {
   ClinicSaveState,
+  CoopPlayerShoveEvent,
   PlayerSkinConfig,
   RemotePlayerPresence,
   SharedRoomMeta,
@@ -381,6 +382,19 @@ export function pushSharedPlayerSkin(
   if (!code || !uid) return;
   void update(ref(rtdb, `sharedRooms/${code}/players/${uid}`), {
     skin: stripUndefined(sanitizePlayerSkin(skin)),
+    lastSeen: getServerNowMs(),
+  }).catch(() => {});
+}
+
+export function pushSharedPlayerShove(
+  roomCode: string,
+  attackerUid: string,
+  shove: CoopPlayerShoveEvent
+): void {
+  const code = normalizeRoomCode(roomCode);
+  if (!code || !attackerUid) return;
+  void update(ref(rtdb, `sharedRooms/${code}/players/${attackerUid}`), {
+    lastShove: stripUndefined(shove),
     lastSeen: getServerNowMs(),
   }).catch(() => {});
 }

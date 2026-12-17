@@ -17,6 +17,7 @@ import {
 } from '../firebase';
 
 export const DAILY_REWARD_AD_URL = 'https://cuts-url.com/TWgBY';
+export const DAILY_REWARD_AMOUNT = 250;
 export const DAILY_COOLDOWN_MS = 24 * 60 * 60 * 1000; // 24 hours
 export const DAILY_REWARD_VIDEO_URL =
   '/assets/aistudio/WhatsApp_Video_2026-12-15_at_2.07.53_AM_d9228b3e.mp4';
@@ -137,7 +138,7 @@ export const DailyRewardSideButton: React.FC<DailyRewardSideButtonProps> = ({
             onCooldown ? 'text-slate-400' : 'text-emerald-300'
           }`}
         >
-          +$100
+          +${DAILY_REWARD_AMOUNT}
         </span>
       </div>
 
@@ -164,7 +165,7 @@ export const DailyRewardSideButton: React.FC<DailyRewardSideButtonProps> = ({
               : '24h wait'
             : isAr
               ? 'مكافأة فورية'
-              : 'Instant $100'}
+              : `Instant $${DAILY_REWARD_AMOUNT}`}
         </span>
       </div>
     </button>
@@ -336,7 +337,7 @@ export const DailyRewardModal: React.FC<DailyRewardModalProps> = ({
     }
 
     claimSubmittingRef.current = true;
-    onRewardGranted(100);
+    onRewardGranted(DAILY_REWARD_AMOUNT);
     onClose();
   };
 
@@ -404,8 +405,8 @@ export const DailyRewardModal: React.FC<DailyRewardModalProps> = ({
               <div className="space-y-1">
                 <h3 className="text-sm sm:text-base font-bold text-amber-200">
                   {isAr
-                    ? 'تم استلام مكافأة اليوم ($100) بنجاح!'
-                    : "Today's $100 reward already claimed!"}
+                    ? `تم استلام مكافأة اليوم ($${DAILY_REWARD_AMOUNT}) بنجاح!`
+                    : `Today's $${DAILY_REWARD_AMOUNT} reward already claimed!`}
                 </h3>
                 <p className="text-xs text-slate-300 leading-relaxed">
                   {isAr
@@ -480,10 +481,14 @@ export const DailyRewardModal: React.FC<DailyRewardModalProps> = ({
                   id="daily-reward-modal-title"
                   className="text-base sm:text-lg font-display font-extrabold text-white"
                 >
-                  {isAr ? 'المكافأة اليومية (100 دولار)' : 'Daily Reward ($100)'}
+                  {isAr
+                    ? `المكافأة اليومية (${DAILY_REWARD_AMOUNT} دولار)`
+                    : `Daily Reward ($${DAILY_REWARD_AMOUNT})`}
                 </h2>
                 <span className="text-[11px] text-emerald-400 font-bold block">
-                  {isAr ? 'مكافأة فورية 100$' : 'Instant $100 reward'}
+                  {isAr
+                    ? `مكافأة فورية ${DAILY_REWARD_AMOUNT}$`
+                    : `Instant $${DAILY_REWARD_AMOUNT} reward`}
                 </span>
               </div>
             </div>
@@ -548,7 +553,9 @@ export const DailyRewardModal: React.FC<DailyRewardModalProps> = ({
                   type="submit"
                   className="w-full py-2.5 sm:py-3 px-4 rounded-xl bg-gradient-to-r from-emerald-400 to-teal-400 hover:from-emerald-300 hover:to-teal-300 text-slate-950 font-extrabold text-xs sm:text-sm cursor-pointer transition shadow-[0_0_20px_rgba(16,185,129,0.35)] active:scale-95 whitespace-nowrap"
                 >
-                  {isAr ? 'تأكيد واستلام $100' : 'Verify & Claim $100'}
+                  {isAr
+                    ? `تأكيد واستلام $${DAILY_REWARD_AMOUNT}`
+                    : `Verify & Claim $${DAILY_REWARD_AMOUNT}`}
                 </button>
               </form>
             </div>

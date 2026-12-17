@@ -65,7 +65,8 @@ export type SceneTargetAction =
   | {type: 'US_PROBE_HOLSTER'}
   | {type: 'US_TARGET_SPOT'}
   | {type: 'CONSOLE'}
-  | {type: 'PC'};
+  | {type: 'PC'}
+  | {type: 'COOP_PARTNER'};
 
 interface RadiologyRoom3DProps {
   patient: PatientCase | null;
@@ -107,6 +108,19 @@ interface RadiologyRoom3DProps {
   onUsProbeTouchMove?: (pos: UltrasoundBodyPos, placeIfNeeded: boolean) => void;
   onXrayCenterMove?: (offset: XrayCenterOffset) => void;
   remotePlayers?: RemotePlayerPresence[];
+  isExpandedCoopRoom?: boolean;
+  incomingShove?: {
+    id: string;
+    dx: number;
+    dz: number;
+    attackerName: string;
+  } | null;
+  onShovePartner?: (
+    targetUid: string,
+    dx: number,
+    dz: number,
+    tooFar?: boolean
+  ) => void;
   onLocalTransformChange?: (
     x: number,
     y: number,
@@ -185,13 +199,19 @@ function canStandAt(
   canEnterCt: boolean,
   canEnterMri: boolean,
   canEnterWaiting: boolean,
-  canEnterUs: boolean
+  canEnterUs: boolean,
+  isExpandedCoopRoom = false
 ): boolean {
+  const examLeftExt = isExpandedCoopRoom ? 2.6 : 0;
+  const examRightExt = isExpandedCoopRoom ? 2.6 : 0;
+  const boothLeftExt = isExpandedCoopRoom ? 2.6 : 0;
+  const boothBackExt = isExpandedCoopRoom ? 2.6 : 0;
+
   // North Wing Rooms (z < -5.0): Waiting Room (west) & Separate Ultrasound Suite (east)
   if (z < -5.0) {
-    // Separate Ultrasound Suite (x: +1.50 .. +7.10, z: -8.90 .. -5.00)
+    // Separate Ultrasound Suite (x: +1.50 .. +7.10 + examRightExt, z: -8.90 .. -5.00)
     if (x >= 1.25) {
-      if (x < 1.5 || x > 7.1 || z < -8.9) return false;
+      if (x < 1.5 || x > 7.1 + examRightExt || z < -8.9) return false;
       // Avoid Ultrasound Examination Bed (centered at 5.10, -7.45)
       if (x >= 3.9 && x <= 6.3 && z >= -8.02 && z <= -6.86) return false;
       // Avoid Ultrasound Machine Cart (centered at 3.45, -7.12)
@@ -201,10 +221,10 @@ function canStandAt(
 
     // Patient Waiting Room (north of waiting glass wall, x < 1.25)
     if (!canEnterWaiting) return false;
-    if (x < -4.95 || x > 0.9 || z < -8.42) return false;
+    if (x < -4.95 - examLeftExt || x > 0.9 || z < -8.42) return false;
     // Avoid waiting room bench & reception desk
     if (z <= -6.82 && x >= -4.05 && x <= -0.15) return false;
-    if (x < -4.15 && z < -5.85) return false;
+    if (x < -4.15 && x > -5.1 && z < -5.85) return false;
     return true;
   }
 
@@ -219,9 +239,9 @@ function canStandAt(
     return false;
   }
 
-  // Enlarged Main X-Ray Exam Room interior (-4.60 <= z <= 1.86, -5.05 <= x <= 7.05)
+  // Enlarged Main X-Ray Exam Room interior (-4.60 <= z <= 1.86)
   if (z <= 1.86) {
-    if (x < -5.05 || x > 7.05 || z < -4.6) return false;
+    if (x < -5.05 - examLeftExt || x > 7.05 + examRightExt || z < -4.6) return false;
     // Avoid walking inside solid X-ray table core
     if (Math.abs(x) < 1.48 && Math.abs(z) < 0.56) return false;
     // Avoid cassette storage rack at (-3.20, -1.55)
@@ -245,17 +265,17 @@ function canStandAt(
 
   // South wing rooms (z >= 2.24)
   if (z >= 2.24) {
-    // 1. Expanded Control Booth (x: -6.88 .. -0.64, z: 2.24 .. 7.38)
+    // 1. Expanded Control Booth (x: -6.88 - boothLeftExt .. -0.64, z: 2.24 .. 7.38 + boothBackExt)
     if (x <= -0.64) {
-      if (x < -6.88 || z > 7.38) return false;
+      if (x < -6.88 - boothLeftExt || z > 7.38 + boothBackExt) return false;
       // Main workstation desk bay
       if (x >= -5.65 && x <= -1.66 && z < 3.14) return false;
       // West L-wing desk return
       if (x >= -6.22 && x <= -5.22 && z >= 2.4 && z <= 5.05) return false;
       // PACS server rack (SW corner)
-      if (x <= -5.78 && z >= 6.45) return false;
+      if (x <= -5.78 - boothLeftExt && z >= 6.45 + boothBackExt) return false;
       // Rear clinical storage credenza
-      if (x >= -4.2 && x <= -1.45 && z >= 6.72) return false;
+      if (x >= -4.2 && x <= -1.45 && z >= 6.72 + boothBackExt) return false;
       return true;
     }
 
@@ -1893,6 +1913,9 @@ export const RadiologyRoom3D: React.FC<RadiologyRoom3DProps> = ({
   onUsProbeTouchMove,
   onXrayCenterMove,
   remotePlayers = [],
+  isExpandedCoopRoom = false,
+  incomingShove = null,
+  onShovePartner,
   onLocalTransformChange,
 }) => {
   const mountRef = useRef<HTMLDivElement | null>(null);
@@ -1939,7 +1962,10 @@ export const RadiologyRoom3D: React.FC<RadiologyRoom3DProps> = ({
   const onXrayCenterMoveRef = useRef(onXrayCenterMove);
   const onTechZoneChangeRef = useRef(onTechZoneChange);
   const remotePlayersRef = useRef<RemotePlayerPresence[]>(remotePlayers);
+  const incomingShoveRef = useRef(incomingShove);
+  const onShovePartnerRef = useRef(onShovePartner);
   const onLocalTransformChangeRef = useRef(onLocalTransformChange);
+  const slapSwingImpulseRef = useRef<number>(0);
   const xrayCenterOffsetRef = useRef<XrayCenterOffset>(xrayCenterOffset);
   const xraySidCmRef = useRef<XraySidCm>(xraySidCm);
   const kvpRef = useRef<number>(kvp);
@@ -2146,6 +2172,12 @@ export const RadiologyRoom3D: React.FC<RadiologyRoom3DProps> = ({
   useEffect(() => {
     remotePlayersRef.current = remotePlayers;
   }, [remotePlayers]);
+  useEffect(() => {
+    incomingShoveRef.current = incomingShove;
+  }, [incomingShove]);
+  useEffect(() => {
+    onShovePartnerRef.current = onShovePartner;
+  }, [onShovePartner]);
   useEffect(() => {
     onLocalTransformChangeRef.current = onLocalTransformChange;
   }, [onLocalTransformChange]);
@@ -2929,21 +2961,36 @@ export const RadiologyRoom3D: React.FC<RadiologyRoom3DProps> = ({
     // =========================================================================
     const interactiveMeshes: THREE.Mesh[] = [];
 
+    // Shared Co-Op Clinic Expansion: enlarge both Patient Exam Room & Control Room for 2 players
+    const examLeftExt = isExpandedCoopRoom ? 2.6 : 0;
+    const examRightExt = isExpandedCoopRoom ? 2.6 : 0;
+    const boothLeftExt = isExpandedCoopRoom ? 2.6 : 0;
+    const boothBackExt = isExpandedCoopRoom ? 2.6 : 0;
+
+    const floorW = 24 + (isExpandedCoopRoom ? 12 : 0);
+    const floorD = 24 + (isExpandedCoopRoom ? 10 : 0);
+    if (isExpandedCoopRoom) {
+      floorTex.repeat.set(
+        (floorTex.repeat.x || 1) * (floorW / 24),
+        (floorTex.repeat.y || 1) * (floorD / 24)
+      );
+    }
+
     const floorMesh = new THREE.Mesh(
-      track(new THREE.PlaneGeometry(24, 24)),
+      track(new THREE.PlaneGeometry(floorW, floorD)),
       matFloor
     );
     floorMesh.rotation.x = -Math.PI / 2;
-    floorMesh.position.set(1.0, 0, -0.5);
+    floorMesh.position.set(1.0, 0, -0.5 + boothBackExt * 0.5);
     floorMesh.receiveShadow = true;
     scene.add(floorMesh);
 
-    // Enlarged Main X-Ray Room Outer Perimeter (x: -5.40 .. +7.40, z: -4.80 .. +2.05)
+    // Enlarged Main X-Ray Room Outer Perimeter
     const rightWall = new THREE.Mesh(
       track(new THREE.BoxGeometry(0.18, 4.3, 7.2)),
       matWall
     );
-    rightWall.position.set(7.4, 2.15, -1.35);
+    rightWall.position.set(7.4 + examRightExt, 2.15, -1.35);
     rightWall.receiveShadow = true;
     scene.add(rightWall);
 
@@ -2951,49 +2998,49 @@ export const RadiologyRoom3D: React.FC<RadiologyRoom3DProps> = ({
       track(new THREE.BoxGeometry(0.18, 4.3, 10.98)),
       matWall
     );
-    leftWall.position.set(-5.4, 2.15, -3.41);
+    leftWall.position.set(-5.4 - examLeftExt, 2.15, -3.41);
     scene.add(leftWall);
 
     const rightWainscot = new THREE.Mesh(
       track(new THREE.BoxGeometry(0.05, 1.05, 7.0)),
       matWallLower
     );
-    rightWainscot.position.set(7.29, 0.525, -1.35);
+    rightWainscot.position.set(7.29 + examRightExt, 0.525, -1.35);
     scene.add(rightWainscot);
 
     const rightDado = new THREE.Mesh(
       track(new THREE.BoxGeometry(0.06, 0.055, 7.0)),
       matChrome
     );
-    rightDado.position.set(7.28, 1.07, -1.35);
+    rightDado.position.set(7.28 + examRightExt, 1.07, -1.35);
     scene.add(rightDado);
 
     const rightBaseboard = new THREE.Mesh(
       track(new THREE.BoxGeometry(0.07, 0.12, 7.02)),
       matBaseboard
     );
-    rightBaseboard.position.set(7.28, 0.06, -1.35);
+    rightBaseboard.position.set(7.28 + examRightExt, 0.06, -1.35);
     scene.add(rightBaseboard);
 
     const leftWainscot = new THREE.Mesh(
       track(new THREE.BoxGeometry(0.05, 1.05, 10.72)),
       matWallLower
     );
-    leftWainscot.position.set(-5.29, 0.525, -3.41);
+    leftWainscot.position.set(-5.29 - examLeftExt, 0.525, -3.41);
     scene.add(leftWainscot);
 
     const leftDado = new THREE.Mesh(
       track(new THREE.BoxGeometry(0.06, 0.055, 10.72)),
       matChrome
     );
-    leftDado.position.set(-5.28, 1.07, -3.41);
+    leftDado.position.set(-5.28 - examLeftExt, 1.07, -3.41);
     scene.add(leftDado);
 
     const leftBaseboard = new THREE.Mesh(
       track(new THREE.BoxGeometry(0.07, 0.12, 10.74)),
       matBaseboard
     );
-    leftBaseboard.position.set(-5.28, 0.06, -3.41);
+    leftBaseboard.position.set(-5.28 - examLeftExt, 0.06, -3.41);
     scene.add(leftBaseboard);
 
     // North-East Partition Wall Separating X-Ray Room from Dedicated Ultrasound Suite (z = -4.80)
@@ -3034,10 +3081,10 @@ export const RadiologyRoom3D: React.FC<RadiologyRoom3DProps> = ({
     scene.add(usPartWindowHeader);
 
     const usPartRightWall = new THREE.Mesh(
-      track(new THREE.BoxGeometry(2.2, 4.3, 0.18)),
+      track(new THREE.BoxGeometry(2.2 + examRightExt, 4.3, 0.18)),
       matWall
     );
-    usPartRightWall.position.set(6.35, 2.15, -4.8);
+    usPartRightWall.position.set(6.35 + examRightExt / 2, 2.15, -4.8);
     usPartRightWall.receiveShadow = true;
     scene.add(usPartRightWall);
 
@@ -3098,31 +3145,31 @@ export const RadiologyRoom3D: React.FC<RadiologyRoom3DProps> = ({
 
     // Wainscot, Baseboard, Dado & LED trim along right section of North-East partition
     const backWainscot = new THREE.Mesh(
-      track(new THREE.BoxGeometry(4.48, 1.05, 0.04)),
+      track(new THREE.BoxGeometry(4.48 + examRightExt, 1.05, 0.04)),
       matWallLower
     );
-    backWainscot.position.set(5.16, 0.525, -4.69);
+    backWainscot.position.set(5.16 + examRightExt / 2, 0.525, -4.69);
     scene.add(backWainscot);
 
     const backBaseboard = new THREE.Mesh(
-      track(new THREE.BoxGeometry(4.48, 0.12, 0.06)),
+      track(new THREE.BoxGeometry(4.48 + examRightExt, 0.12, 0.06)),
       matBaseboard
     );
-    backBaseboard.position.set(5.16, 0.06, -4.68);
+    backBaseboard.position.set(5.16 + examRightExt / 2, 0.06, -4.68);
     scene.add(backBaseboard);
 
     const backLed = new THREE.Mesh(
-      track(new THREE.BoxGeometry(5.9, 0.055, 0.04)),
+      track(new THREE.BoxGeometry(5.9 + examRightExt, 0.055, 0.04)),
       matLedStrip
     );
-    backLed.position.set(4.32, 3.65, -4.68);
+    backLed.position.set(4.32 + examRightExt / 2, 3.65, -4.68);
     scene.add(backLed);
 
     const backDado = new THREE.Mesh(
-      track(new THREE.BoxGeometry(4.48, 0.055, 0.06)),
+      track(new THREE.BoxGeometry(4.48 + examRightExt, 0.055, 0.06)),
       matChrome
     );
-    backDado.position.set(5.16, 1.07, -4.68);
+    backDado.position.set(5.16 + examRightExt / 2, 1.07, -4.68);
     scene.add(backDado);
 
     // Warm Architectural Acoustic Wood Slats on Right Wall
@@ -3131,13 +3178,13 @@ export const RadiologyRoom3D: React.FC<RadiologyRoom3DProps> = ({
         track(new THREE.BoxGeometry(0.04, 2.6, 0.05)),
         matWarmWood
       );
-      slat.position.set(7.29, 2.38, sz);
+      slat.position.set(7.29 + examRightExt, 2.38, sz);
       scene.add(slat);
     });
 
     // Medical Gas & Power Headwall Utility Rail on Right Exam Wall (z = -0.45)
     const headwallGroup = new THREE.Group();
-    headwallGroup.position.set(7.26, 1.24, -0.45);
+    headwallGroup.position.set(7.26 + examRightExt, 1.24, -0.45);
     const headwallBar = new THREE.Mesh(
       track(new THREE.BoxGeometry(0.055, 0.18, 1.48)),
       matChrome
@@ -3197,14 +3244,14 @@ export const RadiologyRoom3D: React.FC<RadiologyRoom3DProps> = ({
 
     // Architectural High Ceiling (4.20m) & Recessed LED Skylight Coffers
     const ceilingMesh = new THREE.Mesh(
-      track(new THREE.PlaneGeometry(24, 24)),
+      track(new THREE.PlaneGeometry(floorW, floorD)),
       matCeiling
     );
     ceilingMesh.rotation.x = Math.PI / 2;
-    ceilingMesh.position.set(1.0, 4.2, -0.5);
+    ceilingMesh.position.set(1.0, 4.2, -0.5 + boothBackExt * 0.5);
     scene.add(ceilingMesh);
 
-    [
+    const ceilingCofferCoords: [number, number][] = [
       [-3.4, -3.1],
       [-1.0, -3.1],
       [1.4, -3.1],
@@ -3231,7 +3278,34 @@ export const RadiologyRoom3D: React.FC<RadiologyRoom3DProps> = ({
       [1.48, 6.1],
       [5.42, 3.9],
       [5.42, 6.1],
-    ].forEach(([lx, lz]) => {
+    ];
+    if (isExpandedCoopRoom) {
+      ceilingCofferCoords.push(
+        [-6.7, -3.1],
+        [-6.7, -0.8],
+        [-6.7, 1.0],
+        [8.5, -3.1],
+        [8.5, -0.8],
+        [8.5, 1.0],
+        [-8.3, 3.6],
+        [-8.3, 6.2],
+        [-8.3, 8.8],
+        [-5.4, 8.8],
+        [-2.5, 8.8]
+      );
+      if (!isSoftwareGl && !isVeryLowEnd) {
+        const coopWestFill = new THREE.PointLight(0xeef6ff, 1.7, 11, 1.6);
+        coopWestFill.position.set(-6.8, 3.45, -1.0);
+        scene.add(coopWestFill);
+        const coopEastFill = new THREE.PointLight(0xeef6ff, 1.7, 11, 1.6);
+        coopEastFill.position.set(8.6, 3.45, -1.0);
+        scene.add(coopEastFill);
+        const coopBoothFill = new THREE.PointLight(0xeef6ff, 1.9, 13, 1.5);
+        coopBoothFill.position.set(-7.2, 3.45, 7.6);
+        scene.add(coopBoothFill);
+      }
+    }
+    ceilingCofferCoords.forEach(([lx, lz]) => {
       const cofferOuter = new THREE.Mesh(
         track(createRoundedSlabGeo(1.44, 0.04, 0.9, 0.08, 0.008)),
         matTrim
@@ -3260,7 +3334,7 @@ export const RadiologyRoom3D: React.FC<RadiologyRoom3DProps> = ({
       track(new THREE.BoxGeometry(0.05, 0.96, 1.28)),
       matTrim
     );
-    chartFrame.position.set(7.28, 2.02, -0.45);
+    chartFrame.position.set(7.28 + examRightExt, 2.02, -0.45);
     scene.add(chartFrame);
 
     const chartPoster = new THREE.Mesh(
@@ -3276,7 +3350,7 @@ export const RadiologyRoom3D: React.FC<RadiologyRoom3DProps> = ({
       )
     );
     chartPoster.rotation.y = -Math.PI / 2;
-    chartPoster.position.set(7.25, 2.02, -0.45);
+    chartPoster.position.set(7.25 + examRightExt, 2.02, -0.45);
     scene.add(chartPoster);
 
     // Clinical Floor Safety Zone Perimeter Around X-Ray Examination Table
@@ -3371,7 +3445,7 @@ export const RadiologyRoom3D: React.FC<RadiologyRoom3DProps> = ({
     lightboxScreen.position.z = 0.045;
     lightboxGroup.add(lightboxScreen);
     lightboxGroup.rotation.y = Math.PI / 2;
-    lightboxGroup.position.set(-5.27, 2.02, -3.25);
+    lightboxGroup.position.set(-5.27 - examLeftExt, 2.02, -3.25);
     scene.add(lightboxGroup);
 
     // Back-Wall Clinical Cabinetry, Countertop, Sanitizer & Biohazard Bin (x = 6.24, z = -4.50)
@@ -3472,9 +3546,9 @@ export const RadiologyRoom3D: React.FC<RadiologyRoom3DProps> = ({
     sanitizerStripe.position.set(-1.35, 1.44, -4.61);
     scene.add(sanitizerStripe);
 
-    // Mobile Lead Apron & Shield Rack (x = -4.82, z = -2.25)
+    // Mobile Lead Apron & Shield Rack
     const apronRackGroup = new THREE.Group();
-    apronRackGroup.position.set(-4.82, 0, -2.25);
+    apronRackGroup.position.set(-4.82 - examLeftExt, 0, -2.25);
     const apronBase = new THREE.Mesh(
       track(new THREE.CylinderGeometry(0.25, 0.28, 0.045, 16)),
       matTrim
@@ -3517,12 +3591,12 @@ export const RadiologyRoom3D: React.FC<RadiologyRoom3DProps> = ({
     apronRackGroup.add(thyroidCollarHang);
     scene.add(apronRackGroup);
 
-    // Second Framed Anatomical Positioning Poster on Left Wall (x = -5.29, z = -1.15)
+    // Second Framed Anatomical Positioning Poster on Left Wall
     const leftPosterFrame = new THREE.Mesh(
       track(new THREE.BoxGeometry(0.045, 0.92, 1.2)),
       matTrim
     );
-    leftPosterFrame.position.set(-5.29, 2.02, -1.15);
+    leftPosterFrame.position.set(-5.29 - examLeftExt, 2.02, -1.15);
     scene.add(leftPosterFrame);
     const leftPosterFace = new THREE.Mesh(
       track(new THREE.PlaneGeometry(1.12, 0.82)),
@@ -3537,12 +3611,12 @@ export const RadiologyRoom3D: React.FC<RadiologyRoom3DProps> = ({
       )
     );
     leftPosterFace.rotation.y = Math.PI / 2;
-    leftPosterFace.position.set(-5.26, 2.02, -1.15);
+    leftPosterFace.position.set(-5.26 - examLeftExt, 2.02, -1.15);
     scene.add(leftPosterFace);
 
-    // Rolling Multi-Drawer Colored Medical Supply & Emergency Crash Cart (x = 6.62, z = -2.65)
+    // Rolling Multi-Drawer Colored Medical Supply & Emergency Crash Cart
     const crashCartGroup = new THREE.Group();
-    crashCartGroup.position.set(6.62, 0, -2.65);
+    crashCartGroup.position.set(6.62 + examRightExt, 0, -2.65);
     crashCartGroup.rotation.y = -Math.PI / 2 - 0.15;
     const cartFrame = new THREE.Mesh(
       track(createRoundedBoxGeo(0.68, 0.84, 0.48, 0.035, 0.012)),
@@ -3723,11 +3797,11 @@ export const RadiologyRoom3D: React.FC<RadiologyRoom3DProps> = ({
       sharedLeafGeo,
       1.0
     );
-    planterGroup.position.set(6.72, 0, -1.55);
+    planterGroup.position.set(6.72 + examRightExt, 0, -1.55);
     scene.add(planterGroup);
 
     // =========================================================================
-    // 2B. SEPARATE ULTRASOUND SUITE ROOM (غرفة السونار) — x: +1.25..+7.40, z: -9.20..-4.80
+    // 2B. SEPARATE ULTRASOUND SUITE ROOM (غرفة السونار) — x: +1.25..+7.40+examRightExt, z: -9.20..-4.80
     // =========================================================================
     const usRoomGroup = new THREE.Group();
     scene.add(usRoomGroup);
@@ -3741,10 +3815,10 @@ export const RadiologyRoom3D: React.FC<RadiologyRoom3DProps> = ({
     usRoomGroup.add(usWestWall);
 
     const usNorthWall = new THREE.Mesh(
-      track(new THREE.BoxGeometry(6.35, 4.3, 0.18)),
+      track(new THREE.BoxGeometry(6.35 + examRightExt, 4.3, 0.18)),
       matWall
     );
-    usNorthWall.position.set(4.32, 2.15, -9.2);
+    usNorthWall.position.set(4.32 + examRightExt / 2, 2.15, -9.2);
     usNorthWall.receiveShadow = true;
     usRoomGroup.add(usNorthWall);
 
@@ -3752,13 +3826,13 @@ export const RadiologyRoom3D: React.FC<RadiologyRoom3DProps> = ({
       track(new THREE.BoxGeometry(0.18, 4.3, 4.58)),
       matWall
     );
-    usEastWall.position.set(7.4, 2.15, -7.0);
+    usEastWall.position.set(7.4 + examRightExt, 2.15, -7.0);
     usEastWall.receiveShadow = true;
     usRoomGroup.add(usEastWall);
 
     // Calm Clinical Slate-Teal Vinyl Floor Inlay inside Ultrasound Room
     const usFloorInlay = new THREE.Mesh(
-      track(new THREE.PlaneGeometry(5.96, 4.22)),
+      track(new THREE.PlaneGeometry(5.96 + examRightExt, 4.22)),
       track(
         new THREE.MeshStandardMaterial({
           color: 0x1e3240,
@@ -3771,27 +3845,27 @@ export const RadiologyRoom3D: React.FC<RadiologyRoom3DProps> = ({
       )
     );
     usFloorInlay.rotation.x = -Math.PI / 2;
-    usFloorInlay.position.set(4.32, 0.008, -7.0);
+    usFloorInlay.position.set(4.32 + examRightExt / 2, 0.008, -7.0);
     usFloorInlay.receiveShadow = true;
     usRoomGroup.add(usFloorInlay);
 
     // Calming Teal Clinical Accent Strip & Dado on Ultrasound North Wall
     const usNorthWainscot = new THREE.Mesh(
-      track(new THREE.BoxGeometry(6.1, 1.05, 0.04)),
+      track(new THREE.BoxGeometry(6.1 + examRightExt, 1.05, 0.04)),
       track(new THREE.MeshStandardMaterial({color: 0x0f766e, roughness: 0.55}))
     );
-    usNorthWainscot.position.set(4.32, 0.525, -9.09);
+    usNorthWainscot.position.set(4.32 + examRightExt / 2, 0.525, -9.09);
     usRoomGroup.add(usNorthWainscot);
 
     const usNorthDado = new THREE.Mesh(
-      track(new THREE.BoxGeometry(6.1, 0.055, 0.06)),
+      track(new THREE.BoxGeometry(6.1 + examRightExt, 0.055, 0.06)),
       matChrome
     );
-    usNorthDado.position.set(4.32, 1.07, -9.08);
+    usNorthDado.position.set(4.32 + examRightExt / 2, 1.07, -9.08);
     usRoomGroup.add(usNorthDado);
 
     const usNorthLed = new THREE.Mesh(
-      track(new THREE.BoxGeometry(5.6, 0.055, 0.04)),
+      track(new THREE.BoxGeometry(5.6 + examRightExt, 0.055, 0.04)),
       track(
         new THREE.MeshStandardMaterial({
           color: 0x5eead4,
@@ -3800,7 +3874,7 @@ export const RadiologyRoom3D: React.FC<RadiologyRoom3DProps> = ({
         })
       )
     );
-    usNorthLed.position.set(4.32, 3.45, -9.08);
+    usNorthLed.position.set(4.32 + examRightExt / 2, 3.45, -9.08);
     usRoomGroup.add(usNorthLed);
 
     // Soft Dedicated Illumination inside Ultrasound Suite
@@ -4441,6 +4515,9 @@ export const RadiologyRoom3D: React.FC<RadiologyRoom3DProps> = ({
       waitingRoomGroup.add(upper);
     };
 
+    if (examLeftExt > 0) {
+      buildWaitingPartitionPillar(-5.4 - examLeftExt / 2, examLeftExt + 0.08);
+    }
     buildWaitingPartitionPillar(-5.075, 0.65); // -5.40 .. -4.75
     buildWaitingGlassPanel(-4.75, -2.95); // Left Waiting Observation Window
     buildWaitingPartitionPillar(-2.875, 0.15); // -2.95 .. -2.80
@@ -4541,10 +4618,10 @@ export const RadiologyRoom3D: React.FC<RadiologyRoom3DProps> = ({
     waitingRoomGroup.add(waitingEastWall);
 
     const waitingNorthWall = new THREE.Mesh(
-      track(new THREE.BoxGeometry(6.8, 4.2, 0.18)),
+      track(new THREE.BoxGeometry(6.8 + examLeftExt, 4.2, 0.18)),
       matWall
     );
-    waitingNorthWall.position.set(-2.08, 2.1, -8.8);
+    waitingNorthWall.position.set(-2.08 - examLeftExt / 2, 2.1, -8.8);
     waitingRoomGroup.add(waitingNorthWall);
 
     // Warm Inviting Waiting Lounge Wood Slats + TV Display
@@ -4896,67 +4973,90 @@ export const RadiologyRoom3D: React.FC<RadiologyRoom3DProps> = ({
 
     boothGroup.add(leadDoorPivot);
 
-    // Expanded Control Booth Architecture (x: -7.20 .. -0.52, z: 2.05 .. 7.70)
+    // Expanded Control Booth Architecture (enlarged further in Shared Co-Op mode)
     const boothNorthExtWall = new THREE.Mesh(
-      track(new THREE.BoxGeometry(1.96, 4.2, 0.18)),
+      track(new THREE.BoxGeometry(1.96 + boothLeftExt, 4.2, 0.18)),
       matWall
     );
-    boothNorthExtWall.position.set(-6.3, 2.1, 2.05);
+    boothNorthExtWall.position.set(-6.3 - boothLeftExt / 2, 2.1, 2.05);
     boothGroup.add(boothNorthExtWall);
 
     const boothNorthExtWainscot = new THREE.Mesh(
-      track(new THREE.BoxGeometry(1.88, 1.05, 0.05)),
+      track(new THREE.BoxGeometry(1.88 + boothLeftExt, 1.05, 0.05)),
       matWallLower
     );
-    boothNorthExtWainscot.position.set(-6.26, 0.525, 2.15);
+    boothNorthExtWainscot.position.set(-6.26 - boothLeftExt / 2, 0.525, 2.15);
     boothGroup.add(boothNorthExtWainscot);
 
     const boothNorthExtDado = new THREE.Mesh(
-      track(new THREE.BoxGeometry(1.88, 0.055, 0.06)),
+      track(new THREE.BoxGeometry(1.88 + boothLeftExt, 0.055, 0.06)),
       matChrome
     );
-    boothNorthExtDado.position.set(-6.26, 1.07, 2.15);
+    boothNorthExtDado.position.set(-6.26 - boothLeftExt / 2, 1.07, 2.15);
     boothGroup.add(boothNorthExtDado);
 
+    if (examLeftExt > 0) {
+      const examSwWainscot = new THREE.Mesh(
+        track(new THREE.BoxGeometry(examLeftExt, 1.05, 0.05)),
+        matWallLower
+      );
+      examSwWainscot.position.set(-5.4 - examLeftExt / 2, 0.525, 1.95);
+      boothGroup.add(examSwWainscot);
+
+      const examSwDado = new THREE.Mesh(
+        track(new THREE.BoxGeometry(examLeftExt, 0.055, 0.06)),
+        matChrome
+      );
+      examSwDado.position.set(-5.4 - examLeftExt / 2, 1.07, 1.94);
+      boothGroup.add(examSwDado);
+
+      const examSwBaseboard = new THREE.Mesh(
+        track(new THREE.BoxGeometry(examLeftExt + 0.04, 0.12, 0.07)),
+        matBaseboard
+      );
+      examSwBaseboard.position.set(-5.4 - examLeftExt / 2, 0.06, 1.94);
+      boothGroup.add(examSwBaseboard);
+    }
+
     const boothLeftWall = new THREE.Mesh(
-      track(new THREE.BoxGeometry(0.18, 4.2, 5.82)),
+      track(new THREE.BoxGeometry(0.18, 4.2, 5.82 + boothBackExt)),
       matWall
     );
-    boothLeftWall.position.set(-7.2, 2.1, 4.88);
+    boothLeftWall.position.set(-7.2 - boothLeftExt, 2.1, 4.88 + boothBackExt / 2);
     boothLeftWall.receiveShadow = true;
     boothGroup.add(boothLeftWall);
 
     const boothLeftWainscot = new THREE.Mesh(
-      track(new THREE.BoxGeometry(0.05, 1.05, 5.64)),
+      track(new THREE.BoxGeometry(0.05, 1.05, 5.64 + boothBackExt)),
       matWallLower
     );
-    boothLeftWainscot.position.set(-7.09, 0.525, 4.88);
+    boothLeftWainscot.position.set(-7.09 - boothLeftExt, 0.525, 4.88 + boothBackExt / 2);
     boothGroup.add(boothLeftWainscot);
 
     const boothLeftDado = new THREE.Mesh(
-      track(new THREE.BoxGeometry(0.06, 0.055, 5.64)),
+      track(new THREE.BoxGeometry(0.06, 0.055, 5.64 + boothBackExt)),
       matChrome
     );
-    boothLeftDado.position.set(-7.08, 1.07, 4.88);
+    boothLeftDado.position.set(-7.08 - boothLeftExt, 1.07, 4.88 + boothBackExt / 2);
     boothGroup.add(boothLeftDado);
 
     const boothLeftBaseboard = new THREE.Mesh(
-      track(new THREE.BoxGeometry(0.07, 0.12, 5.66)),
+      track(new THREE.BoxGeometry(0.07, 0.12, 5.66 + boothBackExt)),
       matBaseboard
     );
-    boothLeftBaseboard.position.set(-7.08, 0.06, 4.88);
+    boothLeftBaseboard.position.set(-7.08 - boothLeftExt, 0.06, 4.88 + boothBackExt / 2);
     boothGroup.add(boothLeftBaseboard);
 
     const boothLeftLed = new THREE.Mesh(
-      track(new THREE.BoxGeometry(0.04, 0.055, 5.2)),
+      track(new THREE.BoxGeometry(0.04, 0.055, 5.2 + boothBackExt)),
       matLedStrip
     );
-    boothLeftLed.position.set(-7.08, 3.45, 4.88);
+    boothLeftLed.position.set(-7.08 - boothLeftExt, 3.45, 4.88 + boothBackExt / 2);
     boothGroup.add(boothLeftLed);
 
     // West Booth Diagnostic Wall Lightbox & Acoustic Wood Slats
     const boothWestLightbox = new THREE.Group();
-    boothWestLightbox.position.set(-7.07, 2.02, 4.75);
+    boothWestLightbox.position.set(-7.07 - boothLeftExt, 2.02, 4.75 + boothBackExt * 0.45);
     boothWestLightbox.rotation.y = Math.PI / 2;
     const bwOuter = new THREE.Mesh(
       track(createRoundedBoxGeo(1.76, 0.98, 0.055, 0.04, 0.01)),
@@ -4979,80 +5079,80 @@ export const RadiologyRoom3D: React.FC<RadiologyRoom3DProps> = ({
     boothWestLightbox.add(bwScreen);
     boothGroup.add(boothWestLightbox);
 
-    [3.15, 3.31, 3.47, 6.05, 6.21, 6.37].forEach((sz) => {
+    [3.15, 3.31, 3.47, 6.05 + boothBackExt * 0.65, 6.21 + boothBackExt * 0.65, 6.37 + boothBackExt * 0.65].forEach((sz) => {
       const bSlat = new THREE.Mesh(
         track(new THREE.BoxGeometry(0.04, 2.55, 0.05)),
         matWarmWood
       );
-      bSlat.position.set(-7.09, 2.35, sz);
+      bSlat.position.set(-7.09 - boothLeftExt, 2.35, sz);
       boothGroup.add(bSlat);
     });
 
-    // Continuous East Booth Divider Wall separating Control Room from CT Suite (x = -0.52, z: 2.05 .. 7.75)
+    // Continuous East Booth Divider Wall separating Control Room from CT Suite (x = -0.52)
     const boothSideWall = new THREE.Mesh(
-      track(new THREE.BoxGeometry(0.16, 4.2, 5.7)),
+      track(new THREE.BoxGeometry(0.16, 4.2, 5.7 + boothBackExt)),
       matWallLower
     );
-    boothSideWall.position.set(-0.52, 2.1, 4.9);
+    boothSideWall.position.set(-0.52, 2.1, 4.9 + boothBackExt / 2);
     boothGroup.add(boothSideWall);
 
     const boothSideUpper = new THREE.Mesh(
-      track(new THREE.BoxGeometry(0.04, 3.1, 5.58)),
+      track(new THREE.BoxGeometry(0.04, 3.1, 5.58 + boothBackExt)),
       matWall
     );
-    boothSideUpper.position.set(-0.61, 2.65, 4.9);
+    boothSideUpper.position.set(-0.61, 2.65, 4.9 + boothBackExt / 2);
     boothGroup.add(boothSideUpper);
 
     const boothSideDado = new THREE.Mesh(
-      track(new THREE.BoxGeometry(0.05, 0.055, 5.58)),
+      track(new THREE.BoxGeometry(0.05, 0.055, 5.58 + boothBackExt)),
       matChrome
     );
-    boothSideDado.position.set(-0.61, 1.07, 4.9);
+    boothSideDado.position.set(-0.61, 1.07, 4.9 + boothBackExt / 2);
     boothGroup.add(boothSideDado);
 
-    // Expanded Rear Wall aligned flush at z = 7.70 (x: -7.29 .. -0.45)
+    // Expanded Rear Wall aligned flush at z = 7.70 + boothBackExt
     const boothBackWall = new THREE.Mesh(
-      track(new THREE.BoxGeometry(6.84, 4.2, 0.18)),
+      track(new THREE.BoxGeometry(6.84 + boothLeftExt, 4.2, 0.18)),
       matWall
     );
-    boothBackWall.position.set(-3.87, 2.1, 7.7);
+    boothBackWall.position.set(-3.87 - boothLeftExt / 2, 2.1, 7.7 + boothBackExt);
     boothBackWall.receiveShadow = true;
     boothGroup.add(boothBackWall);
 
     const boothBackWainscot = new THREE.Mesh(
-      track(new THREE.BoxGeometry(6.66, 1.05, 0.05)),
+      track(new THREE.BoxGeometry(6.66 + boothLeftExt, 1.05, 0.05)),
       matWallLower
     );
-    boothBackWainscot.position.set(-3.87, 0.525, 7.59);
+    boothBackWainscot.position.set(-3.87 - boothLeftExt / 2, 0.525, 7.59 + boothBackExt);
     boothGroup.add(boothBackWainscot);
 
     const boothBackDado = new THREE.Mesh(
-      track(new THREE.BoxGeometry(6.66, 0.055, 0.06)),
+      track(new THREE.BoxGeometry(6.66 + boothLeftExt, 0.055, 0.06)),
       matChrome
     );
-    boothBackDado.position.set(-3.87, 1.07, 7.58);
+    boothBackDado.position.set(-3.87 - boothLeftExt / 2, 1.07, 7.58 + boothBackExt);
     boothGroup.add(boothBackDado);
 
     const boothBackBaseboard = new THREE.Mesh(
-      track(new THREE.BoxGeometry(6.68, 0.12, 0.07)),
+      track(new THREE.BoxGeometry(6.68 + boothLeftExt, 0.12, 0.07)),
       matBaseboard
     );
-    boothBackBaseboard.position.set(-3.87, 0.06, 7.58);
+    boothBackBaseboard.position.set(-3.87 - boothLeftExt / 2, 0.06, 7.58 + boothBackExt);
     boothGroup.add(boothBackBaseboard);
 
     const boothBackLed = new THREE.Mesh(
-      track(new THREE.BoxGeometry(5.9, 0.055, 0.04)),
+      track(new THREE.BoxGeometry(5.9 + boothLeftExt, 0.055, 0.04)),
       matLedStrip
     );
-    boothBackLed.position.set(-3.87, 3.45, 7.58);
+    boothBackLed.position.set(-3.87 - boothLeftExt / 2, 3.45, 7.58 + boothBackExt);
     boothGroup.add(boothBackLed);
 
-    [-5.1, -4.94, -4.78, -1.35, -1.19, -1.03].forEach((sx) => {
+    [-5.1 - boothLeftExt * 0.6, -4.94 - boothLeftExt * 0.6, -4.78 - boothLeftExt * 0.6, -1.35, -1.19, -1.03].forEach((sx) => {
       const rSlat = new THREE.Mesh(
         track(new THREE.BoxGeometry(0.05, 2.55, 0.04)),
         matWarmWood
       );
-      rSlat.position.set(sx, 2.36, 7.59);
+      rSlat.position.set(sx, 2.36, 7.59 + boothBackExt);
       boothGroup.add(rSlat);
     });
 
@@ -5154,6 +5254,9 @@ export const RadiologyRoom3D: React.FC<RadiologyRoom3DProps> = ({
     buildFullPillar(4.85, 0.18); // MRI door/window mullion (4.76 .. 4.94)
     buildPanoramicWindow(4.94, 7.22, 0x10b981); // Giant MRI Window (2.28m wide x 2.08m tall)
     buildFullPillar(7.31, 0.18); // East MRI pier (7.22 .. 7.40)
+    if (examRightExt > 0) {
+      buildFullPillar(7.4 + examRightExt / 2, examRightExt + 0.18);
+    }
 
     // Monumental 4.2m High & 5.65m Deep Enclosure Walls for CT & MRI Suites
     const suitesRearWall = new THREE.Mesh(
@@ -6475,9 +6578,9 @@ export const RadiologyRoom3D: React.FC<RadiologyRoom3DProps> = ({
     scene.add(boothMugHandle);
 
     // EXPANDED BOOTH FURNISHINGS:
-    // 1) PACS Medical Server & UPS Rack in SW Corner (x = -6.38, z = 7.08)
+    // 1) PACS Medical Server & UPS Rack in SW Corner
     const serverRackGroup = new THREE.Group();
-    serverRackGroup.position.set(-6.38, 0, 7.08);
+    serverRackGroup.position.set(-6.38 - boothLeftExt, 0, 7.08 + boothBackExt);
     const rackChassis = new THREE.Mesh(
       track(createRoundedBoxGeo(0.76, 1.92, 0.68, 0.04, 0.012)),
       matDarkPad
@@ -6513,9 +6616,9 @@ export const RadiologyRoom3D: React.FC<RadiologyRoom3DProps> = ({
     serverRackGroup.add(upsBattery);
     scene.add(serverRackGroup);
 
-    // 2) Rear Clinical Storage Credenza + Framed Wall Diagnostic Chart (x = -2.85, z = 7.22)
+    // 2) Rear Clinical Storage Credenza + Framed Wall Diagnostic Chart
     const credenzaGroup = new THREE.Group();
-    credenzaGroup.position.set(-2.85, 0, 7.22);
+    credenzaGroup.position.set(-2.85, 0, 7.22 + boothBackExt);
     const credenzaBase = new THREE.Mesh(
       track(createRoundedBoxGeo(2.38, 0.82, 0.56, 0.04, 0.012)),
       matClinicalWhite
@@ -6559,7 +6662,7 @@ export const RadiologyRoom3D: React.FC<RadiologyRoom3DProps> = ({
     scene.add(credenzaGroup);
 
     const rearBoothLightbox = new THREE.Group();
-    rearBoothLightbox.position.set(-2.85, 2.02, 7.56);
+    rearBoothLightbox.position.set(-2.85, 2.02, 7.56 + boothBackExt);
     rearBoothLightbox.rotation.y = Math.PI;
     const rbOuter = new THREE.Mesh(
       track(createRoundedBoxGeo(1.76, 0.98, 0.055, 0.04, 0.01)),
@@ -6640,7 +6743,7 @@ export const RadiologyRoom3D: React.FC<RadiologyRoom3DProps> = ({
       sharedLeafGeo,
       0.95
     );
-    boothPlant.position.set(-6.58, 0, 5.65);
+    boothPlant.position.set(-6.58 - boothLeftExt, 0, 5.65 + boothBackExt * 0.5);
     scene.add(boothPlant);
 
     // =========================================================================
@@ -8426,6 +8529,7 @@ export const RadiologyRoom3D: React.FC<RadiologyRoom3DProps> = ({
     // --- Co-Op Online Partner 3D Character Rig (supports full custom skins + floating nametag) ---
     interface RemotePartnerActor {
       rig: RealisticCharacterRig;
+      hitbox: THREE.Mesh;
       nametagSprite: THREE.Sprite;
       nametagMat: THREE.SpriteMaterial;
       nametagTex: THREE.CanvasTexture | null;
@@ -8438,6 +8542,10 @@ export const RadiologyRoom3D: React.FC<RadiologyRoom3DProps> = ({
       curPitch: number;
       walkPhase: number;
       baseY: number;
+      hitRecoil: number;
+      localKnockX: number;
+      localKnockZ: number;
+      lastHitSentMs: number;
       initialized: boolean;
     }
 
@@ -8489,6 +8597,24 @@ export const RadiologyRoom3D: React.FC<RadiologyRoom3DProps> = ({
     remotePartnerRig.root.visible = false;
     scene.add(remotePartnerRig.root);
 
+    // Invisible simplified body collider for effortless co-op partner slap/push raycasting
+    const partnerHitbox = new THREE.Mesh(
+      track(new THREE.BoxGeometry(0.76, 1.88, 0.6)),
+      track(
+        new THREE.MeshBasicMaterial({
+          transparent: true,
+          opacity: 0,
+          depthWrite: false,
+        })
+      )
+    );
+    partnerHitbox.position.set(0, -0.05, 0);
+    partnerHitbox.visible = false;
+    partnerHitbox.layers.set(1);
+    partnerHitbox.userData.action = {type: 'COOP_PARTNER'} satisfies SceneTargetAction;
+    remotePartnerRig.root.add(partnerHitbox);
+    interactiveMeshes.push(partnerHitbox);
+
     const partnerNametagMat = track(
       new THREE.SpriteMaterial({
         transparent: true,
@@ -8504,6 +8630,7 @@ export const RadiologyRoom3D: React.FC<RadiologyRoom3DProps> = ({
 
     const remotePartnerActor: RemotePartnerActor = {
       rig: remotePartnerRig,
+      hitbox: partnerHitbox,
       nametagSprite: partnerNametagSprite,
       nametagMat: partnerNametagMat,
       nametagTex: null,
@@ -8516,6 +8643,10 @@ export const RadiologyRoom3D: React.FC<RadiologyRoom3DProps> = ({
       curPitch: 0,
       walkPhase: 0,
       baseY: 1.004,
+      hitRecoil: 0,
+      localKnockX: 0,
+      localKnockZ: 0,
+      lastHitSentMs: 0,
       initialized: false,
     };
 
@@ -8524,6 +8655,13 @@ export const RadiologyRoom3D: React.FC<RadiologyRoom3DProps> = ({
     let lastEmitZ = 0;
     let lastEmitYaw = 0;
     let lastEmitMoving = false;
+    let forceTransformEmit = false;
+    let handledShoveId = '';
+    let shoveRemX = 0;
+    let shoveRemZ = 0;
+    let shoveTimeLeft = 0;
+    let camJoltPitch = 0;
+    let camJoltRoll = 0;
 
     const applyWaitingPatients = () => {
       const list = waitingPatientsRef.current;
@@ -8913,6 +9051,41 @@ export const RadiologyRoom3D: React.FC<RadiologyRoom3DProps> = ({
           | SceneTargetAction
           | undefined;
         if (action) {
+          if (action.type === 'COOP_PARTNER') {
+            const partner = remotePlayersRef.current[0];
+            if (partner && remotePartnerActor.rig.root.visible) {
+              const nowMs = performance.now();
+              if (nowMs - remotePartnerActor.lastHitSentMs >= 600) {
+                const rawDx = remotePartnerActor.curX - camera.position.x;
+                const rawDz = remotePartnerActor.curZ - camera.position.z;
+                const dist = Math.hypot(rawDx, rawDz);
+                if (dist > 3.6) {
+                  onShovePartnerRef.current?.(partner.uid, 0, 0, true);
+                } else {
+                  remotePartnerActor.lastHitSentMs = nowMs;
+                  let dirX = rawDx;
+                  let dirZ = rawDz;
+                  if (dist < 0.08) {
+                    dirX = -Math.sin(curYaw);
+                    dirZ = -Math.cos(curYaw);
+                  } else {
+                    dirX /= dist;
+                    dirZ /= dist;
+                  }
+                  const PUSH_DIST_M = 0.62;
+                  const pushDx = Number((dirX * PUSH_DIST_M).toFixed(3));
+                  const pushDz = Number((dirZ * PUSH_DIST_M).toFixed(3));
+                  handReachImpulseRef.current = 1.0;
+                  slapSwingImpulseRef.current = 1.0;
+                  remotePartnerActor.hitRecoil = 1.0;
+                  remotePartnerActor.localKnockX = pushDx * 0.65;
+                  remotePartnerActor.localKnockZ = pushDz * 0.65;
+                  onShovePartnerRef.current?.(partner.uid, pushDx, pushDz, false);
+                }
+              }
+            }
+            return;
+          }
           handReachImpulseRef.current = 1.0;
           if (action.type === 'WAITING_DOOR') {
             waitingDoorOpenRef.current = !waitingDoorOpenRef.current;
@@ -9064,6 +9237,12 @@ export const RadiologyRoom3D: React.FC<RadiologyRoom3DProps> = ({
           return isAr
             ? 'حاسوب العيادة — انقر لفتح الصورة والأرشيف والمتجر'
             : 'Clinic PC — View Radiograph, Log & Shop';
+        case 'COOP_PARTNER': {
+          const partnerName = remotePlayersRef.current[0]?.name || (isAr ? 'صديقك' : 'Partner');
+          return isAr
+            ? `${partnerName} — انقر لضربه ودفعه مسافة قليلة`
+            : `${partnerName} — Click to hit & push slightly`;
+        }
       }
     };
 
@@ -9384,7 +9563,35 @@ export const RadiologyRoom3D: React.FC<RadiologyRoom3DProps> = ({
       const canEnterCt = hasCT && ctDoorOpenRef.current;
       const canEnterMri = hasMRI && mriDoorOpenRef.current;
 
-      if (Math.abs(stepX) > 0.0001 || Math.abs(stepZ) > 0.0001) {
+      // Apply incoming co-op partner slap/push knockback smoothly with collision clamping
+      const incoming = incomingShoveRef.current;
+      if (incoming && incoming.id && incoming.id !== handledShoveId) {
+        handledShoveId = incoming.id;
+        cameraMoveActiveRef.current = false;
+        const mag = Math.hypot(incoming.dx, incoming.dz);
+        const clampedScale = mag > 0.85 ? 0.85 / mag : 1;
+        shoveRemX = incoming.dx * clampedScale;
+        shoveRemZ = incoming.dz * clampedScale;
+        shoveTimeLeft = 0.18;
+        camJoltPitch = 0.085;
+        camJoltRoll = (Math.random() > 0.5 ? 1 : -1) * 0.06;
+      }
+
+      let shoveStepX = 0;
+      let shoveStepZ = 0;
+      if (shoveTimeLeft > 0.0001) {
+        const frac = Math.min(1, delta / shoveTimeLeft);
+        shoveStepX = shoveRemX * frac;
+        shoveStepZ = shoveRemZ * frac;
+        shoveRemX -= shoveStepX;
+        shoveRemZ -= shoveStepZ;
+        shoveTimeLeft = Math.max(0, shoveTimeLeft - delta);
+      }
+
+      const totalStepX = stepX + shoveStepX;
+      const totalStepZ = stepZ + shoveStepZ;
+
+      if (Math.abs(totalStepX) > 0.0001 || Math.abs(totalStepZ) > 0.0001) {
         const curX = camera.position.x;
         const curZ = camera.position.z;
         let nextX = curX;
@@ -9392,38 +9599,45 @@ export const RadiologyRoom3D: React.FC<RadiologyRoom3DProps> = ({
 
         if (
           canStandAt(
-            curX + stepX,
+            curX + totalStepX,
             curZ,
             doorClosedRef.current,
             canEnterCt,
             canEnterMri,
             waitingDoorOpenRef.current,
-            usDoorOpenRef.current
+            usDoorOpenRef.current,
+            isExpandedCoopRoom
           )
         ) {
-          nextX = curX + stepX;
+          nextX = curX + totalStepX;
         } else {
           velX = 0;
+          shoveRemX = 0;
         }
         if (
           canStandAt(
             nextX,
-            curZ + stepZ,
+            curZ + totalStepZ,
             doorClosedRef.current,
             canEnterCt,
             canEnterMri,
             waitingDoorOpenRef.current,
-            usDoorOpenRef.current
+            usDoorOpenRef.current,
+            isExpandedCoopRoom
           )
         ) {
-          nextZ = curZ + stepZ;
+          nextZ = curZ + totalStepZ;
         } else {
           velZ = 0;
+          shoveRemZ = 0;
         }
 
         if (nextX !== curX || nextZ !== curZ) {
           camera.position.x = nextX;
           camera.position.z = nextZ;
+          if (Math.abs(shoveStepX) > 0.0001 || Math.abs(shoveStepZ) > 0.0001) {
+            forceTransformEmit = true;
+          }
 
           // Update React zone state seamlessly as radiographer crosses doorways
           if (
@@ -9433,6 +9647,7 @@ export const RadiologyRoom3D: React.FC<RadiologyRoom3DProps> = ({
           ) {
             suppressAutoCamRef.current = true;
             techLocationRef.current = 'BOOTH';
+            forceTransformEmit = true;
             onTechZoneChangeRef.current?.('BOOTH');
           } else if (
             nextZ <= -5.0 &&
@@ -9441,6 +9656,7 @@ export const RadiologyRoom3D: React.FC<RadiologyRoom3DProps> = ({
           ) {
             suppressAutoCamRef.current = true;
             techLocationRef.current = 'ULTRASOUND_ROOM';
+            forceTransformEmit = true;
             onTechZoneChangeRef.current?.('ULTRASOUND_ROOM');
           } else if (
             nextZ <= 1.88 &&
@@ -9449,6 +9665,7 @@ export const RadiologyRoom3D: React.FC<RadiologyRoom3DProps> = ({
           ) {
             suppressAutoCamRef.current = true;
             techLocationRef.current = 'ROOM';
+            forceTransformEmit = true;
             onTechZoneChangeRef.current?.('ROOM');
           }
         }
@@ -9490,7 +9707,9 @@ export const RadiologyRoom3D: React.FC<RadiologyRoom3DProps> = ({
 
       curYaw = dampAngle(curYaw, targetYaw, 16, delta);
       curPitch = THREE.MathUtils.damp(curPitch, targetPitch, 16, delta);
-      camera.rotation.set(curPitch, curYaw, 0);
+      camJoltPitch = THREE.MathUtils.damp(camJoltPitch, 0, 13, delta);
+      camJoltRoll = THREE.MathUtils.damp(camJoltRoll, 0, 13, delta);
+      camera.rotation.set(curPitch + camJoltPitch, curYaw, camJoltRoll);
 
       // Smooth eye-level cadence during walking
       if (speedNorm > 0.04) {
@@ -9518,7 +9737,15 @@ export const RadiologyRoom3D: React.FC<RadiologyRoom3DProps> = ({
           handReachImpulseRef.current - delta * 2.8
         );
       }
-      const reachForward = Math.sin(handReachImpulseRef.current * Math.PI) * 0.14;
+      if (slapSwingImpulseRef.current > 0) {
+        slapSwingImpulseRef.current = Math.max(
+          0,
+          slapSwingImpulseRef.current - delta * 3.6
+        );
+      }
+      const slapSwing = Math.sin(slapSwingImpulseRef.current * Math.PI);
+      const reachForward =
+        Math.sin(handReachImpulseRef.current * Math.PI) * 0.14 + slapSwing * 0.12;
       const cState = cassetteStateRef.current;
       const holdingCassette =
         cState === 'IN_HAND' || cState === 'EXPOSED_IN_HAND';
@@ -10871,6 +11098,7 @@ export const RadiologyRoom3D: React.FC<RadiologyRoom3DProps> = ({
       const partner = activePartners.length > 0 ? activePartners[0] : null;
       if (partner) {
         remotePartnerActor.rig.root.visible = true;
+        remotePartnerActor.hitbox.visible = true;
         const nextSkinKey = encodeSkinCompact(partner.skin);
         if (remotePartnerActor.skinKey !== nextSkinKey) {
           remotePartnerActor.skinKey = nextSkinKey;
@@ -10953,6 +11181,26 @@ export const RadiologyRoom3D: React.FC<RadiologyRoom3DProps> = ({
           }
         }
 
+        if (remotePartnerActor.hitRecoil > 0) {
+          remotePartnerActor.hitRecoil = Math.max(
+            0,
+            remotePartnerActor.hitRecoil - delta * 2.7
+          );
+        }
+        remotePartnerActor.localKnockX = THREE.MathUtils.damp(
+          remotePartnerActor.localKnockX,
+          0,
+          7.5,
+          delta
+        );
+        remotePartnerActor.localKnockZ = THREE.MathUtils.damp(
+          remotePartnerActor.localKnockZ,
+          0,
+          7.5,
+          delta
+        );
+        const recoilWave = Math.sin(remotePartnerActor.hitRecoil * Math.PI);
+
         const pBones = remotePartnerActor.rig.bones;
         const isPartnerWalking =
           partner.moving ||
@@ -10968,14 +11216,14 @@ export const RadiologyRoom3D: React.FC<RadiologyRoom3DProps> = ({
           : 0;
 
         remotePartnerActor.rig.root.position.set(
-          remotePartnerActor.curX,
+          remotePartnerActor.curX + remotePartnerActor.localKnockX,
           remotePartnerActor.baseY + bob,
-          remotePartnerActor.curZ
+          remotePartnerActor.curZ + remotePartnerActor.localKnockZ
         );
         remotePartnerActor.rig.root.rotation.set(
-          0,
-          remotePartnerActor.curYaw,
-          0
+          -recoilWave * 0.16,
+          remotePartnerActor.curYaw + recoilWave * 0.14,
+          recoilWave * 0.08
         );
 
         pBones.leftThigh.rotation.x = THREE.MathUtils.damp(
@@ -11004,18 +11252,18 @@ export const RadiologyRoom3D: React.FC<RadiologyRoom3DProps> = ({
         );
         pBones.leftUpperArm.rotation.x = THREE.MathUtils.damp(
           pBones.leftUpperArm.rotation.x,
-          -stride * 0.32,
+          -stride * 0.32 - recoilWave * 0.38,
           12,
           delta
         );
         pBones.rightUpperArm.rotation.x = THREE.MathUtils.damp(
           pBones.rightUpperArm.rotation.x,
-          stride * 0.32,
+          stride * 0.32 - recoilWave * 0.38,
           12,
           delta
         );
-        pBones.leftUpperArm.rotation.z = 0.07;
-        pBones.rightUpperArm.rotation.z = -0.07;
+        pBones.leftUpperArm.rotation.z = 0.07 + recoilWave * 0.24;
+        pBones.rightUpperArm.rotation.z = -0.07 - recoilWave * 0.24;
         pBones.leftForearm.rotation.x = THREE.MathUtils.damp(
           pBones.leftForearm.rotation.x,
           isPartnerWalking ? -0.22 : -0.08,
@@ -11029,8 +11277,8 @@ export const RadiologyRoom3D: React.FC<RadiologyRoom3DProps> = ({
           delta
         );
         pBones.head.rotation.x = THREE.MathUtils.clamp(
-          -remotePartnerActor.curPitch * 0.45,
-          -0.32,
+          -remotePartnerActor.curPitch * 0.45 - recoilWave * 0.22,
+          -0.38,
           0.32
         );
         remotePartnerActor.rig.setChestBreath(Math.sin(elapsed * 2.1));
@@ -11039,6 +11287,7 @@ export const RadiologyRoom3D: React.FC<RadiologyRoom3DProps> = ({
         remotePartnerActor.rig.updateLod(camera);
       } else {
         remotePartnerActor.rig.root.visible = false;
+        remotePartnerActor.hitbox.visible = false;
         remotePartnerActor.initialized = false;
       }
 
@@ -11053,9 +11302,11 @@ export const RadiologyRoom3D: React.FC<RadiologyRoom3DProps> = ({
           Math.abs(curYaw - lastEmitYaw) > 0.045 ||
           isMovingNow !== lastEmitMoving;
         if (
+          forceTransformEmit ||
           (movedEnough && nowMs - lastTransformEmitMs >= 110) ||
           nowMs - lastTransformEmitMs >= 2500
         ) {
+          forceTransformEmit = false;
           lastTransformEmitMs = nowMs;
           lastEmitX = camera.position.x;
           lastEmitZ = camera.position.z;

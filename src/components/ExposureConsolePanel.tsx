@@ -1,5 +1,6 @@
 import React from 'react';
 import {
+  AlertTriangle,
   Crosshair,
   DoorClosed,
   DoorOpen,
@@ -11,6 +12,7 @@ import {
   Ruler,
   Sliders,
   Sparkles,
+  Users,
   Volume2,
   X,
 } from 'lucide-react';
@@ -52,6 +54,9 @@ interface ExposureConsolePanelProps {
   xrayCenterAccuracyPct?: number;
   xraySidCm?: XraySidCm;
   recommendedSidCm?: XraySidCm;
+  coopPartnerPresent?: boolean;
+  coopPartnerInBooth?: boolean;
+  coopPartnerName?: string;
   onClose: () => void;
 }
 
@@ -87,6 +92,9 @@ export const ExposureConsolePanel: React.FC<ExposureConsolePanelProps> = ({
   xrayCenterAccuracyPct = 100,
   xraySidCm = 100,
   recommendedSidCm = 100,
+  coopPartnerPresent = false,
+  coopPartnerInBooth = true,
+  coopPartnerName,
   onClose,
 }) => {
   const {lang} = useLanguage();
@@ -95,7 +103,8 @@ export const ExposureConsolePanel: React.FC<ExposureConsolePanelProps> = ({
   const isChild = isPediatricPatientAge(patientAge);
 
   const locked = isExposing || isDeveloping || caseApproved || crPendingScan;
-  const readyToFire = doorClosed && cassetteReady && !locked;
+  const partnerSafe = !coopPartnerPresent || coopPartnerInBooth;
+  const readyToFire = doorClosed && cassetteReady && partnerSafe && !locked;
 
   const doseOptimal =
     kvp >= kvpRange[0] &&
@@ -244,6 +253,32 @@ export const ExposureConsolePanel: React.FC<ExposureConsolePanelProps> = ({
                 : 'STANDBY'}
         </div>
       </div>
+
+      {/* Co-Op Partner Radiation Safety Interlock Banner */}
+      {coopPartnerPresent && (
+        <div
+          className={`rounded-lg border px-2.5 py-1.5 text-[10.5px] sm:text-[11px] font-bold flex items-center gap-2 ${
+            coopPartnerInBooth
+              ? 'border-emerald-600/60 bg-emerald-950/40 text-emerald-300'
+              : 'border-rose-500/75 bg-rose-950/55 text-rose-200 animate-pulse'
+          }`}
+        >
+          {coopPartnerInBooth ? (
+            <Users className="w-3.5 h-3.5 shrink-0 text-emerald-400" />
+          ) : (
+            <AlertTriangle className="w-3.5 h-3.5 shrink-0 text-rose-400" />
+          )}
+          <span className="leading-snug">
+            {coopPartnerInBooth
+              ? isAr
+                ? `صديقك (${coopPartnerName || 'الشريك'}) داخل غرفة التحكم بأمان ✓`
+                : `Partner (${coopPartnerName || 'Partner'}) is safely in the Control Room ✓`
+              : isAr
+                ? `خطر إشعاع: صديقك (${coopPartnerName || 'الشريك'}) ما زال في غرفة المريض! يجب أن يعود لغرفة التحكم قبل إعطاء الجرعة.`
+                : `Radiation Interlock: ${coopPartnerName || 'Partner'} is still in the patient room! Must return to Control Room before exposing.`}
+          </span>
+        </div>
+      )}
 
       {/* Dual Digital Recessed LCD Displays: RF (for MRI) OR kVp & mAs (for X-Ray/CT) */}
       {modality === 'MRI' ? (
