@@ -233,6 +233,26 @@
           ".validate": false
         }
       }
+    },
+    "sharedRooms": {
+      "$roomCode": {
+        ".read": "auth != null",
+        "meta": {
+          ".write": "auth != null && (!data.exists() || data.child('hostUid').val() === auth.uid)",
+          ".validate": "newData.hasChildren(['code', 'hostUid', 'hostName', 'createdAt', 'isOpen'])"
+        },
+        "save": {
+          ".write": "auth != null && (root.child('sharedRooms/' + $roomCode + '/meta/hostUid').val() === auth.uid || root.child('sharedRooms/' + $roomCode + '/players/' + auth.uid + '/online').val() === true)"
+        },
+        "session": {
+          ".write": "auth != null && (root.child('sharedRooms/' + $roomCode + '/meta/hostUid').val() === auth.uid || root.child('sharedRooms/' + $roomCode + '/players/' + auth.uid + '/online').val() === true)"
+        },
+        "players": {
+          "$uid": {
+            ".write": "auth != null && (auth.uid === $uid || root.child('sharedRooms/' + $roomCode + '/meta/hostUid').val() === auth.uid)"
+          }
+        }
+      }
     }
   }
 }

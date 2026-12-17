@@ -389,45 +389,33 @@ function buildTorsoSkinGeo(
 ): THREE.BufferGeometry {
   const rad = lod === 0 ? 34 : lod === 1 ? 20 : 12;
   const rings: LoftRing[] = [
-    // Pelvis floor / hip base
+    // Tucked safely inside pants waistband (completely enclosed by pants pelvis saddle, zero crotch poke-through)
     {
-      y: -0.145,
+      y: -0.025,
       cx: 0,
-      cz: -0.005,
-      rx: p.hipRx * 0.84,
-      rz: p.hipRz * 0.86,
-      bilateralBack: 0.14,
-      bones: [BONE_IDX.HIPS, 0, 0, 0],
-      weights: [1, 0, 0, 0],
-    },
-    {
-      y: -0.08,
-      cx: 0,
-      cz: -0.006,
-      rx: p.hipRx,
-      rz: p.hipRz * 0.98,
-      bilateralBack: 0.18,
-      bones: [BONE_IDX.HIPS, 0, 0, 0],
-      weights: [1, 0, 0, 0],
-    },
-    {
-      y: -0.01,
-      cx: 0,
-      cz: 0.002,
-      rx: p.hipRx * 0.96,
-      rz: p.hipRz * 0.95,
-      bilateralBack: 0.12,
+      cz: 0.0,
+      rx: p.waistRx * 0.84,
+      rz: p.waistRz * 0.8,
       bones: [BONE_IDX.HIPS, BONE_IDX.SPINE, 0, 0],
-      weights: [0.78, 0.22, 0, 0],
+      weights: [0.75, 0.25, 0, 0],
+    },
+    {
+      y: 0.015,
+      cx: 0,
+      cz: 0.004,
+      rx: p.waistRx * 0.94,
+      rz: p.waistRz * 0.92,
+      bones: [BONE_IDX.HIPS, BONE_IDX.SPINE, 0, 0],
+      weights: [0.55, 0.45, 0, 0],
     },
     // Lower abdomen / iliac waist
     {
       y: 0.06,
       cx: 0,
       cz: 0.008,
-      rx: p.waistRx * 1.03,
-      rz: p.waistRz * 1.02,
-      bilateralBack: 0.08,
+      rx: p.waistRx * 0.99,
+      rz: p.waistRz * 0.98,
+      bilateralBack: 0.05,
       bones: [BONE_IDX.HIPS, BONE_IDX.SPINE, 0, 0],
       weights: [0.35, 0.65, 0, 0],
     },
@@ -436,9 +424,9 @@ function buildTorsoSkinGeo(
       y: 0.13,
       cx: 0,
       cz: 0.01,
-      rx: p.waistRx,
-      rz: p.waistRz,
-      bilateralBack: 0.08,
+      rx: p.waistRx * 0.98,
+      rz: p.waistRz * 0.98,
+      bilateralBack: 0.06,
       bones: [BONE_IDX.SPINE, BONE_IDX.CHEST, 0, 0],
       weights: [0.75, 0.25, 0, 0],
     },
@@ -447,10 +435,10 @@ function buildTorsoSkinGeo(
       y: 0.21,
       cx: 0,
       cz: 0.01,
-      rx: p.waistRx * 0.6 + p.chestRx * 0.4,
-      rz: p.waistRz * 0.5 + p.chestRz * 0.5,
-      bilateralFront: 0.05,
-      bilateralBack: 0.08,
+      rx: (p.waistRx * 0.6 + p.chestRx * 0.4) * 0.98,
+      rz: (p.waistRz * 0.5 + p.chestRz * 0.5) * 0.98,
+      bilateralFront: 0.04,
+      bilateralBack: 0.06,
       bones: [BONE_IDX.SPINE, BONE_IDX.CHEST, 0, 0],
       weights: [0.42, 0.58, 0, 0],
     },
@@ -458,12 +446,12 @@ function buildTorsoSkinGeo(
     {
       y: 0.295,
       cx: 0,
-      cz: 0.014,
-      rx: p.chestRx * 0.98,
-      rz: p.chestRz * 0.98,
-      square: p.category === 'man' ? 0.28 : 0.1,
-      bilateralFront: p.bustBoost * 4.5,
-      bilateralBack: 0.1,
+      cz: 0.013,
+      rx: p.chestRx * 0.96,
+      rz: p.chestRz * 0.96,
+      square: p.category === 'man' ? 0.18 : 0.08,
+      bilateralFront: p.bustBoost * 4.0,
+      bilateralBack: 0.08,
       bones: [BONE_IDX.SPINE, BONE_IDX.CHEST, 0, 0],
       weights: [0.15, 0.85, 0, 0],
     },
@@ -471,12 +459,12 @@ function buildTorsoSkinGeo(
     {
       y: 0.38,
       cx: 0,
-      cz: 0.008,
-      rx: p.chestRx * 1.02,
-      rz: p.chestRz * 0.94,
-      square: 0.22,
-      bilateralFront: p.bustBoost * 2.5,
-      bilateralBack: 0.12,
+      cz: 0.007,
+      rx: p.chestRx * 0.99,
+      rz: p.chestRz * 0.92,
+      square: 0.16,
+      bilateralFront: p.bustBoost * 2.2,
+      bilateralBack: 0.08,
       bones: [BONE_IDX.CHEST, 0, 0, 0],
       weights: [1, 0, 0, 0],
     },
@@ -485,9 +473,9 @@ function buildTorsoSkinGeo(
       y: 0.435,
       cx: 0,
       cz: -0.002,
-      rx: p.shoulderHalfX * 0.84,
-      rz: 0.082,
-      square: 0.14,
+      rx: p.shoulderHalfX * 0.81,
+      rz: 0.079,
+      square: 0.12,
       bones: [BONE_IDX.CHEST, BONE_IDX.NECK, 0, 0],
       weights: [0.88, 0.12, 0, 0],
     },
@@ -582,77 +570,125 @@ function buildArmWithHandGeo(
   const sc = p.armScale;
   const radLimb = lod === 0 ? 20 : lod === 1 ? 14 : 10;
 
-  const makeUpperArmRings = (boost: number, bottomY: number, cuffFlare = 0): LoftRing[] => {
-    const rings: LoftRing[] = [
-      {
-        y: bottomY,
-        cx: sx,
-        cz: 0.001,
-        rx: (bottomY < sy - 0.22 ? 0.041 : 0.048 + cuffFlare) * sc + boost,
-        rz: (bottomY < sy - 0.22 ? 0.04 : 0.049 + cuffFlare) * sc + boost,
-        bones: bottomY < sy - 0.22 ? [bUpper, bFore, 0, 0] : [bUpper, 0, 0, 0],
-        weights: bottomY < sy - 0.22 ? [0.55, 0.45, 0, 0] : [1, 0, 0, 0],
-      },
-      {
-        y: Math.max(bottomY + 0.025, sy - 0.21),
-        cx: sx,
-        cz: 0.002,
-        rx: 0.045 * sc + boost,
-        rz: 0.046 * sc + boost,
-        bones: [bUpper, bFore, 0, 0],
-        weights: [0.85, 0.15, 0, 0],
-      },
-      {
-        y: sy - 0.135,
-        cx: sx,
-        cz: 0.004,
-        rx: 0.049 * sc + boost,
-        rz: 0.052 * sc + boost,
-        frontPush: 0.004 * sc,
-        bones: [bUpper, 0, 0, 0],
-        weights: [1, 0, 0, 0],
-      },
-      {
-        y: sy - 0.06,
-        cx: sx - side * 0.003,
-        cz: 0.002,
-        rx: 0.052 * sc + boost,
-        rz: 0.054 * sc + boost,
-        bones: [bUpper, bClav, 0, 0],
-        weights: [0.82, 0.18, 0, 0],
-      },
-      {
-        // Rounded deltoid cap curving smoothly inward under trapezius slope (NO boxy shelf)
-        y: sy - 0.004,
-        cx: sx - side * 0.016,
-        cz: -0.001,
-        rx: 0.05 * sc + boost,
-        rz: 0.052 * sc + boost,
-        bones: [bUpper, bClav, 0, 0],
-        weights: [0.55, 0.45, 0, 0],
-      },
-      {
-        y: sy + 0.024,
-        cx: sx - side * 0.05,
-        cz: -0.003,
-        rx: 0.038 * sc + boost * 0.5,
-        rz: 0.041 * sc + boost * 0.5,
-        bones: [bClav, bUpper, 0, 0],
-        weights: [0.85, 0.15, 0, 0],
-      },
-    ];
-    return rings;
-  };
+  const makeFullUpperArmRings = (boost: number): LoftRing[] => [
+    {
+      y: sy - 0.282,
+      cx: sx,
+      cz: 0.001,
+      rx: 0.041 * sc + boost,
+      rz: 0.04 * sc + boost,
+      bones: [bUpper, bFore, 0, 0],
+      weights: [0.55, 0.45, 0, 0],
+    },
+    {
+      y: sy - 0.21,
+      cx: sx,
+      cz: 0.002,
+      rx: 0.045 * sc + boost,
+      rz: 0.046 * sc + boost,
+      bones: [bUpper, bFore, 0, 0],
+      weights: [0.85, 0.15, 0, 0],
+    },
+    {
+      y: sy - 0.135,
+      cx: sx,
+      cz: 0.004,
+      rx: 0.049 * sc + boost,
+      rz: 0.052 * sc + boost,
+      frontPush: 0.004 * sc,
+      bones: [bUpper, 0, 0, 0],
+      weights: [1, 0, 0, 0],
+    },
+    {
+      y: sy - 0.06,
+      cx: sx - side * 0.003,
+      cz: 0.002,
+      rx: 0.052 * sc + boost,
+      rz: 0.054 * sc + boost,
+      bones: [bUpper, bClav, 0, 0],
+      weights: [0.82, 0.18, 0, 0],
+    },
+    {
+      // Rounded deltoid cap curving smoothly inward under trapezius slope
+      y: sy - 0.004,
+      cx: sx - side * 0.016,
+      cz: -0.001,
+      rx: 0.05 * sc + boost,
+      rz: 0.052 * sc + boost,
+      bones: [bUpper, bClav, 0, 0],
+      weights: [0.55, 0.45, 0, 0],
+    },
+    {
+      y: sy + 0.025,
+      cx: sx - side * 0.05,
+      cz: -0.003,
+      rx: 0.038 * sc + boost,
+      rz: 0.041 * sc + boost,
+      bones: [bClav, bUpper, 0, 0],
+      weights: [0.85, 0.15, 0, 0],
+    },
+  ];
 
-  const upperSkinGeo = buildLoftedPart(makeUpperArmRings(0.0, sy - 0.278), radLimb, true, true);
+  // Short sleeve rings strictly follow and wrap outside the upper-arm bicep silhouette with zero inward pinch
+  const makeShortSleeveRings = (boost: number, cuffFlare: number): LoftRing[] => [
+    {
+      y: sy - 0.175,
+      cx: sx,
+      cz: 0.003,
+      rx: (0.048 + cuffFlare) * sc + boost,
+      rz: (0.05 + cuffFlare) * sc + boost,
+      frontPush: 0.0035 * sc,
+      bones: [bUpper, 0, 0, 0],
+      weights: [1, 0, 0, 0],
+    },
+    {
+      y: sy - 0.135,
+      cx: sx,
+      cz: 0.004,
+      rx: 0.05 * sc + boost,
+      rz: 0.053 * sc + boost,
+      frontPush: 0.0045 * sc,
+      bones: [bUpper, 0, 0, 0],
+      weights: [1, 0, 0, 0],
+    },
+    {
+      y: sy - 0.06,
+      cx: sx - side * 0.003,
+      cz: 0.002,
+      rx: 0.053 * sc + boost,
+      rz: 0.055 * sc + boost,
+      bones: [bUpper, bClav, 0, 0],
+      weights: [0.82, 0.18, 0, 0],
+    },
+    {
+      y: sy - 0.004,
+      cx: sx - side * 0.016,
+      cz: -0.001,
+      rx: 0.051 * sc + boost,
+      rz: 0.053 * sc + boost,
+      bones: [bUpper, bClav, 0, 0],
+      weights: [0.55, 0.45, 0, 0],
+    },
+    {
+      y: sy + 0.026,
+      cx: sx - side * 0.05,
+      cz: -0.003,
+      rx: 0.04 * sc + boost,
+      rz: 0.043 * sc + boost,
+      bones: [bClav, bUpper, 0, 0],
+      weights: [0.85, 0.15, 0, 0],
+    },
+  ];
+
+  const upperSkinGeo = buildLoftedPart(makeFullUpperArmRings(0.0), radLimb, false, true);
   const shortSleeveGeo = buildLoftedPart(
-    makeUpperArmRings(0.006, sy - 0.172, 0.003),
+    makeShortSleeveRings(0.0105, 0.0035),
     radLimb,
     false,
     true
   );
   const longUpperSleeveGeo = buildLoftedPart(
-    makeUpperArmRings(0.006, sy - 0.278),
+    makeFullUpperArmRings(0.0105),
     radLimb,
     true,
     true
@@ -685,8 +721,8 @@ function buildArmWithHandGeo(
           y: ey - 0.095,
           cx: sx,
           cz: 0.004,
-          rx: (0.041 + radiusBoost) * sc,
-          rz: (0.039 + radiusBoost) * sc,
+          rx: (0.04 + radiusBoost) * sc,
+          rz: (0.038 + radiusBoost) * sc,
           bones: [bFore, 0, 0, 0],
           weights: [1, 0, 0, 0],
         },
@@ -694,17 +730,17 @@ function buildArmWithHandGeo(
           y: ey - 0.02,
           cx: sx,
           cz: 0.002,
-          rx: (0.042 + radiusBoost) * sc,
-          rz: (0.041 + radiusBoost) * sc,
+          rx: (0.041 + radiusBoost) * sc,
+          rz: (0.04 + radiusBoost) * sc,
           bones: [bFore, bUpper, 0, 0],
           weights: [0.75, 0.25, 0, 0],
         },
         {
-          y: ey + 0.02,
+          y: ey + 0.022,
           cx: sx,
           cz: 0.0,
-          rx: (0.041 + radiusBoost) * sc,
-          rz: (0.04 + radiusBoost) * sc,
+          rx: (0.0415 + radiusBoost) * sc,
+          rz: (0.0405 + radiusBoost) * sc,
           bones: [bFore, bUpper, 0, 0],
           weights: [0.42, 0.58, 0, 0],
         },
@@ -715,7 +751,7 @@ function buildArmWithHandGeo(
     );
 
   const lowerSkinGeo = buildForearm(0.0);
-  const lowerSleeveGeo = buildForearm(0.0055);
+  const lowerSleeveGeo = buildForearm(0.0095);
 
   // 3. Sculpted Anatomical Hand (Palm + Opposed Thumb + 4 Tapered Fingers)
   const wy = ey - 0.25; // Wrist Y (~ -0.095 in root space)
@@ -1177,13 +1213,13 @@ function evalHeadSurface(
     x += Math.sign(sinT) * jawCorner * 0.006 * p.jawWidth;
   }
 
-  // 7. Integrated Sculpted Ears
-  const earDist = gauss2D(ax - 1.56, fy - 0.455, 0.14, 0.075);
+  // 7. Integrated Sculpted Ears (smoothly rounded, never sharp triangles)
+  const earDist = gauss2D(ax - 1.56, fy - 0.455, 0.175, 0.082);
   if (earDist > 0.04) {
-    const earHollow = gauss2D(ax - 1.5, fy - 0.455, 0.07, 0.042);
-    const earProj = earDist * 0.017 - earHollow * 0.007;
+    const earHollow = gauss2D(ax - 1.5, fy - 0.455, 0.08, 0.045);
+    const earProj = earDist * 0.0125 - earHollow * 0.0045;
     x += Math.sign(sinT) * earProj;
-    z -= earDist * 0.004;
+    z -= earDist * 0.003;
   }
 
   // 8. Seamless Submental Throat-to-Neck Junction (vNorm < 0.16 descends smoothly into neck y=0.495)
@@ -1287,16 +1323,16 @@ function buildUpperGarmentGeo(
   lod: CharacterLodLevel
 ): THREE.BufferGeometry {
   const rad = lod === 0 ? 34 : lod === 1 ? 20 : 12;
-  const pad = 0.0075;
+  const pad = 0.014;
 
   const pregMorph = (x: number, y: number, z: number): [number, number, number] => {
-    if (z <= 0 || y < -0.05 || y > 0.29) return [x, y, z];
+    if (z <= 0 || y < -0.06 || y > 0.29) return [x, y, z];
     const dy = (y - 0.115) / 0.16;
     const dx = x / 0.17;
     const d = Math.hypot(dx, dy);
     if (d >= 1) return [x, y, z];
     const bulge = Math.pow(Math.cos((d * Math.PI) / 2), 1.3);
-    return [x * (1 + bulge * 0.11), y, z + bulge * 0.122];
+    return [x * (1 + bulge * 0.11), y, z + bulge * 0.126];
   };
 
   if (variant === 'rolled_up') {
@@ -1305,9 +1341,9 @@ function buildUpperGarmentGeo(
         y: 0.232,
         cx: 0,
         cz: 0.01,
-        rx: p.waistRx * 0.55 + p.chestRx * 0.45 + 0.018,
-        rz: p.waistRz * 0.5 + p.chestRz * 0.5 + 0.02,
-        foldAmp: 0.045,
+        rx: p.waistRx * 0.55 + p.chestRx * 0.45 + 0.02,
+        rz: p.waistRz * 0.5 + p.chestRz * 0.5 + 0.022,
+        foldAmp: 0.032,
         foldFreq: 7,
         bones: [BONE_IDX.SPINE, BONE_IDX.CHEST, 0, 0],
         weights: [0.35, 0.65, 0, 0],
@@ -1316,9 +1352,9 @@ function buildUpperGarmentGeo(
         y: 0.268,
         cx: 0,
         cz: 0.013,
-        rx: p.chestRx + 0.015,
-        rz: p.chestRz + 0.016,
-        foldAmp: 0.032,
+        rx: p.chestRx + 0.018,
+        rz: p.chestRz + 0.019,
+        foldAmp: 0.024,
         foldFreq: 6,
         bones: [BONE_IDX.CHEST, BONE_IDX.SPINE, 0, 0],
         weights: [0.8, 0.2, 0, 0],
@@ -1330,6 +1366,7 @@ function buildUpperGarmentGeo(
         rx: p.chestRx + pad,
         rz: p.chestRz + pad,
         bilateralFront: p.bustBoost * 4.2,
+        bilateralBack: 0.09,
         bones: [BONE_IDX.CHEST, 0, 0, 0],
         weights: [1, 0, 0, 0],
       },
@@ -1339,7 +1376,8 @@ function buildUpperGarmentGeo(
         cz: 0.004,
         rx: p.chestRx * 1.02 + pad,
         rz: p.chestRz * 0.94 + pad,
-        square: 0.2,
+        square: 0.18,
+        bilateralBack: 0.09,
         bones: [BONE_IDX.CHEST, 0, 0, 0],
         weights: [1, 0, 0, 0],
       },
@@ -1347,8 +1385,8 @@ function buildUpperGarmentGeo(
         y: 0.448,
         cx: 0,
         cz: -0.002,
-        rx: p.shoulderHalfX * 0.85,
-        rz: 0.086,
+        rx: p.shoulderHalfX * 0.87,
+        rz: 0.091,
         bones: [BONE_IDX.CHEST, BONE_IDX.NECK, 0, 0],
         weights: [0.88, 0.12, 0, 0],
       },
@@ -1356,8 +1394,8 @@ function buildUpperGarmentGeo(
         y: 0.486,
         cx: 0,
         cz: -0.004,
-        rx: p.shoulderHalfX * 0.52,
-        rz: 0.078,
+        rx: p.shoulderHalfX * 0.54,
+        rz: 0.082,
         bones: [BONE_IDX.CHEST, BONE_IDX.NECK, 0, 0],
         weights: [0.65, 0.35, 0, 0],
       },
@@ -1381,9 +1419,9 @@ function buildUpperGarmentGeo(
         y: -0.21,
         cx: 0,
         cz: 0.0,
-        rx: p.hipRx + 0.048,
-        rz: p.hipRz + 0.038,
-        foldAmp: lod === 0 ? 0.048 : 0.025,
+        rx: p.hipRx + 0.052,
+        rz: p.hipRz + 0.042,
+        foldAmp: lod === 0 ? 0.036 : 0.02,
         foldFreq: 8,
         bones: [BONE_IDX.HIPS, 0, 0, 0],
         weights: [1, 0, 0, 0],
@@ -1392,9 +1430,9 @@ function buildUpperGarmentGeo(
         y: -0.105,
         cx: 0,
         cz: 0.0,
-        rx: p.hipRx + 0.026,
-        rz: p.hipRz + 0.022,
-        foldAmp: lod === 0 ? 0.035 : 0.018,
+        rx: p.hipRx + 0.032,
+        rz: p.hipRz + 0.028,
+        foldAmp: lod === 0 ? 0.026 : 0.015,
         foldFreq: 7,
         bones: [BONE_IDX.HIPS, 0, 0, 0],
         weights: [1, 0, 0, 0],
@@ -1404,15 +1442,16 @@ function buildUpperGarmentGeo(
 
   if (variant !== 'tucked') {
     rings.push({
-      y: variant === 'tunic' ? -0.01 : -0.048,
+      y: variant === 'tunic' ? -0.01 : -0.068,
       cx: 0,
-      cz: 0.004,
+      cz: 0.002,
       rx: p.hipRx + pad * 1.45,
       rz: p.hipRz + pad * 1.45,
-      foldAmp: lod === 0 ? 0.02 : 0.01,
+      bilateralBack: 0.17,
+      foldAmp: lod === 0 ? 0.012 : 0.006,
       foldFreq: 6,
       bones: [BONE_IDX.HIPS, BONE_IDX.SPINE, 0, 0],
-      weights: [0.7, 0.3, 0, 0],
+      weights: [0.78, 0.22, 0, 0],
     });
   }
 
@@ -1421,70 +1460,77 @@ function buildUpperGarmentGeo(
       y: variant === 'tucked' ? 0.022 : 0.06,
       cx: 0,
       cz: 0.008,
-      rx: p.waistRx + (variant === 'tucked' ? 0.002 : pad * 1.3),
-      rz: p.waistRz + (variant === 'tucked' ? 0.002 : pad * 1.3),
-      foldAmp: lod === 0 && variant !== 'tucked' ? 0.022 : 0.008,
+      rx: p.waistRx + (variant === 'tucked' ? 0.0095 : pad * 1.25),
+      rz: p.waistRz + (variant === 'tucked' ? 0.0095 : pad * 1.25),
+      bilateralBack: 0.08,
+      foldAmp: lod === 0 && variant !== 'tucked' ? 0.012 : 0.005,
       foldFreq: 6,
-      bones: [BONE_IDX.SPINE, BONE_IDX.HIPS, 0, 0],
-      weights: [0.68, 0.32, 0, 0],
+      bones: [BONE_IDX.HIPS, BONE_IDX.SPINE, 0, 0],
+      weights: [0.35, 0.65, 0, 0],
     },
     {
-      y: 0.145,
+      y: 0.13,
       cx: 0,
       cz: 0.01,
       rx: p.waistRx + pad * 1.12,
       rz: p.waistRz + pad * 1.12,
+      bilateralBack: 0.08,
       bones: [BONE_IDX.SPINE, BONE_IDX.CHEST, 0, 0],
-      weights: [0.68, 0.32, 0, 0],
+      weights: [0.75, 0.25, 0, 0],
     },
     {
-      y: 0.24,
+      y: 0.21,
       cx: 0,
-      cz: 0.012,
-      rx: p.waistRx * 0.45 + p.chestRx * 0.55 + pad,
-      rz: p.waistRz * 0.45 + p.chestRz * 0.55 + pad,
-      bilateralFront: p.bustBoost * 3.0,
+      cz: 0.01,
+      rx: p.waistRx * 0.6 + p.chestRx * 0.4 + pad,
+      rz: p.waistRz * 0.5 + p.chestRz * 0.5 + pad,
+      bilateralFront: 0.05,
+      bilateralBack: 0.08,
       bones: [BONE_IDX.SPINE, BONE_IDX.CHEST, 0, 0],
-      weights: [0.3, 0.7, 0, 0],
+      weights: [0.42, 0.58, 0, 0],
     },
     {
-      y: 0.32,
+      y: 0.295,
       cx: 0,
       cz: 0.013,
       rx: p.chestRx + pad,
       rz: p.chestRz + pad,
-      square: p.category === 'man' ? 0.22 : 0.08,
+      square: p.category === 'man' ? 0.2 : 0.09,
       bilateralFront: p.bustBoost * 4.2,
-      bones: [BONE_IDX.CHEST, 0, 0, 0],
-      weights: [1, 0, 0, 0],
+      bilateralBack: 0.09,
+      bones: [BONE_IDX.SPINE, BONE_IDX.CHEST, 0, 0],
+      weights: [0.15, 0.85, 0, 0],
     },
     {
-      y: 0.395,
+      y: 0.38,
       cx: 0,
       cz: 0.007,
       rx: p.chestRx * 1.02 + pad,
       rz: p.chestRz * 0.94 + pad,
       square: 0.18,
+      bilateralFront: p.bustBoost * 2.4,
+      bilateralBack: 0.09,
       bones: [BONE_IDX.CHEST, 0, 0, 0],
       weights: [1, 0, 0, 0],
     },
     // Sloped acromion shoulder line
     {
-      y: 0.445,
+      y: 0.44,
       cx: 0,
       cz: -0.002,
-      rx: p.shoulderHalfX * 0.85,
-      rz: 0.086,
+      rx: p.shoulderHalfX * 0.87,
+      rz: 0.091,
+      square: 0.12,
       bones: [BONE_IDX.CHEST, BONE_IDX.NECK, 0, 0],
       weights: [0.88, 0.12, 0, 0],
     },
     // Sloped trapezius slope
     {
-      y: 0.486,
+      y: 0.484,
       cx: 0,
       cz: -0.004,
-      rx: p.shoulderHalfX * 0.52,
-      rz: 0.078,
+      rx: p.shoulderHalfX * 0.54,
+      rz: 0.082,
       bones: [BONE_IDX.CHEST, BONE_IDX.NECK, 0, 0],
       weights: [0.65, 0.35, 0, 0],
     },
@@ -1504,32 +1550,32 @@ function buildUpperGarmentGeo(
 }
 
 /**
- * Builds sculpted anatomical trouser pelvis saddle (NO protruding horizontal flap between thighs!).
+ * Builds sculpted anatomical trouser pelvis saddle covering hips and crotch completely with zero skin gaps.
  */
 function buildPantsPelvisGeo(
   p: BodyProportions,
   lod: CharacterLodLevel
 ): THREE.BufferGeometry {
   const rad = lod === 0 ? 28 : lod === 1 ? 18 : 12;
-  const pad = 0.008;
+  const pad = 0.013;
   const rings: LoftRing[] = [
     {
-      y: -0.125,
+      y: -0.145,
       cx: 0,
-      cz: -0.004,
-      rx: p.hipRx * 0.88 + pad,
-      rz: p.hipRz * 0.74 + pad,
-      bilateralBack: 0.14,
+      cz: -0.003,
+      rx: p.hipRx * 0.86 + pad,
+      rz: p.hipRz * 0.8 + pad,
+      bilateralBack: 0.12,
       bones: [BONE_IDX.HIPS, 0, 0, 0],
       weights: [1, 0, 0, 0],
     },
     {
-      y: -0.068,
+      y: -0.075,
       cx: 0,
       cz: -0.004,
       rx: p.hipRx + pad,
       rz: p.hipRz + pad,
-      bilateralBack: 0.18,
+      bilateralBack: 0.16,
       bones: [BONE_IDX.HIPS, 0, 0, 0],
       weights: [1, 0, 0, 0],
     },
@@ -1543,27 +1589,32 @@ function buildPantsPelvisGeo(
       weights: [0.85, 0.15, 0, 0],
     },
     {
-      y: 0.064,
+      y: 0.072,
       cx: 0,
       cz: 0.007,
-      rx: p.waistRx + pad * 1.1,
-      rz: p.waistRz + pad * 1.1,
+      rx: p.waistRx + 0.0125,
+      rz: p.waistRz + 0.0125,
       bones: [BONE_IDX.HIPS, BONE_IDX.SPINE, 0, 0],
       weights: [0.6, 0.4, 0, 0],
     },
   ];
-  const geo = buildLoftedPart(rings, rad, false, true);
-  // Sculpt natural crotch arch on bottom ring so midline tucks smoothly up between thighs with zero flat flap
+  const geo = buildLoftedPart(rings, rad, true, true);
+  // Sculpt smooth crotch arch on bottom ring & cap center so midline tucks naturally between thighs with full coverage
   const posAttr = geo.attributes.position as THREE.BufferAttribute;
   const stride = rad + 1;
   for (let s = 0; s < stride; s++) {
     const x = posAttr.getX(s);
     const z = posAttr.getZ(s);
     const latFrac = Math.min(1, Math.abs(x) / Math.max(0.06, p.hipJointX));
-    const archUp = (1 - latFrac * latFrac) * 0.036;
-    const pinchZ = 0.7 + 0.3 * latFrac;
+    const archUp = (1 - latFrac * latFrac) * 0.024;
+    const pinchZ = 0.84 + 0.16 * latFrac;
     posAttr.setY(s, posAttr.getY(s) + archUp);
     posAttr.setZ(s, z * pinchZ);
+  }
+  // Raise the bottom cap center vertex (placed right after the ring vertices) to match the midline arch
+  const bottomCapCenterIdx = rings.length * stride;
+  if (bottomCapCenterIdx < posAttr.count) {
+    posAttr.setY(bottomCapCenterIdx, posAttr.getY(bottomCapCenterIdx) + 0.024);
   }
   geo.computeVertexNormals();
   geo.computeBoundingSphere();
@@ -1667,11 +1718,11 @@ function buildHairAndFacialAccessories(
     return wave + crownLift;
   });
 
-  // 2. Swept sculpted volume crown + subtle organic side-part/fringe wave
-  const sweptCrown = makeHairShell(0.012, 0.48, 1.0, (t, v) => {
-    const partValley = -Math.exp(-Math.pow((t - 0.42) / 0.22, 2)) * 0.005;
+  // 2. Swept sculpted volume crown + subtle organic side-part/fringe wave (clean clearance over scalpShort)
+  const sweptCrown = makeHairShell(0.0145, 0.48, 1.0, (t, v) => {
+    const partValley = -Math.exp(-Math.pow((t - 0.42) / 0.24, 2)) * 0.0028;
     const sweptWave =
-      Math.sin(t * 7 + v * 12) * 0.0035 + Math.cos(t * 13) * 0.002;
+      Math.sin(t * 7 + v * 12) * 0.0028 + Math.cos(t * 13) * 0.0016;
     const frontQuiff =
       Math.max(0, Math.cos(t)) *
       THREE.MathUtils.smoothstep(v, 0.68, 0.9) *

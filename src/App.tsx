@@ -3,9 +3,11 @@ import {onAuthStateChanged} from 'firebase/auth';
 import {
   ArrowLeftRight,
   CalendarCheck2,
+  Check,
   CheckCircle2,
   ChevronUp,
   Coins,
+  Copy,
   Crosshair,
   DoorClosed,
   DoorOpen,
@@ -27,6 +29,7 @@ import {
   Sliders,
   Sun,
   UserCheck,
+  Users,
   Volume2,
   VolumeX,
   Waves,
@@ -45,9 +48,12 @@ import type {
   Modality,
   PatientCase,
   PatientPosture,
+  PlayerSkinConfig,
   ProjectionType,
+  RemotePlayerPresence,
   ScanEvaluation,
   ScreenMode,
+  SharedRoomSessionState,
   TechLocation,
   TechProfile,
   UltrasoundBodyPos,
@@ -101,6 +107,7 @@ import {
   useLanguage,
 } from './i18n/translations';
 import {
+  applyAccountCashGrants,
   auth,
   getProgressScore,
   getServerNowMs,
@@ -108,6 +115,7 @@ import {
   isAuthFlowBusy,
   loadClinicProgressFromCloud,
   logoutTechAccount,
+  mergeAppliedGrants,
   mergeChallenge100,
   readAccountDailyClaim,
   saveClinicProgressLocal,
@@ -148,8 +156,28 @@ import {PatientRegionMenu} from './components/PatientRegionMenu';
 import {PatientRequisitionModal} from './components/PatientRequisitionModal';
 import {VirtualJoystick} from './components/VirtualJoystick';
 import {DesignerCredit} from './components/DesignerCredit';
+import {OnlineCoopModal} from './components/OnlineCoopModal';
 import {UpdateNotificationBanner} from './components/UpdateNotificationBanner';
 import {useAppUpdate} from './hooks/useAppUpdate';
+import {
+  DEFAULT_PLAYER_SKIN,
+  SHARED_CLINIC_PRICE,
+  readStoredPlayerSkin,
+  sanitizePlayerSkin,
+  writeStoredPlayerSkin,
+} from './data/playerSkins';
+import {
+  generateSharedRoomCode,
+  joinFriendSharedRoom,
+  leaveSharedRoom,
+  normalizeRoomCode,
+  openHostSharedRoom,
+  pushSharedPlayerSkin,
+  pushSharedPlayerTransform,
+  pushSharedRoomSave,
+  pushSharedRoomSession,
+  subscribeToSharedRoom,
+} from './coopFirebase';
 import {soundFx} from './utils/soundFx';
 import {
   getStageDimensions,
@@ -240,6 +268,7 @@ const INITIAL_SAVE: ClinicSaveState = {
   dayHistory: [],
   challenge100: {...DEFAULT_CHALLENGE_100},
   dailyLastClaimTimestamp: 0,
+  appliedGrants: [],
 };
 
 function sanitizeSaveState(
@@ -324,6 +353,13 @@ function sanitizeSaveState(
       if (best > 0) writeAccountDailyClaim(uid, best);
       return best;
     })(),
+    appliedGrants: mergeAppliedGrants(raw.appliedGrants),
+    ownedRoomCode:
+      typeof raw.ownedRoomCode === 'string' &&
+      normalizeRoomCode(raw.ownedRoomCode).length >= 4
+        ? normalizeRoomCode(raw.ownedRoomCode)
+        : undefined,
+    playerSkin: raw.playerSkin ? sanitizePlayerSkin(raw.playerSkin) : undefined,
   };
 }
 
@@ -476,6 +512,22 @@ export default function App() {
   const [cashPopAnim, setCashPopAnim] = useState<boolean>(false);
   const cashPopTimerRef = useRef<number | null>(null);
 
+  // Online Co-op Shared Clinic & Mandatory 3D Player Skin State
+  const [coopModalOpen, setCoopModalOpen] = useState<boolean>(false);
+  const [playerSkin, setPlayerSkin] = useState<PlayerSkinConfig>(() => ({
+    ...DEFAULT_PLAYER_SKIN,
+  }));
+  const [skinConfirmed, setSkinConfirmed] = useState<boolean>(false);
+  const [coopRoomCode, setCoopRoomCode] = useState<string | null>(null);
+  const [coopIsHost, setCoopIsHost] = useState<boolean>(false);
+  const [coopBusy, setCoopBusy] = useState<boolean>(false);
+  const [coopError, setCoopError] = useState<string | null>(null);
+  const [coopPermDenied, setCoopPermDenied] = useState<boolean>(false);
+  const [remotePlayers, setRemotePlayers] = useState<RemotePlayerPresence[]>(
+    []
+  );
+  const [coopCodeCopied, setCoopCodeCopied] = useState<boolean>(false);
+
   // Toast message
   const [toastMsg, setToastMsg] = useState<string | null>(null);
   const [isFullscreen, setIsFullscreen] = useState<boolean>(false);
@@ -574,8 +626,33 @@ export default function App() {
   const pendingCrEvalRef = useRef<ScanEvaluation | null>(null);
   const moveCountRef = useRef<number>(0);
 
+  // Co-op isolation & real-time synchronization refs
+  const inCoopRef = useRef<boolean>(false);
+  const coopRoomCodeRef = useRef<string | null>(null);
+  const coopIsHostRef = useRef<boolean>(false);
+  const techLocationRef = useRef<TechLocation>(techLocation);
+  const soloBackupRef = useRef<{
+    save: ClinicSaveState;
+    queue: PatientCase[];
+    activePatientId: string | null;
+  } | null>(null);
+  const applyingRemoteCoopRef = useRef<boolean>(false);
+  const lastRemoteSaveUpdatedAtRef = useRef<number>(0);
+  const lastRemoteSessionUpdatedAtRef = useRef<number>(0);
+  const coopSavePushTimerRef = useRef<number | null>(null);
+  const coopSessionPushTimerRef = useRef<number | null>(null);
+  const prevPartnerUidsRef = useRef<string[]>([]);
+  const localTransformRef = useRef<{
+    x: number;
+    y: number;
+    z: number;
+    yaw: number;
+    pitch: number;
+  }>({x: 0.35, y: 1.56, z: 1.58, yaw: 0, pitch: 0});
+
   latestSaveRef.current = save;
   latestUidRef.current = techProfile?.uid ?? null;
+  techLocationRef.current = techLocation;
 
   const showToast = useCallback((msg: string) => {
     setToastMsg(msg);
@@ -747,17 +824,29 @@ export default function App() {
     [triggerPatientSpeech]
   );
 
-  // Stamp updatedAt on every state mutation and persist synchronously to localStorage
+  // Stamp updatedAt on every state mutation and persist synchronously to localStorage (solo) or sharedRooms (co-op)
   const commitSaveUpdate = useCallback(
     (updater: (prev: ClinicSaveState) => ClinicSaveState) => {
-      dirtyCloudSyncRef.current = true;
+      if (!inCoopRef.current) {
+        dirtyCloudSyncRef.current = true;
+      }
       setSave((prev) => {
         const next: ClinicSaveState = {
           ...updater(prev),
           updatedAt: Date.now(),
         };
         latestSaveRef.current = next;
-        if (latestUidRef.current) {
+        if (inCoopRef.current) {
+          const code = coopRoomCodeRef.current;
+          if (code && !applyingRemoteCoopRef.current) {
+            if (coopSavePushTimerRef.current) {
+              window.clearTimeout(coopSavePushTimerRef.current);
+            }
+            coopSavePushTimerRef.current = window.setTimeout(() => {
+              void pushSharedRoomSave(code, latestSaveRef.current);
+            }, 140);
+          }
+        } else if (latestUidRef.current) {
           saveClinicProgressLocal(latestUidRef.current, next);
         }
         return next;
@@ -841,12 +930,38 @@ export default function App() {
         );
       }
 
-      const restored = sanitizeSaveState(loaded.saveState, user.uid);
+      const baseRestored = sanitizeSaveState(loaded.saveState, user.uid);
+      const {save: restored, changed: grantApplied} = applyAccountCashGrants(
+        user.email,
+        baseRestored
+      );
       hydratedUidRef.current = user.uid;
-      dirtyCloudSyncRef.current = false;
+      dirtyCloudSyncRef.current = grantApplied;
       suppressNextCloudWriteRef.current = true;
       latestSaveRef.current = restored;
       setSave(restored);
+      saveClinicProgressLocal(user.uid, restored);
+      const storedSkin = readStoredPlayerSkin(user.uid);
+      if (restored.playerSkin) {
+        const cleanSkin = sanitizePlayerSkin(restored.playerSkin);
+        setPlayerSkin(cleanSkin);
+        setSkinConfirmed(true);
+        writeStoredPlayerSkin(user.uid, cleanSkin, true);
+      } else {
+        setPlayerSkin(storedSkin.skin);
+        setSkinConfirmed(storedSkin.confirmed);
+      }
+      if (grantApplied && !cloudWriteGuardRef.current) {
+        const grantStamp = restored.updatedAt ?? 0;
+        void saveClinicProgressToCloud(user.uid, restored).then((res) => {
+          if (
+            res.synced &&
+            (latestSaveRef.current.updatedAt ?? 0) === grantStamp
+          ) {
+            dirtyCloudSyncRef.current = false;
+          }
+        });
+      }
       const maxCap = restored.ownedUpgrades.includes('waiting_room') ? 6 : 3;
       if (restored.dayCompletedAwaitingNext && restored.dayHistory?.length) {
         setQueue([]);
@@ -872,9 +987,10 @@ export default function App() {
     };
   }, []);
 
-  // Continuous synchronous local backup + fast debounced cloud sync
+  // Continuous synchronous local backup + fast debounced cloud sync (SOLO ONLY — never overwrites solo with co-op state)
   useEffect(() => {
     soundFx.setEnabled(save.soundEnabled);
+    if (coopRoomCode || inCoopRef.current) return;
     if (!techProfile || techProfile.isAdmin || hydratedUidRef.current !== techProfile.uid) return;
 
     saveClinicProgressLocal(techProfile.uid, save);
@@ -912,7 +1028,7 @@ export default function App() {
         }
       });
     }, 280);
-  }, [save, techProfile, isAr, showToast]);
+  }, [save, techProfile, isAr, showToast, coopRoomCode]);
 
   // Real-time cross-device sync (PC / Phone / Tablet): apply newer cloud updates immediately
   // and pull fresh progress whenever the app regains focus or becomes visible.
@@ -922,7 +1038,8 @@ export default function App() {
       !uid ||
       techProfile?.isAdmin ||
       screenMode !== 'PLAYING' ||
-      hydratedUidRef.current !== uid
+      hydratedUidRef.current !== uid ||
+      coopRoomCode !== null
     ) {
       return;
     }
@@ -978,19 +1095,39 @@ export default function App() {
         return;
       }
 
-      const restored = sanitizeSaveState(
+      const mergedGrants = mergeAppliedGrants(
+        cur.appliedGrants,
+        rawCloud.appliedGrants
+      );
+      const baseRestored = sanitizeSaveState(
         {
           ...rawCloud,
           ...(mergedChallenge ? {challenge100: mergedChallenge} : {}),
           ...(mergedClaimTs > 0 ? {dailyLastClaimTimestamp: mergedClaimTs} : {}),
+          ...(mergedGrants.length > 0 ? {appliedGrants: mergedGrants} : {}),
         },
         uid
       );
+      const {save: restored, changed: grantApplied} = applyAccountCashGrants(
+        techProfile?.email,
+        baseRestored
+      );
       latestSaveRef.current = restored;
       suppressNextCloudWriteRef.current = true;
-      dirtyCloudSyncRef.current = false;
+      dirtyCloudSyncRef.current = grantApplied;
       saveClinicProgressLocal(uid, restored);
       setSave(restored);
+      if (grantApplied) {
+        const grantStamp = restored.updatedAt ?? 0;
+        void saveClinicProgressToCloud(uid, restored).then((res) => {
+          if (
+            res.synced &&
+            (latestSaveRef.current.updatedAt ?? 0) === grantStamp
+          ) {
+            dirtyCloudSyncRef.current = false;
+          }
+        });
+      }
 
       const maxCap = restored.ownedUpgrades.includes('waiting_room') ? 6 : 3;
       if (restored.dayCompletedAwaitingNext && restored.dayHistory?.length) {
@@ -1034,13 +1171,26 @@ export default function App() {
       window.removeEventListener('focus', pullOnResume);
       document.removeEventListener('visibilitychange', pullOnResume);
     };
-  }, [techProfile?.uid, techProfile?.isAdmin, screenMode]);
+  }, [
+    techProfile?.uid,
+    techProfile?.email,
+    techProfile?.isAdmin,
+    screenMode,
+    coopRoomCode,
+  ]);
 
   // Flush unsaved local changes immediately before tab closes / app minimizes / page navigates away
   useEffect(() => {
     const flushSave = () => {
       const uid = latestUidRef.current;
       if (!uid || hydratedUidRef.current !== uid) return;
+      if (inCoopRef.current) {
+        const code = coopRoomCodeRef.current;
+        if (code) {
+          void pushSharedRoomSave(code, latestSaveRef.current);
+        }
+        return;
+      }
       if (!dirtyCloudSyncRef.current) return;
       if (
         cloudWriteGuardRef.current &&
@@ -1074,18 +1224,23 @@ export default function App() {
       if (speechTimerRef.current) window.clearTimeout(speechTimerRef.current);
       if (cloudSyncTimerRef.current)
         window.clearTimeout(cloudSyncTimerRef.current);
+      if (coopSavePushTimerRef.current)
+        window.clearTimeout(coopSavePushTimerRef.current);
+      if (coopSessionPushTimerRef.current)
+        window.clearTimeout(coopSessionPushTimerRef.current);
       if (cashPopTimerRef.current) window.clearTimeout(cashPopTimerRef.current);
     };
   }, []);
 
-  // Assistant Radiographer passive income loop
+  // Assistant Radiographer passive income loop (host-authoritative during co-op)
   const hasAssistant = save.ownedUpgrades.includes('assistant_tech');
   useEffect(() => {
     if (
       screenMode !== 'PLAYING' ||
       !hasAssistant ||
       !techProfile ||
-      appUpdate.updateAvailable
+      appUpdate.updateAvailable ||
+      (coopRoomCode !== null && !coopIsHost)
     ) {
       return;
     }
@@ -1109,6 +1264,8 @@ export default function App() {
     techProfile,
     appUpdate.updateAvailable,
     commitSaveUpdate,
+    coopRoomCode,
+    coopIsHost,
   ]);
 
   const challenge100: Challenge100State =
@@ -1154,7 +1311,7 @@ export default function App() {
   ]);
 
   const handleStartChallenge100 = () => {
-    if (challenge100.status !== 'AVAILABLE') return;
+    if (inCoopRef.current || challenge100.status !== 'AVAILABLE') return;
     const now = Date.now();
     const expiresAt = now + CHALLENGE_100_DURATION_MS;
     const nextChallenge: Challenge100State = {
@@ -1204,6 +1361,8 @@ export default function App() {
     pcOpen ||
     controlsModalOpen ||
     challengesModalOpen ||
+    coopModalOpen ||
+    coopRoomCode !== null ||
     daySummaryOpen ||
     designerPopupOpen ||
     isRepositioningJoystick ||
@@ -1215,7 +1374,11 @@ export default function App() {
 
   // Periodic center-screen challenge reminder while the one-time challenge is AVAILABLE
   useEffect(() => {
-    if (screenMode !== 'PLAYING' || challenge100.status !== 'AVAILABLE') {
+    if (
+      screenMode !== 'PLAYING' ||
+      challenge100.status !== 'AVAILABLE' ||
+      coopRoomCode !== null
+    ) {
       setChallengePromoOpen(false);
       return;
     }
@@ -1236,7 +1399,7 @@ export default function App() {
       window.clearTimeout(firstTimeoutId);
       if (intervalId !== null) window.clearInterval(intervalId);
     };
-  }, [screenMode, challenge100.status]);
+  }, [screenMode, challenge100.status, coopRoomCode]);
 
   const hasWaitingRoom = save.ownedUpgrades.includes('waiting_room');
   const gelUsesRemaining = save.gelUses ?? GEL_BOTTLE_USES;
@@ -1280,8 +1443,11 @@ export default function App() {
   const hasCT = save.ownedUpgrades.includes('ct_scanner');
   const hasMRI = save.ownedUpgrades.includes('mri_suite');
 
-  // Keep queue topped up ONLY up to today's remaining daily quota (strictly alternating X-Ray <-> Ultrasound)
+  // Keep queue topped up ONLY up to today's remaining daily quota (strictly alternating X-Ray <-> Ultrasound; host-authoritative in co-op)
   useEffect(() => {
+    if (coopRoomCode !== null && !coopIsHost) {
+      return;
+    }
     if (save.dayCompletedAwaitingNext) {
       if (queue.length > 0) setQueue([]);
       return;
@@ -1341,6 +1507,8 @@ export default function App() {
     dailyPatientsHandled,
     save.ownedUpgrades,
     save.dayCompletedAwaitingNext,
+    coopRoomCode,
+    coopIsHost,
   ]);
 
   const activePatient = useMemo(() => {
@@ -1477,14 +1645,39 @@ export default function App() {
       );
     }
 
-    const restored = sanitizeSaveState(result.saveState, profile.uid);
+    const baseRestored = sanitizeSaveState(result.saveState, profile.uid);
+    const {save: restored, changed: grantApplied} = applyAccountCashGrants(
+      profile.email,
+      baseRestored
+    );
     hydratedUidRef.current = profile.uid;
-    dirtyCloudSyncRef.current = false;
+    dirtyCloudSyncRef.current = grantApplied;
     suppressNextCloudWriteRef.current = true;
     latestSaveRef.current = restored;
     setTechProfile(profile);
     setSave(restored);
     saveClinicProgressLocal(profile.uid, restored);
+    const storedSkin = readStoredPlayerSkin(profile.uid);
+    if (restored.playerSkin) {
+      const cleanSkin = sanitizePlayerSkin(restored.playerSkin);
+      setPlayerSkin(cleanSkin);
+      setSkinConfirmed(true);
+      writeStoredPlayerSkin(profile.uid, cleanSkin, true);
+    } else {
+      setPlayerSkin(storedSkin.skin);
+      setSkinConfirmed(storedSkin.confirmed);
+    }
+    if (grantApplied && !cloudWriteGuardRef.current) {
+      const grantStamp = restored.updatedAt ?? 0;
+      void saveClinicProgressToCloud(profile.uid, restored).then((res) => {
+        if (
+          res.synced &&
+          (latestSaveRef.current.updatedAt ?? 0) === grantStamp
+        ) {
+          dirtyCloudSyncRef.current = false;
+        }
+      });
+    }
     const maxCap = restored.ownedUpgrades.includes('waiting_room') ? 6 : 3;
     if (restored.dayCompletedAwaitingNext && restored.dayHistory?.length) {
       setQueue([]);
@@ -1512,6 +1705,28 @@ export default function App() {
     }
     const uid = latestUidRef.current;
     if (!uid || isAdminEmail(techProfile?.email) || hydratedUidRef.current !== uid) return;
+
+    if (inCoopRef.current) {
+      const code = coopRoomCodeRef.current;
+      if (code) {
+        await Promise.race([
+          leaveSharedRoom(code, uid, coopIsHostRef.current),
+          new Promise<void>((resolve) => window.setTimeout(resolve, 1500)),
+        ]);
+      }
+      if (soloBackupRef.current) {
+        const soloSave = soloBackupRef.current.save;
+        saveClinicProgressLocal(uid, soloSave);
+        if (!cloudWriteGuardRef.current || getProgressScore(soloSave) > 0) {
+          await Promise.race([
+            saveClinicProgressToCloud(uid, soloSave),
+            new Promise<void>((resolve) => window.setTimeout(resolve, 2000)),
+          ]);
+        }
+      }
+      return;
+    }
+
     const cur = latestSaveRef.current;
     const stamped: ClinicSaveState = {
       ...cur,
@@ -1541,6 +1756,14 @@ export default function App() {
 
   const handleLogout = async () => {
     await flushProgressBeforeNavigation();
+    inCoopRef.current = false;
+    coopRoomCodeRef.current = null;
+    coopIsHostRef.current = false;
+    soloBackupRef.current = null;
+    setCoopRoomCode(null);
+    setCoopIsHost(false);
+    setCoopModalOpen(false);
+    setRemotePlayers([]);
     dirtyCloudSyncRef.current = false;
     hydratedUidRef.current = null;
     cloudWriteGuardRef.current = false;
@@ -1559,6 +1782,824 @@ export default function App() {
     setSave(freshSave);
     setScreenMode('AUTH');
   };
+
+  // =========================================================================
+  // ONLINE CO-OP SHARED CLINIC & MANDATORY 3D PLAYER SKIN SYSTEM
+  // =========================================================================
+
+  const buildFreshSharedSave = useCallback((): ClinicSaveState => {
+    return {
+      ...INITIAL_SAVE,
+      cash: 0,
+      totalRevenue: 0,
+      films: 20,
+      gelUses: GEL_BOTTLE_USES,
+      cartonsBought: 0,
+      patientsServed: 0,
+      retakesCount: 0,
+      filmDebt: 0,
+      ownedUpgrades: [],
+      completedCases: [],
+      soundEnabled: latestSaveRef.current.soundEnabled,
+      currentDay: 1,
+      dailyTargetPatients: rollDailyTargetPatients([]),
+      dailyPatientsHandled: 0,
+      dailyEarned: 0,
+      dailySpentPurchases: 0,
+      dailySpentExpenses: 0,
+      dailyRetakes: 0,
+      dailyFilmsUsed: 0,
+      dayCompletedAwaitingNext: false,
+      dayHistory: [],
+      challenge100: {...DEFAULT_CHALLENGE_100},
+      dailyLastClaimTimestamp: 0,
+      appliedGrants: [],
+      updatedAt: Date.now(),
+    };
+  }, []);
+
+  const buildInitialSharedSession = useCallback(
+    (
+      initialQueue: PatientCase[],
+      uid: string,
+      name: string
+    ): SharedRoomSessionState => {
+      const firstId = initialQueue[0]?.id ?? null;
+      return {
+        queue: initialQueue,
+        activePatientId: firstId,
+        selectedRegion: 'chest',
+        selectedSide: 'NONE',
+        selectedPosture: 'ERECT_PA',
+        selectedProjection: 'PA',
+        kvp: 115,
+        mas: 2.5,
+        shieldUsed: false,
+        breathHeld: false,
+        xrayCenterOffset: getInitialXrayCenterOffset(firstId ?? 'coop-init'),
+        selectedSidCm: 100,
+        doorClosed: false,
+        ctDoorOpen: false,
+        mriDoorOpen: false,
+        usDoorOpen: false,
+        cassetteState: 'RACK',
+        crExposedPending: false,
+        usTargetRegion: 'kidney',
+        usProbeType: 'LINEAR',
+        usGelApplied: false,
+        usProbePlaced: false,
+        usProbePos: {x: 0.0, y: -0.15},
+        usFrequencyMhz: 5.5,
+        usDepthCm: 10,
+        caseApproved: false,
+        currentEvaluation: null,
+        capturedPosture: null,
+        capturedProjection: null,
+        capturedSide: null,
+        updatedByUid: uid,
+        updatedByName: name,
+        updatedAt: Date.now(),
+      };
+    },
+    []
+  );
+
+  const applySharedSessionToLocal = useCallback(
+    (session: SharedRoomSessionState) => {
+      applyingRemoteCoopRef.current = true;
+      const incomingQueue = Array.isArray(session.queue) ? session.queue : [];
+      setQueue(incomingQueue);
+      setActivePatientId(session.activePatientId ?? incomingQueue[0]?.id ?? null);
+      if (session.selectedRegion) setSelectedRegion(session.selectedRegion);
+      if (session.selectedSide) setSelectedSide(session.selectedSide);
+      if (session.selectedPosture) setSelectedPosture(session.selectedPosture);
+      if (session.selectedProjection)
+        setSelectedProjection(session.selectedProjection);
+      if (typeof session.kvp === 'number') setKvp(session.kvp);
+      if (typeof session.mas === 'number') setMas(session.mas);
+      setShieldUsed(Boolean(session.shieldUsed));
+      setBreathHeld(Boolean(session.breathHeld));
+      if (session.xrayCenterOffset) {
+        setXrayCenterOffset(session.xrayCenterOffset);
+      }
+      if (session.selectedSidCm) setSelectedSidCm(session.selectedSidCm);
+      setDoorClosed(Boolean(session.doorClosed));
+      setCtDoorOpen(Boolean(session.ctDoorOpen));
+      setMriDoorOpen(Boolean(session.mriDoorOpen));
+      setUsDoorOpen(Boolean(session.usDoorOpen));
+      if (session.cassetteState) setCassetteState(session.cassetteState);
+      setCrExposedPending(Boolean(session.crExposedPending));
+      if (session.usTargetRegion) setUsTargetRegion(session.usTargetRegion);
+      if (session.usProbeType) setUsProbeType(session.usProbeType);
+      setUsGelApplied(Boolean(session.usGelApplied));
+      setUsProbePlaced(Boolean(session.usProbePlaced));
+      if (session.usProbePos) setUsProbePos(session.usProbePos);
+      if (typeof session.usFrequencyMhz === 'number')
+        setUsFrequencyMhz(session.usFrequencyMhz);
+      if (typeof session.usDepthCm === 'number') setUsDepthCm(session.usDepthCm);
+      setCaseApproved(Boolean(session.caseApproved));
+      setCurrentEvaluation(session.currentEvaluation ?? null);
+      setCapturedPosture(session.capturedPosture ?? null);
+      setCapturedProjection(session.capturedProjection ?? null);
+      setCapturedSide(session.capturedSide ?? null);
+      window.setTimeout(() => {
+        applyingRemoteCoopRef.current = false;
+      }, 90);
+    },
+    []
+  );
+
+  const handleSavePlayerSkin = useCallback(
+    (skin: PlayerSkinConfig) => {
+      const clean = sanitizePlayerSkin(skin);
+      setPlayerSkin(clean);
+      setSkinConfirmed(true);
+      const uid = latestUidRef.current;
+      writeStoredPlayerSkin(uid, clean, true);
+
+      if (!uid || isAdminEmail(techProfile?.email)) return;
+
+      if (inCoopRef.current) {
+        if (coopRoomCodeRef.current) {
+          pushSharedPlayerSkin(coopRoomCodeRef.current, uid, clean);
+        }
+        if (soloBackupRef.current) {
+          const updatedSolo: ClinicSaveState = {
+            ...soloBackupRef.current.save,
+            playerSkin: clean,
+            updatedAt: Date.now(),
+          };
+          soloBackupRef.current = {
+            ...soloBackupRef.current,
+            save: updatedSolo,
+          };
+          saveClinicProgressLocal(uid, updatedSolo);
+          void saveClinicProgressToCloud(uid, updatedSolo);
+        }
+      } else {
+        commitSaveUpdate((prev) => ({
+          ...prev,
+          playerSkin: clean,
+        }));
+      }
+      soundFx.playPurchase();
+    },
+    [commitSaveUpdate, techProfile?.email]
+  );
+
+  const handleExitCoopClinic = useCallback(
+    async (reasonMsg?: string) => {
+      const code = coopRoomCodeRef.current;
+      const uid = latestUidRef.current;
+      const wasHost = coopIsHostRef.current;
+
+      if (coopSavePushTimerRef.current) {
+        window.clearTimeout(coopSavePushTimerRef.current);
+        coopSavePushTimerRef.current = null;
+      }
+      if (coopSessionPushTimerRef.current) {
+        window.clearTimeout(coopSessionPushTimerRef.current);
+        coopSessionPushTimerRef.current = null;
+      }
+
+      inCoopRef.current = false;
+      coopRoomCodeRef.current = null;
+      coopIsHostRef.current = false;
+      prevPartnerUidsRef.current = [];
+      setCoopRoomCode(null);
+      setCoopIsHost(false);
+      setRemotePlayers([]);
+      setCoopError(null);
+      setCoopPermDenied(false);
+
+      if (code && uid) {
+        await leaveSharedRoom(code, uid, wasHost);
+      }
+
+      const backup = soloBackupRef.current;
+      soloBackupRef.current = null;
+      if (backup) {
+        suppressNextCloudWriteRef.current = true;
+        latestSaveRef.current = backup.save;
+        setSave(backup.save);
+        setQueue(backup.queue);
+        setActivePatientId(backup.activePatientId);
+      }
+
+      setPcOpen(false);
+      setDaySummaryOpen(false);
+      setActiveDaySummary(null);
+      setCurrentEvaluation(null);
+      setCapturedPosture(null);
+      setCapturedProjection(null);
+      setCapturedSide(null);
+      pendingCrEvalRef.current = null;
+      setCrExposedPending(false);
+      setCaseApproved(false);
+      setCassetteState('RACK');
+      setDoorClosed(false);
+      setUsDoorOpen(false);
+      setUsConsoleOpen(false);
+      setTechLocation('ROOM');
+      setCoopModalOpen(false);
+
+      soundFx.playPurchase();
+      showToast(
+        reasonMsg ||
+          (isArRef.current
+            ? 'عدت إلى عيادتك الفردية بنجاح واستعدت جميع أموالك وتقدمك الطبيعي!'
+            : 'Returned to your solo clinic with all personal cash and progress restored!')
+      );
+    },
+    [showToast]
+  );
+
+  const enterSharedClinicSession = useCallback(
+    (params: {
+      code: string;
+      isHost: boolean;
+      soloSnapshot: ClinicSaveState;
+      sharedSave: ClinicSaveState;
+      sharedSession: SharedRoomSessionState | null;
+      playersMap?: Record<string, RemotePlayerPresence>;
+    }) => {
+      if (cloudSyncTimerRef.current) {
+        window.clearTimeout(cloudSyncTimerRef.current);
+        cloudSyncTimerRef.current = null;
+      }
+      if (!soloBackupRef.current) {
+        soloBackupRef.current = {
+          save: params.soloSnapshot,
+          queue,
+          activePatientId,
+        };
+      } else {
+        soloBackupRef.current = {
+          ...soloBackupRef.current,
+          save: params.soloSnapshot,
+        };
+      }
+
+      inCoopRef.current = true;
+      coopRoomCodeRef.current = params.code;
+      coopIsHostRef.current = params.isHost;
+      lastRemoteSaveUpdatedAtRef.current = params.sharedSave.updatedAt ?? 0;
+      lastRemoteSessionUpdatedAtRef.current =
+        params.sharedSession?.updatedAt ?? 0;
+      applyingRemoteCoopRef.current = true;
+
+      latestSaveRef.current = params.sharedSave;
+      setSave(params.sharedSave);
+
+      if (params.sharedSession) {
+        applySharedSessionToLocal(params.sharedSession);
+      } else {
+        const freshQueue = buildDayInitialQueue(
+          params.sharedSave.ownedUpgrades,
+          params.sharedSave.dailyTargetPatients ?? 12,
+          params.sharedSave.dailyPatientsHandled ?? 0,
+          3
+        );
+        setQueue(freshQueue);
+        setActivePatientId(freshQueue[0]?.id ?? null);
+        setCurrentEvaluation(null);
+        setCaseApproved(false);
+        setCrExposedPending(false);
+        setCassetteState('RACK');
+        setDoorClosed(false);
+        setUsDoorOpen(false);
+        window.setTimeout(() => {
+          applyingRemoteCoopRef.current = false;
+        }, 90);
+      }
+
+      const myUid = latestUidRef.current;
+      const others = Object.values(params.playersMap || {}).filter(
+        (p) => p && p.uid && p.uid !== myUid && p.online
+      );
+      prevPartnerUidsRef.current = others.map((p) => p.uid);
+      setRemotePlayers(others);
+
+      setPcOpen(false);
+      setDaySummaryOpen(false);
+      setActiveDaySummary(null);
+      setChallengesModalOpen(false);
+      setDailyRewardModalOpen(false);
+      setTechLocation('ROOM');
+      setCoopError(null);
+      setCoopPermDenied(false);
+      setCoopRoomCode(params.code);
+      setCoopIsHost(params.isHost);
+      setCoopModalOpen(false);
+    },
+    [activePatientId, applySharedSessionToLocal, queue]
+  );
+
+  const mapCoopErrorText = useCallback(
+    (errorCode?: string): string => {
+      switch (errorCode) {
+        case 'INVALID_CODE':
+          return isAr
+            ? 'كود العيادة غير صالح — تأكد من كتابة الرمز المكون من 6 أحرف وأرقام.'
+            : 'Invalid clinic code — enter the 6-character room code.';
+        case 'NOT_FOUND':
+          return isAr
+            ? 'لم يتم العثور على عيادة بهذا الكود — تأكد من الكود من صديقك.'
+            : 'No shared clinic found with that code — double-check with your friend.';
+        case 'HOST_OFFLINE':
+          return isAr
+            ? 'صاحب العيادة غير فاتح للعيادة المشتركة حالياً — اطلب منه فتحها أولاً ثم حاول الدخول.'
+            : 'The clinic owner is not currently inside their shared clinic — ask them to open it first.';
+        case 'ROOM_FULL':
+          return isAr
+            ? 'العيادة المشتركة ممتلئة حالياً (الحد الأقصى لاعبان).'
+            : 'This shared clinic is full right now (max 2 players).';
+        case 'PERMISSION_DENIED':
+          return isAr
+            ? 'قواعد Firebase تمنع الوصول للغرف المشتركة (sharedRooms) حالياً — انسخ القواعد أسفله وأضفها في Firebase Realtime Database Rules.'
+            : 'Firebase Realtime Database rules currently block sharedRooms — copy the rules below into Firebase Rules.';
+        default:
+          return isAr
+            ? 'تعذر الاتصال بالخادم الآن — تحقق من الإنترنت وحاول مجدداً.'
+            : 'Could not reach the multiplayer server — check your connection and retry.';
+      }
+    },
+    [isAr]
+  );
+
+  const handleBuyPrivateClinic = useCallback(
+    async (skin: PlayerSkinConfig) => {
+      if (!techProfile || coopBusy) return;
+      const cleanSkin = sanitizePlayerSkin(skin);
+      const currentSolo =
+        inCoopRef.current && soloBackupRef.current
+          ? soloBackupRef.current.save
+          : latestSaveRef.current;
+
+      if (currentSolo.cash < SHARED_CLINIC_PRICE) {
+        soundFx.playError();
+        setCoopError(
+          isAr
+            ? `تحتاج إلى $${SHARED_CLINIC_PRICE.toLocaleString('en-US')} في رصيدك الفردي لشراء عيادة مشتركة خاصة.`
+            : `You need $${SHARED_CLINIC_PRICE.toLocaleString('en-US')} in solo cash to buy a private shared clinic.`
+        );
+        return;
+      }
+
+      setCoopBusy(true);
+      setCoopError(null);
+      setCoopPermDenied(false);
+
+      const newCode = currentSolo.ownedRoomCode || generateSharedRoomCode();
+      const freshSave = buildFreshSharedSave();
+      const freshQueue = buildDayInitialQueue(
+        [],
+        freshSave.dailyTargetPatients ?? 12,
+        0,
+        3
+      );
+      const freshSession = buildInitialSharedSession(
+        freshQueue,
+        techProfile.uid,
+        techProfile.name
+      );
+
+      const res = await openHostSharedRoom({
+        roomCode: newCode,
+        hostUid: techProfile.uid,
+        hostName: techProfile.name,
+        skin: cleanSkin,
+        initialSave: freshSave,
+        initialSession: freshSession,
+      });
+
+      setCoopBusy(false);
+
+      if (!res.ok) {
+        soundFx.playError();
+        setCoopPermDenied(res.errorCode === 'PERMISSION_DENIED');
+        setCoopError(mapCoopErrorText(res.errorCode));
+        return;
+      }
+
+      // Deduct $10,000 from SOLO cash & save permanent room code + skin directly to solo save
+      const updatedSolo: ClinicSaveState = {
+        ...currentSolo,
+        cash: Math.max(0, currentSolo.cash - SHARED_CLINIC_PRICE),
+        ownedRoomCode: newCode,
+        playerSkin: cleanSkin,
+        updatedAt: Date.now(),
+      };
+      setPlayerSkin(cleanSkin);
+      setSkinConfirmed(true);
+      writeStoredPlayerSkin(techProfile.uid, cleanSkin, true);
+      saveClinicProgressLocal(techProfile.uid, updatedSolo);
+      void saveClinicProgressToCloud(techProfile.uid, updatedSolo);
+
+      enterSharedClinicSession({
+        code: newCode,
+        isHost: true,
+        soloSnapshot: updatedSolo,
+        sharedSave: freshSave,
+        sharedSession: freshSession,
+        playersMap: res.players,
+      });
+
+      soundFx.playCashEarned();
+      showToast(
+        isAr
+          ? `مبروك! اشتريت عيادتك المشتركة — كود الغرفة: ${newCode} (أعطه لصديقك للدخول معك!)`
+          : `Private clinic purchased! Share room code ${newCode} with your friend to join!`
+      );
+    },
+    [
+      buildFreshSharedSave,
+      buildInitialSharedSession,
+      coopBusy,
+      enterSharedClinicSession,
+      isAr,
+      mapCoopErrorText,
+      showToast,
+      techProfile,
+    ]
+  );
+
+  const handleOpenOwnedClinic = useCallback(
+    async (skin: PlayerSkinConfig) => {
+      if (!techProfile || coopBusy) return;
+      const cleanSkin = sanitizePlayerSkin(skin);
+      const currentSolo =
+        inCoopRef.current && soloBackupRef.current
+          ? soloBackupRef.current.save
+          : latestSaveRef.current;
+      const ownedCode = currentSolo.ownedRoomCode;
+      if (!ownedCode) return;
+
+      setCoopBusy(true);
+      setCoopError(null);
+      setCoopPermDenied(false);
+
+      const updatedSolo: ClinicSaveState = {
+        ...currentSolo,
+        playerSkin: cleanSkin,
+        updatedAt: Date.now(),
+      };
+      setPlayerSkin(cleanSkin);
+      setSkinConfirmed(true);
+      writeStoredPlayerSkin(techProfile.uid, cleanSkin, true);
+      saveClinicProgressLocal(techProfile.uid, updatedSolo);
+      void saveClinicProgressToCloud(techProfile.uid, updatedSolo);
+
+      const freshSave = buildFreshSharedSave();
+      const freshQueue = buildDayInitialQueue(
+        [],
+        freshSave.dailyTargetPatients ?? 12,
+        0,
+        3
+      );
+      const freshSession = buildInitialSharedSession(
+        freshQueue,
+        techProfile.uid,
+        techProfile.name
+      );
+
+      const res = await openHostSharedRoom({
+        roomCode: ownedCode,
+        hostUid: techProfile.uid,
+        hostName: techProfile.name,
+        skin: cleanSkin,
+        initialSave: freshSave,
+        initialSession: freshSession,
+      });
+
+      setCoopBusy(false);
+
+      if (!res.ok) {
+        soundFx.playError();
+        setCoopPermDenied(res.errorCode === 'PERMISSION_DENIED');
+        setCoopError(mapCoopErrorText(res.errorCode));
+        return;
+      }
+
+      enterSharedClinicSession({
+        code: ownedCode,
+        isHost: true,
+        soloSnapshot: updatedSolo,
+        sharedSave: freshSave,
+        sharedSession: freshSession,
+        playersMap: res.players,
+      });
+
+      soundFx.playPurchase();
+      showToast(
+        isAr
+          ? `تم فتح عيادتك المشتركة (${ownedCode}) من الصفر! بانتظار انضمام صديقك...`
+          : `Shared clinic ${ownedCode} opened from $0! Waiting for your friend to join...`
+      );
+    },
+    [
+      buildFreshSharedSave,
+      buildInitialSharedSession,
+      coopBusy,
+      enterSharedClinicSession,
+      isAr,
+      mapCoopErrorText,
+      showToast,
+      techProfile,
+    ]
+  );
+
+  const handleJoinFriendClinic = useCallback(
+    async (rawCode: string, skin: PlayerSkinConfig) => {
+      if (!techProfile || coopBusy) return;
+      const code = normalizeRoomCode(rawCode);
+      if (code.length < 4) {
+        setCoopError(mapCoopErrorText('INVALID_CODE'));
+        return;
+      }
+
+      const cleanSkin = sanitizePlayerSkin(skin);
+      const currentSolo =
+        inCoopRef.current && soloBackupRef.current
+          ? soloBackupRef.current.save
+          : latestSaveRef.current;
+
+      setCoopBusy(true);
+      setCoopError(null);
+      setCoopPermDenied(false);
+
+      const updatedSolo: ClinicSaveState = {
+        ...currentSolo,
+        playerSkin: cleanSkin,
+        updatedAt: Date.now(),
+      };
+      setPlayerSkin(cleanSkin);
+      setSkinConfirmed(true);
+      writeStoredPlayerSkin(techProfile.uid, cleanSkin, true);
+      saveClinicProgressLocal(techProfile.uid, updatedSolo);
+      void saveClinicProgressToCloud(techProfile.uid, updatedSolo);
+
+      const res = await joinFriendSharedRoom({
+        roomCode: code,
+        uid: techProfile.uid,
+        name: techProfile.name,
+        skin: cleanSkin,
+      });
+
+      setCoopBusy(false);
+
+      if (!res.ok || !res.meta) {
+        soundFx.playError();
+        setCoopPermDenied(res.errorCode === 'PERMISSION_DENIED');
+        setCoopError(mapCoopErrorText(res.errorCode));
+        return;
+      }
+
+      const sharedSave = res.save
+        ? sanitizeSaveState(res.save, null)
+        : buildFreshSharedSave();
+
+      enterSharedClinicSession({
+        code: res.meta.code,
+        isHost: res.meta.hostUid === techProfile.uid,
+        soloSnapshot: updatedSolo,
+        sharedSave,
+        sharedSession: res.session ?? null,
+        playersMap: res.players,
+      });
+
+      soundFx.playCashEarned();
+      showToast(
+        isAr
+          ? `تم الدخول إلى عيادة ${res.meta.hostName} المشتركة (${res.meta.code}) — اعملوا معاً!`
+          : `Joined ${res.meta.hostName}'s shared clinic (${res.meta.code}) — work together!`
+      );
+    },
+    [
+      buildFreshSharedSave,
+      coopBusy,
+      enterSharedClinicSession,
+      isAr,
+      mapCoopErrorText,
+      showToast,
+      techProfile,
+    ]
+  );
+
+  const handleLocalTransformChange = useCallback(
+    (
+      x: number,
+      y: number,
+      z: number,
+      yaw: number,
+      pitch: number,
+      moving: boolean
+    ) => {
+      localTransformRef.current = {x, y, z, yaw, pitch};
+      const code = coopRoomCodeRef.current;
+      const uid = latestUidRef.current;
+      if (!code || !uid) return;
+      pushSharedPlayerTransform(code, uid, {
+        x,
+        y,
+        z,
+        yaw,
+        pitch,
+        location: techLocationRef.current,
+        moving,
+      });
+    },
+    []
+  );
+
+  // Real-time Firebase RTDB listener for active shared clinic room
+  useEffect(() => {
+    const uid = techProfile?.uid;
+    if (!coopRoomCode || !uid) return;
+
+    const unsub = subscribeToSharedRoom(coopRoomCode, {
+      onMeta: (meta) => {
+        if (!coopIsHostRef.current && (!meta || !meta.isOpen)) {
+          void handleExitCoopClinic(
+            isArRef.current
+              ? 'أغلق صاحب العيادة الغرفة المشتركة — تمت إعادتك لعيادتك الفردية بأموالك الطبيعية.'
+              : 'The host closed the shared clinic — you were returned to your solo clinic.'
+          );
+        }
+      },
+      onPlayers: (playersMap) => {
+        const others = Object.values(playersMap || {}).filter(
+          (p) => p && p.uid && p.uid !== uid && p.online
+        );
+        const nextIds = others.map((p) => p.uid);
+        const prevIds = prevPartnerUidsRef.current;
+        for (const p of others) {
+          if (!prevIds.includes(p.uid)) {
+            soundFx.playPurchase();
+            showToastRef.current(
+              isArRef.current
+                ? `انضم ${p.name} إلى العيادة المشتركة!`
+                : `${p.name} joined the shared clinic!`
+            );
+          }
+        }
+        if (prevIds.length > 0 && nextIds.length === 0) {
+          showToastRef.current(
+            isArRef.current
+              ? 'غادر صديقك العيادة المشتركة.'
+              : 'Your partner left the shared clinic.'
+          );
+        }
+        prevPartnerUidsRef.current = nextIds;
+        setRemotePlayers(others);
+      },
+      onSave: (remoteSave) => {
+        if (!remoteSave) return;
+        const remoteStamp = remoteSave.updatedAt ?? 0;
+        const localStamp = latestSaveRef.current.updatedAt ?? 0;
+        if (
+          remoteStamp <= lastRemoteSaveUpdatedAtRef.current ||
+          remoteStamp <= localStamp
+        ) {
+          return;
+        }
+        lastRemoteSaveUpdatedAtRef.current = remoteStamp;
+        applyingRemoteCoopRef.current = true;
+        const cleanShared = sanitizeSaveState(remoteSave, null);
+        cleanShared.soundEnabled = latestSaveRef.current.soundEnabled;
+        latestSaveRef.current = cleanShared;
+        setSave(cleanShared);
+        if (
+          cleanShared.dayCompletedAwaitingNext &&
+          cleanShared.dayHistory?.length
+        ) {
+          setActiveDaySummary(cleanShared.dayHistory[0]);
+          setDaySummaryOpen(true);
+        } else if (!cleanShared.dayCompletedAwaitingNext) {
+          setDaySummaryOpen(false);
+        }
+        window.setTimeout(() => {
+          applyingRemoteCoopRef.current = false;
+        }, 80);
+      },
+      onSession: (remoteSession) => {
+        if (!remoteSession) return;
+        if (remoteSession.updatedByUid === uid) return;
+        const remoteStamp = remoteSession.updatedAt ?? 0;
+        if (remoteStamp <= lastRemoteSessionUpdatedAtRef.current) return;
+        lastRemoteSessionUpdatedAtRef.current = remoteStamp;
+        applySharedSessionToLocal(remoteSession);
+      },
+    });
+
+    // Periodic presence heartbeat so hostAlive never expires while standing still waiting for a friend
+    const heartbeat = window.setInterval(() => {
+      const t = localTransformRef.current;
+      pushSharedPlayerTransform(coopRoomCode, uid, {
+        x: t.x,
+        y: t.y,
+        z: t.z,
+        yaw: t.yaw,
+        pitch: t.pitch,
+        location: techLocationRef.current,
+        moving: false,
+      });
+    }, 15_000);
+
+    return () => {
+      unsub();
+      window.clearInterval(heartbeat);
+    };
+  }, [
+    applySharedSessionToLocal,
+    coopRoomCode,
+    handleExitCoopClinic,
+    techProfile?.uid,
+  ]);
+
+  // Outgoing debounced sync of shared clinic clinical state (patients, positioning, doors, cassette, ultrasound, evaluation)
+  useEffect(() => {
+    const uid = techProfile?.uid;
+    if (!coopRoomCode || !uid || applyingRemoteCoopRef.current) return;
+
+    if (coopSessionPushTimerRef.current) {
+      window.clearTimeout(coopSessionPushTimerRef.current);
+    }
+    coopSessionPushTimerRef.current = window.setTimeout(() => {
+      if (applyingRemoteCoopRef.current || !coopRoomCodeRef.current) return;
+      const now = Date.now();
+      const snapshot: SharedRoomSessionState = {
+        queue,
+        activePatientId,
+        selectedRegion,
+        selectedSide,
+        selectedPosture,
+        selectedProjection,
+        kvp,
+        mas,
+        shieldUsed,
+        breathHeld,
+        xrayCenterOffset,
+        selectedSidCm,
+        doorClosed,
+        ctDoorOpen,
+        mriDoorOpen,
+        usDoorOpen,
+        cassetteState,
+        crExposedPending,
+        usTargetRegion,
+        usProbeType,
+        usGelApplied,
+        usProbePlaced,
+        usProbePos,
+        usFrequencyMhz,
+        usDepthCm,
+        caseApproved,
+        currentEvaluation,
+        capturedPosture,
+        capturedProjection,
+        capturedSide,
+        updatedByUid: uid,
+        updatedByName: techProfile.name,
+        updatedAt: now,
+      };
+      void pushSharedRoomSession(coopRoomCodeRef.current, snapshot);
+    }, 120);
+  }, [
+    coopRoomCode,
+    techProfile?.uid,
+    techProfile?.name,
+    queue,
+    activePatientId,
+    selectedRegion,
+    selectedSide,
+    selectedPosture,
+    selectedProjection,
+    kvp,
+    mas,
+    shieldUsed,
+    breathHeld,
+    xrayCenterOffset,
+    selectedSidCm,
+    doorClosed,
+    ctDoorOpen,
+    mriDoorOpen,
+    usDoorOpen,
+    cassetteState,
+    crExposedPending,
+    usTargetRegion,
+    usProbeType,
+    usGelApplied,
+    usProbePlaced,
+    usProbePos,
+    usFrequencyMhz,
+    usDepthCm,
+    caseApproved,
+    currentEvaluation,
+    capturedPosture,
+    capturedProjection,
+    capturedSide,
+  ]);
 
   const handleSelectRegion = (region: BodyRegion, side?: BodySide) => {
     if (isDeveloping || isExposing || caseApproved || crExposedPending) return;
@@ -2892,6 +3933,7 @@ export default function App() {
 
   const handleClaimDailyReward = useCallback(
     (amount: number) => {
+      if (inCoopRef.current) return;
       const uid = latestUidRef.current;
       const now = getServerNowMs();
       const existingClaim = Math.max(
@@ -3483,17 +4525,22 @@ export default function App() {
             controlsModalOpen ||
             challengesModalOpen ||
             challengePromoOpen ||
+            coopModalOpen ||
             daySummaryOpen ||
             appUpdate.updateAvailable ||
             dailyRewardModalOpen
           }
-        ownedUpgrades={save.ownedUpgrades}
-        joystickRef={joystickRef}
-        onTechZoneChange={handleTechZoneChange}
-        onSceneInteract={handleSceneInteract}
-        onUsProbeTouchMove={handleUsProbeTouchMove}
-        onXrayCenterMove={setXrayCenterOffset}
-      />
+          ownedUpgrades={save.ownedUpgrades}
+          joystickRef={joystickRef}
+          remotePlayers={coopRoomCode ? remotePlayers : undefined}
+          onLocalTransformChange={
+            coopRoomCode ? handleLocalTransformChange : undefined
+          }
+          onTechZoneChange={handleTechZoneChange}
+          onSceneInteract={handleSceneInteract}
+          onUsProbeTouchMove={handleUsProbeTouchMove}
+          onXrayCenterMove={setXrayCenterOffset}
+        />
 
       {/* TOP BAR HUD */}
       <header className="hud-header-bar pointer-events-none fixed top-0 inset-x-0 z-20 p-1.5 sm:p-4 flex flex-col sm:flex-row sm:flex-wrap items-stretch sm:items-start justify-between gap-1.5 sm:gap-3">
@@ -3660,6 +4707,35 @@ export default function App() {
             <button
               type="button"
               onClick={() => {
+                setCoopError(null);
+                setCoopModalOpen(true);
+              }}
+              className={`flex items-center gap-1 px-2 sm:px-2.5 py-1 rounded-lg border text-[11px] sm:text-xs font-semibold cursor-pointer transition-colors ${
+                coopRoomCode
+                  ? 'bg-emerald-500/20 hover:bg-emerald-500/30 border-emerald-400/60 text-emerald-200'
+                  : 'bg-indigo-500/15 hover:bg-indigo-500/25 border-indigo-400/45 text-indigo-200'
+              }`}
+              title={
+                isAr
+                  ? 'اللعب الأونلاين والعيادة المشتركة وتخصيص السكن'
+                  : 'Online Shared Clinic & Character Skin'
+              }
+            >
+              <Users className="w-3.5 h-3.5 shrink-0" />
+              <span>
+                {coopRoomCode
+                  ? isAr
+                    ? `مشتركة (${coopRoomCode})`
+                    : `Co-op (${coopRoomCode})`
+                  : isAr
+                    ? 'أونلاين'
+                    : 'Online'}
+              </span>
+            </button>
+
+            <button
+              type="button"
+              onClick={() => {
                 setPcTab(currentEvaluation ? 'IMAGE' : 'LOG');
                 setPcOpen(true);
               }}
@@ -3817,20 +4893,71 @@ export default function App() {
           </div>
         )}
 
-          {/* Challenges Box Directly Beneath Patient Info */}
-          <ChallengeHudWidget
-            challenge={challenge100}
-            nowMs={challengeNowMs}
-            onOpen={() => setChallengesModalOpen(true)}
-          />
+          {/* Active Online Shared Clinic Status Bar (Code + Partner + Exit to Solo) */}
+          {coopRoomCode && (
+            <div className="pointer-events-auto rounded-xl border border-emerald-500/60 bg-[#071A18]/95 px-2.5 py-1.5 shadow-xl flex flex-wrap items-center gap-2 text-[11px] sm:text-xs">
+              <div className="flex items-center gap-1.5 text-emerald-300 font-bold">
+                <Users className="w-3.5 h-3.5 shrink-0" />
+                <span>{isAr ? 'عيادة مشتركة' : 'Shared Clinic'}</span>
+              </div>
+              <button
+                type="button"
+                onClick={() => {
+                  void navigator.clipboard?.writeText(coopRoomCode).catch(() => {});
+                  setCoopCodeCopied(true);
+                  window.setTimeout(() => setCoopCodeCopied(false), 1800);
+                  showToast(
+                    isAr
+                      ? `تم نسخ كود العيادة: ${coopRoomCode}`
+                      : `Copied clinic code: ${coopRoomCode}`
+                  );
+                }}
+                className="flex items-center gap-1 px-2 py-0.5 rounded bg-slate-900/90 border border-emerald-500/40 text-emerald-200 font-mono-num font-bold tracking-wider cursor-pointer hover:bg-slate-800 transition-colors"
+                title={isAr ? 'نسخ كود الغرفة' : 'Copy room code'}
+              >
+                <span dir="ltr">{coopRoomCode}</span>
+                {coopCodeCopied ? (
+                  <Check className="w-3 h-3 text-emerald-400" />
+                ) : (
+                  <Copy className="w-3 h-3 text-emerald-300" />
+                )}
+              </button>
+              <span className="text-slate-300">
+                {remotePlayers.length > 0
+                  ? isAr
+                    ? `الشريك: ${remotePlayers[0].name}`
+                    : `Partner: ${remotePlayers[0].name}`
+                  : isAr
+                    ? 'بانتظار دخول صديقك...'
+                    : 'Waiting for friend...'}
+              </span>
+              <button
+                type="button"
+                onClick={() => void handleExitCoopClinic()}
+                className="px-2 py-0.5 rounded bg-rose-500/20 hover:bg-rose-500/30 border border-rose-400/50 text-rose-200 font-bold cursor-pointer transition-colors"
+              >
+                {isAr ? 'خروج للفردي' : 'Exit Solo'}
+              </button>
+            </div>
+          )}
 
-          {/* Daily $100 Reward Button with Live 24h Countdown */}
-          <DailyRewardSideButton
-            uid={techProfile.uid}
-            lastClaimTimestamp={save.dailyLastClaimTimestamp ?? 0}
-            nowMs={challengeNowMs}
-            onOpen={() => setDailyRewardModalOpen(true)}
-          />
+          {/* Challenges Box & Daily Reward (Solo Clinic Only) */}
+          {!coopRoomCode && (
+            <>
+              <ChallengeHudWidget
+                challenge={challenge100}
+                nowMs={challengeNowMs}
+                onOpen={() => setChallengesModalOpen(true)}
+              />
+
+              <DailyRewardSideButton
+                uid={techProfile.uid}
+                lastClaimTimestamp={save.dailyLastClaimTimestamp ?? 0}
+                nowMs={challengeNowMs}
+                onOpen={() => setDailyRewardModalOpen(true)}
+              />
+            </>
+          )}
         </div>
       </header>
 
@@ -3967,6 +5094,7 @@ export default function App() {
         !daySummaryOpen &&
         !controlsModalOpen &&
         !challengesModalOpen &&
+        !coopModalOpen &&
         !designerPopupOpen && (
           <XrayCenteringPanel
             requestedExam={requestedExam}
@@ -4827,6 +5955,35 @@ export default function App() {
         cash={save.cash}
         onRewardGranted={handleClaimDailyReward}
         onClose={() => setDailyRewardModalOpen(false)}
+      />
+
+      {/* ONLINE CO-OP SHARED CLINIC & 3D CHARACTER SKIN MODAL */}
+      <OnlineCoopModal
+        open={coopModalOpen}
+        onClose={() => setCoopModalOpen(false)}
+        soloCash={
+          coopRoomCode && soloBackupRef.current
+            ? soloBackupRef.current.save.cash
+            : save.cash
+        }
+        ownedRoomCode={
+          coopRoomCode && soloBackupRef.current
+            ? soloBackupRef.current.save.ownedRoomCode
+            : save.ownedRoomCode
+        }
+        initialSkin={playerSkin}
+        skinConfirmed={skinConfirmed}
+        inCoopMode={coopRoomCode !== null}
+        activeRoomCode={coopRoomCode}
+        activePartnerName={remotePlayers[0]?.name ?? null}
+        busy={coopBusy}
+        errorMsg={coopError}
+        permissionDenied={coopPermDenied}
+        onSaveSkin={handleSavePlayerSkin}
+        onBuyPrivateClinic={handleBuyPrivateClinic}
+        onOpenOwnedClinic={handleOpenOwnedClinic}
+        onJoinFriendClinic={handleJoinFriendClinic}
+        onExitCoopClinic={() => handleExitCoopClinic()}
       />
 
       {/* DESIGNER CREDIT MILESTONE POPUP (EVERY 10 COMPLETED PATIENTS) */}

@@ -119,6 +119,16 @@ export interface RealisticCharacterRig {
     info: {id: string; gender: 'M' | 'F'; age: number; isPregnant?: boolean},
     opts?: {exposeBelly?: boolean}
   ) => PatientVisualProfile;
+  applyCustomProfile: (
+    profile: PatientVisualProfile,
+    opts?: {
+      exposeBelly?: boolean;
+      isPregnant?: boolean;
+      bodyScale?: [number, number, number];
+      headScale?: [number, number, number];
+      hidePatientWristband?: boolean;
+    }
+  ) => PatientVisualProfile;
   setSpeechOpen: (amount: number, delta: number) => void;
   setBlink: (isBlinking: boolean, delta: number) => void;
   setChestBreath: (breathWave: number) => void;
@@ -347,6 +357,7 @@ export function createRealisticCharacterRig(
       sheen: 0.15,
       sheenRoughness: 0.86,
       sheenColor: new THREE.Color(0xdbe4ef),
+      side: THREE.DoubleSide,
     })
   );
 
@@ -363,6 +374,7 @@ export function createRealisticCharacterRig(
       sheen: 0.14,
       sheenRoughness: 0.88,
       sheenColor: new THREE.Color(0xcbd5e1),
+      side: THREE.DoubleSide,
     })
   );
 
@@ -977,13 +989,19 @@ export function createRealisticCharacterRig(
   const _camPos = new THREE.Vector3();
   const _rigPos = new THREE.Vector3();
 
-  const applyProfile = (
-    info: {id: string; gender: 'M' | 'F'; age: number; isPregnant?: boolean},
-    applyOpts?: {exposeBelly?: boolean}
+  const applyCustomProfile = (
+    profile: PatientVisualProfile,
+    applyOpts?: {
+      exposeBelly?: boolean;
+      isPregnant?: boolean;
+      bodyScale?: [number, number, number];
+      headScale?: [number, number, number];
+      hidePatientWristband?: boolean;
+    }
   ): PatientVisualProfile => {
-    const profile = resolvePatientVisualProfile(info);
     const albedos = getCharacterAlbedoSet(profile, texAniso);
     const exposeBelly = Boolean(applyOpts?.exposeBelly);
+    const isPregnant = Boolean(applyOpts?.isPregnant);
 
     // Swap geometry presets & update bone rest lengths if demographic category changed
     const props = getBodyProportions(profile.category);
@@ -1066,10 +1084,10 @@ export function createRealisticCharacterRig(
 
       // Morph target weights (pregnant belly & mouth speech)
       if (layer.bodySkin.morphTargetInfluences) {
-        layer.bodySkin.morphTargetInfluences[0] = info.isPregnant ? 1 : 0;
+        layer.bodySkin.morphTargetInfluences[0] = isPregnant ? 1 : 0;
       }
       if (layer.shirt.morphTargetInfluences && !exposeBelly) {
-        layer.shirt.morphTargetInfluences[0] = info.isPregnant ? 1 : 0;
+        layer.shirt.morphTargetInfluences[0] = isPregnant ? 1 : 0;
       }
 
       // Visibility per outfit & hairstyle
@@ -1182,8 +1200,8 @@ export function createRealisticCharacterRig(
       !profile.hasTunicSkirt &&
       profile.outfitStyle === 'oxford_shirt';
     if (beltGroup.visible) {
-      const pantsBeltRx = props.waistRx * 0.8 + props.hipRx * 0.2 + 0.012;
-      const pantsBeltRz = props.waistRz * 0.8 + props.hipRz * 0.2 + 0.012;
+      const pantsBeltRx = props.waistRx * 0.8 + props.hipRx * 0.2 + 0.0155;
+      const pantsBeltRz = props.waistRz * 0.8 + props.hipRz * 0.2 + 0.0155;
       beltBand.scale.set(pantsBeltRx / 0.155, pantsBeltRz / 0.155, 1.45);
       beltBuckle.position.set(0, 0.044, pantsBeltRz + 0.008);
     }
@@ -1204,10 +1222,39 @@ export function createRealisticCharacterRig(
         0.7
       );
     });
-    // Slightly larger proportional head for young children
-    bones.head.scale.setScalar(profile.isPediatric ? 1.1 : 1.0);
+    idWristband.visible = !applyOpts?.hidePatientWristband;
+    if (applyOpts?.bodyScale) {
+      root.scale.set(
+        applyOpts.bodyScale[0],
+        applyOpts.bodyScale[1],
+        applyOpts.bodyScale[2]
+      );
+    } else {
+      root.scale.set(1, 1, 1);
+    }
+    if (applyOpts?.headScale) {
+      bones.head.scale.set(
+        applyOpts.headScale[0],
+        applyOpts.headScale[1],
+        applyOpts.headScale[2]
+      );
+    } else {
+      // Slightly larger proportional head for young children
+      bones.head.scale.setScalar(profile.isPediatric ? 1.1 : 1.0);
+    }
 
     return profile;
+  };
+
+  const applyProfile = (
+    info: {id: string; gender: 'M' | 'F'; age: number; isPregnant?: boolean},
+    applyOpts?: {exposeBelly?: boolean}
+  ): PatientVisualProfile => {
+    const profile = resolvePatientVisualProfile(info);
+    return applyCustomProfile(profile, {
+      exposeBelly: applyOpts?.exposeBelly,
+      isPregnant: info.isPregnant,
+    });
   };
 
   const setSpeechOpen = (amount: number, delta: number) => {
@@ -1275,6 +1322,7 @@ export function createRealisticCharacterRig(
       iris: matIris,
     },
     applyProfile,
+    applyCustomProfile,
     setSpeechOpen,
     setBlink,
     setChestBreath,

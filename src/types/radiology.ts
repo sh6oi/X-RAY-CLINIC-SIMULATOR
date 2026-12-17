@@ -356,4 +356,107 @@ export interface ClinicSaveState {
   dayHistory?: DaySummaryRecord[];
   challenge100?: Challenge100State;
   dailyLastClaimTimestamp?: number;
+  appliedGrants?: string[];
+  ownedRoomCode?: string;
+  playerSkin?: PlayerSkinConfig;
 }
+
+export type PlayerGender = 'M' | 'F';
+export type PlayerBodyShape = 'slim' | 'average' | 'athletic' | 'broad';
+export type PlayerFaceShape = 'oval' | 'round' | 'angular' | 'narrow';
+export type PlayerFacialHair =
+  | 'none'
+  | 'stubble'
+  | 'mustache'
+  | 'beard'
+  | 'full_beard';
+export type PlayerGlassesStyle = 'none' | 'rect' | 'round';
+export type PlayerOutfitPreset =
+  | 'scrubs_classic'
+  | 'lab_coat'
+  | 'oxford_clinic'
+  | 'polo_uniform'
+  | 'knit_sweater'
+  | 'modest_tunic'
+  | 'cardigan_blouse';
+
+export interface PlayerSkinConfig {
+  gender: PlayerGender;
+  bodyShape: PlayerBodyShape;
+  faceShape: PlayerFaceShape;
+  skinTone: number; // 0..5
+  eyeColor: number; // 0..6
+  hairStyle: number; // 0..7
+  hairColor: number; // 0..7
+  hijabColor: number; // 0..7
+  facialHair: PlayerFacialHair;
+  glasses: PlayerGlassesStyle;
+  earrings: boolean;
+  outfitStyle: PlayerOutfitPreset;
+  longSleeves: boolean;
+  topColor: number; // 0..9
+  pantsColor: number; // 0..5
+  shoeColor: number; // 0..4
+}
+
+export interface RemotePlayerPresence {
+  uid: string;
+  name: string;
+  skin: PlayerSkinConfig;
+  x: number;
+  y: number;
+  z: number;
+  yaw: number;
+  pitch: number;
+  location: TechLocation;
+  moving: boolean;
+  online: boolean;
+  lastSeen: number;
+  isHost?: boolean;
+}
+
+export interface SharedRoomMeta {
+  code: string;
+  hostUid: string;
+  hostName: string;
+  createdAt: number;
+  isOpen: boolean;
+  sessionVersion: number;
+}
+
+export interface SharedRoomSessionState {
+  queue: PatientCase[];
+  activePatientId: string | null;
+  selectedRegion: BodyRegion;
+  selectedSide: BodySide;
+  selectedPosture: PatientPosture;
+  selectedProjection: ProjectionType;
+  kvp: number;
+  mas: number;
+  shieldUsed: boolean;
+  breathHeld: boolean;
+  xrayCenterOffset: XrayCenterOffset;
+  selectedSidCm: XraySidCm;
+  doorClosed: boolean;
+  ctDoorOpen: boolean;
+  mriDoorOpen: boolean;
+  usDoorOpen: boolean;
+  cassetteState: CassetteState;
+  crExposedPending: boolean;
+  usTargetRegion: UltrasoundTargetRegion;
+  usProbeType: UltrasoundProbeType;
+  usGelApplied: boolean;
+  usProbePlaced: boolean;
+  usProbePos: UltrasoundBodyPos;
+  usFrequencyMhz: number;
+  usDepthCm: number;
+  caseApproved: boolean;
+  currentEvaluation?: ScanEvaluation | null;
+  capturedPosture?: PatientPosture | null;
+  capturedProjection?: ProjectionType | null;
+  capturedSide?: BodySide | null;
+  updatedByUid: string;
+  updatedByName?: string;
+  updatedAt: number;
+}
+

@@ -1152,6 +1152,15 @@ export function getCharacterAlbedoSet(
     hijabTex: createHijabAlbedo(profile, anisotropy),
     shoeTex: createShoeAlbedo(profile, anisotropy),
   };
+  if (albedoCache.size > 64) {
+    for (const [key, oldSet] of albedoCache.entries()) {
+      if (key.startsWith('custom_tech_')) {
+        Object.values(oldSet).forEach((t) => t.dispose());
+        albedoCache.delete(key);
+        break;
+      }
+    }
+  }
   albedoCache.set(profile.cacheKey, set);
   return set;
 }

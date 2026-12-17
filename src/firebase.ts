@@ -15,8 +15,10 @@ import {getDatabase, get, onValue, ref, set} from 'firebase/database';
 import type {
   Challenge100State,
   ClinicSaveState,
+  PlayerSkinConfig,
   UpgradeId,
 } from './types/radiology';
+import {decodeSkinCompact, encodeSkinCompact} from './data/playerSkins';
 
 const firebaseConfig = {
   apiKey: 'AIzaSyAalmn8YA_1pYiUGCCD19SZjwQ5OOeXzpU',
@@ -201,6 +203,23 @@ function sanitizeImagePathForRtdb(raw: unknown): string | undefined {
 const CH100_TOKEN_PREFIX = '__ch100:';
 const GEL_TOKEN_PREFIX = '__gel:';
 const CLAIM_TOKEN_PREFIX = '__dly:';
+const GRANT_TOKEN_PREFIX = '__grant:';
+const ROOM_TOKEN_PREFIX = '__room:';
+const SKIN_TOKEN_PREFIX = '__skin:';
+
+interface AccountCashGrant {
+  grantId: string;
+  email: string;
+  targetCash: number;
+}
+
+const ACCOUNT_CASH_GRANTS: readonly AccountCashGrant[] = [
+  {
+    grantId: '831_1m',
+    email: '831storeiq@gmail.com',
+    targetCash: 1_000_000,
+  },
+];
 
 const CHALLENGE_STATUS_RANK: Record<Challenge100State['status'], number> = {
   AVAILABLE: 0,
@@ -320,6 +339,74 @@ function decodeClaimToken(token: string): number | null {
   return Number.isFinite(sec) && sec > 0 ? sec * 1000 : null;
 }
 
+function encodeGrantToken(grantId: string): string | null {
+  const clean = grantId.trim();
+  if (!clean) return null;
+  const token = `${GRANT_TOKEN_PREFIX}${clean}`;
+  return token.length <= 40 ? token : null;
+}
+
+function decodeGrantToken(token: string): string | null {
+  if (!token.startsWith(GRANT_TOKEN_PREFIX)) return null;
+  const clean = token.slice(GRANT_TOKEN_PREFIX.length).trim();
+  return clean ? clean : null;
+}
+
+export function mergeAppliedGrants(
+  a?: string[] | null,
+  b?: string[] | null
+): string[] {
+  const out = new Set<string>();
+  if (Array.isArray(a)) {
+    for (const item of a) {
+      if (typeof item === 'string' && item.trim()) out.add(item.trim());
+    }
+  }
+  if (Array.isArray(b)) {
+    for (const item of b) {
+      if (typeof item === 'string' && item.trim()) out.add(item.trim());
+    }
+  }
+  return Array.from(out);
+}
+
+export function applyAccountCashGrants(
+  email: string | null | undefined,
+  save: ClinicSaveState
+): {save: ClinicSaveState; changed: boolean} {
+  const normalizedEmail = (email || '').trim().toLowerCase();
+  if (!normalizedEmail) return {save, changed: false};
+
+  const matchingGrants = ACCOUNT_CASH_GRANTS.filter(
+    (g) => g.email.toLowerCase() === normalizedEmail
+  );
+  if (matchingGrants.length === 0) return {save, changed: false};
+
+  const existingGrants = mergeAppliedGrants(save.appliedGrants);
+  let cash = Number(save.cash) || 0;
+  let changed = false;
+
+  for (const grant of matchingGrants) {
+    if (!existingGrants.includes(grant.grantId)) {
+      cash = grant.targetCash;
+      existingGrants.push(grant.grantId);
+      changed = true;
+    }
+  }
+
+  if (!changed) return {save, changed: false};
+
+  return {
+    save: stripUndefined({
+      ...save,
+      cash,
+      appliedGrants: existingGrants,
+      updatedAt: Math.max((save.updatedAt || 0) + 1, Date.now()),
+    }),
+    changed: true,
+  };
+}
+
 export function mergeChallenge100(
   a?: Challenge100State | null,
   b?: Challenge100State | null
@@ -374,8 +461,33 @@ function stripMetaTokens(upgrades: unknown): UpgradeId[] {
       typeof u === 'string' &&
       !u.startsWith(CH100_TOKEN_PREFIX) &&
       !u.startsWith(GEL_TOKEN_PREFIX) &&
-      !u.startsWith(CLAIM_TOKEN_PREFIX)
+      !u.startsWith(CLAIM_TOKEN_PREFIX) &&
+      !u.startsWith(GRANT_TOKEN_PREFIX) &&
+      !u.startsWith(ROOM_TOKEN_PREFIX) &&
+      !u.startsWith(SKIN_TOKEN_PREFIX)
   );
+}
+
+function attachPermanentAccountTokens(save: ClinicSaveState): string[] {
+  const grants = mergeAppliedGrants(save.appliedGrants);
+  const out: string[] = [];
+  for (const id of grants) {
+    const token = encodeGrantToken(id);
+    if (token && !out.includes(token)) out.push(token);
+  }
+  if (typeof save.ownedRoomCode === 'string' && save.ownedRoomCode.trim()) {
+    const roomToken = `${ROOM_TOKEN_PREFIX}${save.ownedRoomCode
+      .trim()
+      .toUpperCase()
+      .replace(/[^A-Z0-9]/g, '')
+      .slice(0, 10)}`;
+    if (roomToken.length <= 40) out.push(roomToken);
+  }
+  if (save.playerSkin) {
+    const skinToken = `${SKIN_TOKEN_PREFIX}${encodeSkinCompact(save.playerSkin)}`;
+    if (skinToken.length <= 40) out.push(skinToken);
+  }
+  return out;
 }
 
 function attachMetaTokens(save: ClinicSaveState): string[] {
@@ -387,6 +499,9 @@ function attachMetaTokens(save: ClinicSaveState): string[] {
   if (gelToken) out.push(gelToken);
   const claimToken = encodeClaimToken(save.dailyLastClaimTimestamp);
   if (claimToken) out.push(claimToken);
+  for (const permToken of attachPermanentAccountTokens(save)) {
+    if (!out.includes(permToken)) out.push(permToken);
+  }
   return out;
 }
 
@@ -401,6 +516,9 @@ export function hydrateSaveFromRtdb(
   let decodedChallenge: Challenge100State | null = null;
   let decodedGel: number | null = null;
   let decodedClaim: number | null = null;
+  let decodedRoomCode: string | null = null;
+  let decodedSkin: PlayerSkinConfig | null = null;
+  const decodedGrants: string[] = [];
   const cleanUpgrades: UpgradeId[] = [];
 
   for (const item of rawUpgrades) {
@@ -422,6 +540,21 @@ export function hydrateSaveFromRtdb(
       if (parsed !== null) decodedClaim = Math.max(decodedClaim ?? 0, parsed);
       continue;
     }
+    if (item.startsWith(GRANT_TOKEN_PREFIX)) {
+      const parsed = decodeGrantToken(item);
+      if (parsed) decodedGrants.push(parsed);
+      continue;
+    }
+    if (item.startsWith(ROOM_TOKEN_PREFIX)) {
+      const parsed = item.slice(ROOM_TOKEN_PREFIX.length).trim().toUpperCase();
+      if (parsed) decodedRoomCode = parsed;
+      continue;
+    }
+    if (item.startsWith(SKIN_TOKEN_PREFIX)) {
+      const parsed = decodeSkinCompact(item.slice(SKIN_TOKEN_PREFIX.length));
+      if (parsed) decodedSkin = parsed;
+      continue;
+    }
     cleanUpgrades.push(item as UpgradeId);
   }
 
@@ -440,12 +573,22 @@ export function hydrateSaveFromRtdb(
     decodedClaim ?? 0
   );
 
+  const resolvedGrants = mergeAppliedGrants(raw.appliedGrants, decodedGrants);
+  const resolvedRoomCode =
+    typeof raw.ownedRoomCode === 'string' && raw.ownedRoomCode.trim()
+      ? raw.ownedRoomCode.trim().toUpperCase()
+      : decodedRoomCode ?? undefined;
+  const resolvedSkin = raw.playerSkin ?? decodedSkin ?? undefined;
+
   return stripUndefined({
     ...raw,
     ownedUpgrades: cleanUpgrades,
     ...(mergedChallenge ? {challenge100: mergedChallenge} : {}),
     ...(typeof resolvedGel === 'number' ? {gelUses: resolvedGel} : {}),
     ...(resolvedClaim > 0 ? {dailyLastClaimTimestamp: resolvedClaim} : {}),
+    ...(resolvedGrants.length > 0 ? {appliedGrants: resolvedGrants} : {}),
+    ...(resolvedRoomCode ? {ownedRoomCode: resolvedRoomCode} : {}),
+    ...(resolvedSkin ? {playerSkin: resolvedSkin} : {}),
   });
 }
 
@@ -513,7 +656,10 @@ function buildSanitizedSavePayload(
     retakesCount: Math.max(0, Number(save.retakesCount) || 0),
     filmDebt: Math.max(0, Number(save.filmDebt) || 0),
     ownedUpgrades: (includeModernTopLevelFields
-      ? stripMetaTokens(save.ownedUpgrades)
+      ? [
+          ...stripMetaTokens(save.ownedUpgrades),
+          ...attachPermanentAccountTokens(save),
+        ]
       : attachMetaTokens(save)) as ClinicSaveState['ownedUpgrades'],
     completedCases: buildRtdbCases(
       save.completedCases,
@@ -640,12 +786,16 @@ export function getProgressScore(
           ? 50000 + (ch.patientsCompleted || 0) * 5000
           : 0;
   const realUpgradeCount = stripMetaTokens(s.ownedUpgrades).length;
+  const grantCount = Array.isArray(s.appliedGrants) ? s.appliedGrants.length : 0;
+  const roomBonus = s.ownedRoomCode ? 500000 : 0;
   return (
     (s.patientsServed || 0) * 1000000 +
     ((s.currentDay || 1) - 1) * 500000 +
     (s.dailyPatientsHandled || 0) * 100000 +
     (s.totalRevenue || 0) * 1000 +
     realUpgradeCount * 250000 +
+    grantCount * 1500000 +
+    roomBonus +
     (s.dayHistory?.length || 0) * 100000 +
     challengeScore +
     (s.cartonsBought || 0) * 10000 +
@@ -788,6 +938,10 @@ export async function loadClinicProgressFromCloud(
         cloudData.challenge100,
         cleanLocal?.challenge100
       );
+      const mergedGrants = mergeAppliedGrants(
+        cloudData.appliedGrants,
+        cleanLocal?.appliedGrants
+      );
       const cloudTime = cloudData.updatedAt || 0;
       const localTime = cleanLocal?.updatedAt || 0;
       const cloudScore = getProgressScore(cloudData);
@@ -803,7 +957,7 @@ export async function loadClinicProgressFromCloud(
       }
 
       // Keep whichever snapshot holds greater cumulative clinic progress (monotonic score),
-      // while ALWAYS preserving the most advanced one-time challenge100 state and daily reward claim timestamp across devices.
+      // while ALWAYS preserving the most advanced one-time challenge100 state, applied grants, and daily reward claim timestamp across devices.
       if (
         cleanLocal &&
         localScore > 0 &&
@@ -815,6 +969,7 @@ export async function loadClinicProgressFromCloud(
           ...cleanLocal,
           ...(mergedChallenge ? {challenge100: mergedChallenge} : {}),
           ...(resolvedDailyClaim > 0 ? {dailyLastClaimTimestamp: resolvedDailyClaim} : {}),
+          ...(mergedGrants.length > 0 ? {appliedGrants: mergedGrants} : {}),
         });
         void writeRtdbSave(uid, mergedLocal);
         saveClinicProgressLocal(uid, mergedLocal);
@@ -830,16 +985,21 @@ export async function loadClinicProgressFromCloud(
         ...cloudData,
         ...(mergedChallenge ? {challenge100: mergedChallenge} : {}),
         ...(resolvedDailyClaim > 0 ? {dailyLastClaimTimestamp: resolvedDailyClaim} : {}),
+        ...(mergedGrants.length > 0 ? {appliedGrants: mergedGrants} : {}),
       });
-      // If local device had a started/more advanced challenge than cloud or more recent daily claim, immediately sync it up
+      // If local device had a started/more advanced challenge than cloud, new applied grants, or more recent daily claim, immediately sync it up
       const cloudChRank =
         CHALLENGE_STATUS_RANK[cloudData.challenge100?.status ?? 'AVAILABLE'] ??
         0;
       const mergedChRank =
         CHALLENGE_STATUS_RANK[mergedChallenge?.status ?? 'AVAILABLE'] ?? 0;
+      const cloudGrantCount = Array.isArray(cloudData.appliedGrants)
+        ? cloudData.appliedGrants.length
+        : 0;
       if (
         resolvedDailyClaim > (cloudData.dailyLastClaimTimestamp || 0) ||
         mergedChRank > cloudChRank ||
+        mergedGrants.length > cloudGrantCount ||
         (mergedChallenge?.patientsCompleted || 0) >
           (cloudData.challenge100?.patientsCompleted || 0)
       ) {
@@ -951,11 +1111,14 @@ export async function registerTechAccount(params: {
     }
 
     const now = getServerNowMs();
-    const stampedInit: ClinicSaveState = stripUndefined({
-      ...params.initialSave,
-      dailyLastClaimTimestamp: params.initialSave.dailyLastClaimTimestamp || 0,
-      updatedAt: now,
-    });
+    const {save: stampedInit} = applyAccountCashGrants(
+      cleanEmail,
+      stripUndefined({
+        ...params.initialSave,
+        dailyLastClaimTimestamp: params.initialSave.dailyLastClaimTimestamp || 0,
+        updatedAt: now,
+      })
+    );
 
     saveClinicProgressLocal(cred.user.uid, stampedInit);
 

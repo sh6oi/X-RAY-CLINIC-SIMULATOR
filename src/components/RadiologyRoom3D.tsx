@@ -10,6 +10,7 @@ import type {
   Language,
   PatientCase,
   PatientPosture,
+  RemotePlayerPresence,
   TechLocation,
   UltrasoundBodyPos,
   UltrasoundHandTool,
@@ -18,6 +19,10 @@ import type {
   XrayCenterOffset,
   XraySidCm,
 } from '../types/radiology';
+import {
+  encodeSkinCompact,
+  skinConfigToVisualProfile,
+} from '../data/playerSkins';
 import {
   CLINIC_ROOM_IMAGE,
   ULTRASOUND_TARGET_SPOTS,
@@ -101,6 +106,15 @@ interface RadiologyRoom3DProps {
   onSceneInteract: (action: SceneTargetAction) => void;
   onUsProbeTouchMove?: (pos: UltrasoundBodyPos, placeIfNeeded: boolean) => void;
   onXrayCenterMove?: (offset: XrayCenterOffset) => void;
+  remotePlayers?: RemotePlayerPresence[];
+  onLocalTransformChange?: (
+    x: number,
+    y: number,
+    z: number,
+    yaw: number,
+    pitch: number,
+    moving: boolean
+  ) => void;
 }
 
 interface HotspotLocalMeta {
@@ -1878,6 +1892,8 @@ export const RadiologyRoom3D: React.FC<RadiologyRoom3DProps> = ({
   onSceneInteract,
   onUsProbeTouchMove,
   onXrayCenterMove,
+  remotePlayers = [],
+  onLocalTransformChange,
 }) => {
   const mountRef = useRef<HTMLDivElement | null>(null);
   const speechBubbleRef = useRef<HTMLDivElement | null>(null);
@@ -1922,6 +1938,8 @@ export const RadiologyRoom3D: React.FC<RadiologyRoom3DProps> = ({
   const onUsProbeTouchMoveRef = useRef(onUsProbeTouchMove);
   const onXrayCenterMoveRef = useRef(onXrayCenterMove);
   const onTechZoneChangeRef = useRef(onTechZoneChange);
+  const remotePlayersRef = useRef<RemotePlayerPresence[]>(remotePlayers);
+  const onLocalTransformChangeRef = useRef(onLocalTransformChange);
   const xrayCenterOffsetRef = useRef<XrayCenterOffset>(xrayCenterOffset);
   const xraySidCmRef = useRef<XraySidCm>(xraySidCm);
   const kvpRef = useRef<number>(kvp);
@@ -2125,6 +2143,12 @@ export const RadiologyRoom3D: React.FC<RadiologyRoom3DProps> = ({
   useEffect(() => {
     onTechZoneChangeRef.current = onTechZoneChange;
   }, [onTechZoneChange]);
+  useEffect(() => {
+    remotePlayersRef.current = remotePlayers;
+  }, [remotePlayers]);
+  useEffect(() => {
+    onLocalTransformChangeRef.current = onLocalTransformChange;
+  }, [onLocalTransformChange]);
   useEffect(() => {
     brightnessRef.current = brightness;
     applyBrightnessRef.current?.(brightness);
@@ -8399,6 +8423,108 @@ export const RadiologyRoom3D: React.FC<RadiologyRoom3DProps> = ({
       buildWaitingPatientRig(-0.85, -7.15, true, false), // Seated #4
     ];
 
+    // --- Co-Op Online Partner 3D Character Rig (supports full custom skins + floating nametag) ---
+    interface RemotePartnerActor {
+      rig: RealisticCharacterRig;
+      nametagSprite: THREE.Sprite;
+      nametagMat: THREE.SpriteMaterial;
+      nametagTex: THREE.CanvasTexture | null;
+      uid: string;
+      skinKey: string;
+      labelText: string;
+      curX: number;
+      curZ: number;
+      curYaw: number;
+      curPitch: number;
+      walkPhase: number;
+      baseY: number;
+      initialized: boolean;
+    }
+
+    const createPartnerNametagTexture = (name: string, isHost?: boolean) => {
+      const canvas = document.createElement('canvas');
+      canvas.width = 512;
+      canvas.height = 128;
+      const ctx = canvas.getContext('2d');
+      if (ctx) {
+        ctx.clearRect(0, 0, canvas.width, canvas.height);
+        const padX = 28;
+        const padY = 22;
+        const w = canvas.width - padX * 2;
+        const h = canvas.height - padY * 2;
+        ctx.fillStyle = 'rgba(7, 15, 28, 0.88)';
+        ctx.strokeStyle = isHost ? '#22d3ee' : '#34d399';
+        ctx.lineWidth = 4;
+        ctx.beginPath();
+        ctx.roundRect(padX, padY, w, h, 24);
+        ctx.fill();
+        ctx.stroke();
+
+        ctx.fillStyle = isHost ? '#22d3ee' : '#34d399';
+        ctx.beginPath();
+        ctx.arc(padX + 34, canvas.height / 2, 10, 0, Math.PI * 2);
+        ctx.fill();
+
+        ctx.fillStyle = '#f8fafc';
+        ctx.font = '700 34px "IBM Plex Sans Arabic", "Cairo", sans-serif';
+        ctx.textAlign = 'center';
+        ctx.textBaseline = 'middle';
+        const cleanLabel = (name || 'Partner').slice(0, 22);
+        ctx.fillText(cleanLabel, canvas.width / 2 + 12, canvas.height / 2 + 1);
+      }
+      const tex = new THREE.CanvasTexture(canvas);
+      tex.colorSpace = THREE.SRGBColorSpace;
+      tex.needsUpdate = true;
+      return tex;
+    };
+
+    const remotePartnerRig = createRealisticCharacterRig({
+      texAniso,
+      isLowPower,
+      isSoftwareGl,
+      maxDetailLod: 0,
+      lodDistances: isSoftwareGl ? [0, 3.2, 6.5] : [0, 4.5, 9.5],
+      track,
+    });
+    remotePartnerRig.root.visible = false;
+    scene.add(remotePartnerRig.root);
+
+    const partnerNametagMat = track(
+      new THREE.SpriteMaterial({
+        transparent: true,
+        depthTest: false,
+        depthWrite: false,
+      })
+    );
+    const partnerNametagSprite = new THREE.Sprite(partnerNametagMat);
+    partnerNametagSprite.scale.set(0.76, 0.19, 1);
+    partnerNametagSprite.position.set(0, 0.96, 0);
+    partnerNametagSprite.renderOrder = 25;
+    remotePartnerRig.root.add(partnerNametagSprite);
+
+    const remotePartnerActor: RemotePartnerActor = {
+      rig: remotePartnerRig,
+      nametagSprite: partnerNametagSprite,
+      nametagMat: partnerNametagMat,
+      nametagTex: null,
+      uid: '',
+      skinKey: '',
+      labelText: '',
+      curX: -0.6,
+      curZ: 1.35,
+      curYaw: 0,
+      curPitch: 0,
+      walkPhase: 0,
+      baseY: 1.004,
+      initialized: false,
+    };
+
+    let lastTransformEmitMs = 0;
+    let lastEmitX = 0;
+    let lastEmitZ = 0;
+    let lastEmitYaw = 0;
+    let lastEmitMoving = false;
+
     const applyWaitingPatients = () => {
       const list = waitingPatientsRef.current;
       waitingPatientRigs.forEach((entry, idx) => {
@@ -10740,6 +10866,212 @@ export const RadiologyRoom3D: React.FC<RadiologyRoom3DProps> = ({
         mesh.scale.set(s, s, 1);
       });
 
+      // 8b. Real-Time Co-Op Partner 3D Character Update & Local Transform Broadcast
+      const activePartners = remotePlayersRef.current;
+      const partner = activePartners.length > 0 ? activePartners[0] : null;
+      if (partner) {
+        remotePartnerActor.rig.root.visible = true;
+        const nextSkinKey = encodeSkinCompact(partner.skin);
+        if (remotePartnerActor.skinKey !== nextSkinKey) {
+          remotePartnerActor.skinKey = nextSkinKey;
+          const {profile, bodyScale, headScale} = skinConfigToVisualProfile(
+            partner.skin
+          );
+          remotePartnerActor.rig.applyCustomProfile(profile, {
+            bodyScale,
+            headScale,
+            hidePatientWristband: true,
+          });
+          remotePartnerActor.baseY = 1.004 * bodyScale[1];
+          remotePartnerActor.nametagSprite.position.set(
+            0,
+            0.96 / Math.max(0.85, bodyScale[1]),
+            0
+          );
+        }
+        const nextLabel = `${partner.name}|${partner.isHost ? '1' : '0'}`;
+        if (remotePartnerActor.labelText !== nextLabel) {
+          remotePartnerActor.labelText = nextLabel;
+          if (remotePartnerActor.nametagTex) {
+            remotePartnerActor.nametagTex.dispose();
+          }
+          const tex = createPartnerNametagTexture(partner.name, partner.isHost);
+          remotePartnerActor.nametagTex = tex;
+          remotePartnerActor.nametagMat.map = tex;
+          remotePartnerActor.nametagMat.needsUpdate = true;
+        }
+
+        const targetX = Number.isFinite(partner.x) ? partner.x : -0.6;
+        const targetZ = Number.isFinite(partner.z) ? partner.z : 1.35;
+        const targetPartnerYaw =
+          (Number.isFinite(partner.yaw) ? partner.yaw : 0) + Math.PI;
+        const targetPartnerPitch = Number.isFinite(partner.pitch)
+          ? partner.pitch
+          : 0;
+
+        if (!remotePartnerActor.initialized || remotePartnerActor.uid !== partner.uid) {
+          remotePartnerActor.uid = partner.uid;
+          remotePartnerActor.curX = targetX;
+          remotePartnerActor.curZ = targetZ;
+          remotePartnerActor.curYaw = targetPartnerYaw;
+          remotePartnerActor.curPitch = targetPartnerPitch;
+          remotePartnerActor.initialized = true;
+        } else {
+          const prevX = remotePartnerActor.curX;
+          const prevZ = remotePartnerActor.curZ;
+          remotePartnerActor.curX = THREE.MathUtils.damp(
+            remotePartnerActor.curX,
+            targetX,
+            10,
+            delta
+          );
+          remotePartnerActor.curZ = THREE.MathUtils.damp(
+            remotePartnerActor.curZ,
+            targetZ,
+            10,
+            delta
+          );
+          remotePartnerActor.curYaw = dampAngle(
+            remotePartnerActor.curYaw,
+            targetPartnerYaw,
+            11,
+            delta
+          );
+          remotePartnerActor.curPitch = THREE.MathUtils.damp(
+            remotePartnerActor.curPitch,
+            targetPartnerPitch,
+            10,
+            delta
+          );
+          const movedDist = Math.hypot(
+            remotePartnerActor.curX - prevX,
+            remotePartnerActor.curZ - prevZ
+          );
+          const isWalking = partner.moving || movedDist > 0.004;
+          if (isWalking) {
+            remotePartnerActor.walkPhase += delta * 7.8;
+          }
+        }
+
+        const pBones = remotePartnerActor.rig.bones;
+        const isPartnerWalking =
+          partner.moving ||
+          Math.hypot(
+            targetX - remotePartnerActor.curX,
+            targetZ - remotePartnerActor.curZ
+          ) > 0.04;
+        const stride = isPartnerWalking
+          ? Math.sin(remotePartnerActor.walkPhase)
+          : 0;
+        const bob = isPartnerWalking
+          ? Math.abs(Math.sin(remotePartnerActor.walkPhase)) * 0.022
+          : 0;
+
+        remotePartnerActor.rig.root.position.set(
+          remotePartnerActor.curX,
+          remotePartnerActor.baseY + bob,
+          remotePartnerActor.curZ
+        );
+        remotePartnerActor.rig.root.rotation.set(
+          0,
+          remotePartnerActor.curYaw,
+          0
+        );
+
+        pBones.leftThigh.rotation.x = THREE.MathUtils.damp(
+          pBones.leftThigh.rotation.x,
+          stride * 0.42,
+          14,
+          delta
+        );
+        pBones.rightThigh.rotation.x = THREE.MathUtils.damp(
+          pBones.rightThigh.rotation.x,
+          -stride * 0.42,
+          14,
+          delta
+        );
+        pBones.leftShin.rotation.x = THREE.MathUtils.damp(
+          pBones.leftShin.rotation.x,
+          Math.max(0, -stride) * 0.48,
+          14,
+          delta
+        );
+        pBones.rightShin.rotation.x = THREE.MathUtils.damp(
+          pBones.rightShin.rotation.x,
+          Math.max(0, stride) * 0.48,
+          14,
+          delta
+        );
+        pBones.leftUpperArm.rotation.x = THREE.MathUtils.damp(
+          pBones.leftUpperArm.rotation.x,
+          -stride * 0.32,
+          12,
+          delta
+        );
+        pBones.rightUpperArm.rotation.x = THREE.MathUtils.damp(
+          pBones.rightUpperArm.rotation.x,
+          stride * 0.32,
+          12,
+          delta
+        );
+        pBones.leftUpperArm.rotation.z = 0.07;
+        pBones.rightUpperArm.rotation.z = -0.07;
+        pBones.leftForearm.rotation.x = THREE.MathUtils.damp(
+          pBones.leftForearm.rotation.x,
+          isPartnerWalking ? -0.22 : -0.08,
+          12,
+          delta
+        );
+        pBones.rightForearm.rotation.x = THREE.MathUtils.damp(
+          pBones.rightForearm.rotation.x,
+          isPartnerWalking ? -0.22 : -0.08,
+          12,
+          delta
+        );
+        pBones.head.rotation.x = THREE.MathUtils.clamp(
+          -remotePartnerActor.curPitch * 0.45,
+          -0.32,
+          0.32
+        );
+        remotePartnerActor.rig.setChestBreath(Math.sin(elapsed * 2.1));
+        const partnerBlink = Math.sin(elapsed * 0.85 + 1.3) > 0.985;
+        remotePartnerActor.rig.setBlink(partnerBlink, delta);
+        remotePartnerActor.rig.updateLod(camera);
+      } else {
+        remotePartnerActor.rig.root.visible = false;
+        remotePartnerActor.initialized = false;
+      }
+
+      if (onLocalTransformChangeRef.current) {
+        const nowMs = performance.now();
+        const isMovingNow = speedNorm > 0.06;
+        const movedEnough =
+          Math.hypot(
+            camera.position.x - lastEmitX,
+            camera.position.z - lastEmitZ
+          ) > 0.03 ||
+          Math.abs(curYaw - lastEmitYaw) > 0.045 ||
+          isMovingNow !== lastEmitMoving;
+        if (
+          (movedEnough && nowMs - lastTransformEmitMs >= 110) ||
+          nowMs - lastTransformEmitMs >= 2500
+        ) {
+          lastTransformEmitMs = nowMs;
+          lastEmitX = camera.position.x;
+          lastEmitZ = camera.position.z;
+          lastEmitYaw = curYaw;
+          lastEmitMoving = isMovingNow;
+          onLocalTransformChangeRef.current(
+            Number(camera.position.x.toFixed(3)),
+            Number(camera.position.y.toFixed(3)),
+            Number(camera.position.z.toFixed(3)),
+            Number(curYaw.toFixed(3)),
+            Number(curPitch.toFixed(3)),
+            isMovingNow
+          );
+        }
+      }
+
       renderer.render(scene, camera);
 
       // Adaptive performance guard: only downgrade automatically when not explicitly on Ultra
@@ -10817,6 +11149,7 @@ export const RadiologyRoom3D: React.FC<RadiologyRoom3DProps> = ({
       cancelAnimationFrame(frameId);
       cancelAnimationFrame(initResizeRaf);
       clearTimeout(frameId);
+      remotePartnerActor.nametagTex?.dispose();
       resizeObserver?.disconnect();
       window.removeEventListener('resize', handleContainerResize);
       window.removeEventListener('orientationchange', handleContainerResize);
