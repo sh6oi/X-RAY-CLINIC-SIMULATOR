@@ -466,6 +466,120 @@ input[type="range"].radiology-slider::-moz-range-thumb {
     padding: 6px 8px !important;
     font-size: 11px !important;
   }
+  .hud-coop-overlay {
+    padding: 5px max(6px, env(safe-area-inset-right)) 5px max(6px, env(safe-area-inset-left)) !important;
+  }
+  .hud-coop-window {
+    height: calc(var(--stage-h, 100vh) - 10px) !important;
+    max-height: calc(var(--stage-h, 100vh) - 10px) !important;
+    border-radius: 14px !important;
+  }
+  .hud-coop-header {
+    padding: 5px 10px !important;
+    gap: 6px !important;
+  }
+  .hud-coop-title-long {
+    display: none !important;
+  }
+  .hud-coop-title-short {
+    display: inline-block !important;
+  }
+  .hud-coop-step-btn {
+    padding: 4px 9px !important;
+    font-size: 10.5px !important;
+  }
+  .hud-coop-close {
+    padding: 5px !important;
+  }
+  .hud-coop-skin-grid {
+    grid-template-columns: clamp(185px, 32%, 235px) minmax(0, 1fr) !important;
+    grid-template-rows: minmax(0, 1fr) !important;
+  }
+  .hud-coop-preview-col {
+    padding: 6px 8px !important;
+    gap: 5px !important;
+    border-bottom-width: 0 !important;
+    border-inline-end: 1px solid rgb(30 41 59) !important;
+  }
+  .hud-coop-focus-btn,
+  .hud-coop-random-btn {
+    padding: 3px 6px !important;
+    font-size: 10px !important;
+  }
+  .hud-coop-save-btn {
+    padding: 6px 8px !important;
+    font-size: 11px !important;
+    border-radius: 9px !important;
+  }
+  .hud-coop-subtabs {
+    padding: 5px 8px !important;
+    gap: 5px !important;
+  }
+  .hud-coop-subtab {
+    padding: 5px 6px !important;
+    font-size: 10.5px !important;
+  }
+  .hud-coop-controls-scroll {
+    padding: 8px 10px 14px !important;
+  }
+  .hud-coop-controls-scroll > * + * {
+    margin-top: 10px !important;
+  }
+  .hud-coop-intro {
+    font-size: 10.5px !important;
+    padding-bottom: 6px !important;
+  }
+  .hud-coop-choice-grid {
+    grid-template-columns: repeat(4, minmax(0, 1fr)) !important;
+    gap: 5px !important;
+  }
+  .hud-coop-choice-grid-3 {
+    grid-template-columns: repeat(3, minmax(0, 1fr)) !important;
+    gap: 5px !important;
+  }
+  .hud-coop-swatch-grid {
+    grid-template-columns: repeat(5, minmax(0, 1fr)) !important;
+    gap: 5px !important;
+  }
+  .hud-coop-opt-btn {
+    padding: 6px 6px !important;
+    font-size: 10.5px !important;
+    min-height: 32px !important;
+  }
+  .hud-coop-swatch-btn {
+    padding: 5px 4px !important;
+    gap: 3px !important;
+  }
+  .hud-coop-swatch-btn > span:first-child {
+    width: 20px !important;
+    height: 20px !important;
+  }
+  .hud-coop-lobby-scroll {
+    padding: 8px 10px 12px !important;
+  }
+  .hud-coop-lobby-scroll > * + * {
+    margin-top: 8px !important;
+  }
+  .hud-coop-rules-bar {
+    padding-bottom: 6px !important;
+  }
+  .hud-coop-lobby-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr)) !important;
+    gap: 8px !important;
+  }
+  .hud-coop-card {
+    padding: 10px 12px !important;
+    gap: 8px !important;
+    border-radius: 11px !important;
+  }
+  .hud-coop-code-input {
+    padding: 6px 10px !important;
+    font-size: 15px !important;
+  }
+  .hud-coop-cta-btn {
+    padding: 7px 10px !important;
+    font-size: 11px !important;
+  }
 }
 
 /* Even tighter sizing for ultra-short phones (<= 390px tall in landscape) */
@@ -475,6 +589,12 @@ input[type="range"].radiology-slider::-moz-range-thumb {
   }
   .hud-us-pad {
     height: 82px !important;
+  }
+  .hud-coop-skin-grid {
+    grid-template-columns: clamp(168px, 30%, 210px) minmax(0, 1fr) !important;
+  }
+  .hud-coop-swatch-grid {
+    grid-template-columns: repeat(4, minmax(0, 1fr)) !important;
   }
 }
 
@@ -1022,4 +1142,147 @@ html.force-landscape-stage .hud-log-table th,
 html.force-landscape-stage .hud-log-table td {
   padding: 6px 8px !important;
   font-size: 10.5px !important;
+}
+
+html.force-landscape-stage .hud-coop-overlay {
+  padding: 5px 6px !important;
+}
+
+html.force-landscape-stage .hud-coop-window {
+  height: calc(var(--stage-h, 100vw) - 10px) !important;
+  max-height: calc(var(--stage-h, 100vw) - 10px) !important;
+  border-radius: 14px !important;
+}
+
+html.force-landscape-stage .hud-coop-header {
+  padding: 5px 10px !important;
+  gap: 6px !important;
+}
+
+html.force-landscape-stage .hud-coop-title-long {
+  display: none !important;
+}
+
+html.force-landscape-stage .hud-coop-title-short {
+  display: inline-block !important;
+}
+
+html.force-landscape-stage .hud-coop-step-btn {
+  padding: 4px 9px !important;
+  font-size: 10.5px !important;
+}
+
+html.force-landscape-stage .hud-coop-close {
+  padding: 5px !important;
+}
+
+html.force-landscape-stage .hud-coop-skin-grid {
+  grid-template-columns: clamp(172px, 31%, 224px) minmax(0, 1fr) !important;
+  grid-template-rows: minmax(0, 1fr) !important;
+}
+
+html.force-landscape-stage .hud-coop-preview-col {
+  padding: 6px 8px !important;
+  gap: 5px !important;
+  border-bottom-width: 0 !important;
+  border-inline-end: 1px solid rgb(30 41 59) !important;
+}
+
+html.force-landscape-stage .hud-coop-focus-btn,
+html.force-landscape-stage .hud-coop-random-btn {
+  padding: 3px 6px !important;
+  font-size: 10px !important;
+}
+
+html.force-landscape-stage .hud-coop-save-btn {
+  padding: 6px 8px !important;
+  font-size: 11px !important;
+  border-radius: 9px !important;
+}
+
+html.force-landscape-stage .hud-coop-subtabs {
+  padding: 5px 8px !important;
+  gap: 5px !important;
+}
+
+html.force-landscape-stage .hud-coop-subtab {
+  padding: 5px 6px !important;
+  font-size: 10.5px !important;
+}
+
+html.force-landscape-stage .hud-coop-controls-scroll {
+  padding: 8px 10px 14px !important;
+}
+
+html.force-landscape-stage .hud-coop-controls-scroll > * + * {
+  margin-top: 10px !important;
+}
+
+html.force-landscape-stage .hud-coop-intro {
+  font-size: 10.5px !important;
+  padding-bottom: 6px !important;
+}
+
+html.force-landscape-stage .hud-coop-choice-grid {
+  grid-template-columns: repeat(4, minmax(0, 1fr)) !important;
+  gap: 5px !important;
+}
+
+html.force-landscape-stage .hud-coop-choice-grid-3 {
+  grid-template-columns: repeat(3, minmax(0, 1fr)) !important;
+  gap: 5px !important;
+}
+
+html.force-landscape-stage .hud-coop-swatch-grid {
+  grid-template-columns: repeat(4, minmax(0, 1fr)) !important;
+  gap: 5px !important;
+}
+
+html.force-landscape-stage .hud-coop-opt-btn {
+  padding: 6px 6px !important;
+  font-size: 10.5px !important;
+  min-height: 32px !important;
+}
+
+html.force-landscape-stage .hud-coop-swatch-btn {
+  padding: 5px 4px !important;
+  gap: 3px !important;
+}
+
+html.force-landscape-stage .hud-coop-swatch-btn > span:first-child {
+  width: 20px !important;
+  height: 20px !important;
+}
+
+html.force-landscape-stage .hud-coop-lobby-scroll {
+  padding: 8px 10px 12px !important;
+}
+
+html.force-landscape-stage .hud-coop-lobby-scroll > * + * {
+  margin-top: 8px !important;
+}
+
+html.force-landscape-stage .hud-coop-rules-bar {
+  padding-bottom: 6px !important;
+}
+
+html.force-landscape-stage .hud-coop-lobby-grid {
+  grid-template-columns: repeat(2, minmax(0, 1fr)) !important;
+  gap: 8px !important;
+}
+
+html.force-landscape-stage .hud-coop-card {
+  padding: 10px 12px !important;
+  gap: 8px !important;
+  border-radius: 11px !important;
+}
+
+html.force-landscape-stage .hud-coop-code-input {
+  padding: 6px 10px !important;
+  font-size: 15px !important;
+}
+
+html.force-landscape-stage .hud-coop-cta-btn {
+  padding: 7px 10px !important;
+  font-size: 11px !important;
 }

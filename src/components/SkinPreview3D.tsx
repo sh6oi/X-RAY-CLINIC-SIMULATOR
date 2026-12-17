@@ -11,6 +11,7 @@ import {
   type DisposableItem,
   type RealisticCharacterRig,
 } from '../three/realisticCharacterRig';
+import {toStagePoint} from '../utils/stageViewport';
 
 interface SkinPreview3DProps {
   skin: PlayerSkinConfig;
@@ -118,8 +119,8 @@ export const SkinPreview3D: React.FC<SkinPreview3DProps> = ({
     pmremGenerator.dispose();
 
     const camera = new THREE.PerspectiveCamera(34, 1, 0.1, 30);
-    camera.position.set(0, 1.08, 3.35);
-    camera.lookAt(0, 0.88, 0);
+    camera.position.set(0, 1.05, 3.55);
+    camera.lookAt(0, 0.85, 0);
 
     // 3-Point Clinical Studio Lighting
     const hemi = new THREE.HemisphereLight(0xcfe8ff, 0x162235, 1.15);
@@ -232,10 +233,12 @@ export const SkinPreview3D: React.FC<SkinPreview3DProps> = ({
     rig.bones.leftForearm.rotation.x = -0.08;
     rig.bones.rightForearm.rotation.x = -0.08;
 
+    let currentAspect = 0.8;
     const resize = () => {
-      const w = Math.max(120, container.clientWidth);
-      const h = Math.max(140, container.clientHeight);
-      camera.aspect = w / h;
+      const w = Math.max(96, container.clientWidth);
+      const h = Math.max(110, container.clientHeight);
+      currentAspect = w / h;
+      camera.aspect = currentAspect;
       camera.updateProjectionMatrix();
       renderer.setSize(w, h, false);
     };
@@ -246,18 +249,20 @@ export const SkinPreview3D: React.FC<SkinPreview3DProps> = ({
         ? new ResizeObserver(() => resize())
         : null;
     resizeObserver?.observe(container);
+    window.addEventListener('resize', resize);
 
-    // Drag-to-rotate 360°
+    // Drag-to-rotate 360° (stage-aware so portrait-rotated phones drag naturally left/right)
     let dragging = false;
-    let lastX = 0;
+    let lastStageX = 0;
     let curRotY = targetRotYRef.current;
-    let curCamY = 1.08;
-    let curCamZ = 3.35;
-    let curLookY = 0.88;
+    let curCamY = 1.05;
+    let curCamZ = 3.55;
+    let curLookY = 0.85;
 
     const onPointerDown = (e: PointerEvent) => {
+      e.stopPropagation();
       dragging = true;
-      lastX = e.clientX;
+      lastStageX = toStagePoint(e.clientX, e.clientY).x;
       try {
         renderer.domElement.setPointerCapture(e.pointerId);
       } catch {
@@ -266,9 +271,11 @@ export const SkinPreview3D: React.FC<SkinPreview3DProps> = ({
     };
     const onPointerMove = (e: PointerEvent) => {
       if (!dragging) return;
-      const dx = e.clientX - lastX;
-      lastX = e.clientX;
-      targetRotYRef.current += dx * 0.012;
+      e.stopPropagation();
+      const stageX = toStagePoint(e.clientX, e.clientY).x;
+      const dx = stageX - lastStageX;
+      lastStageX = stageX;
+      targetRotYRef.current += dx * 0.013;
     };
     const onPointerUp = (e: PointerEvent) => {
       dragging = false;
@@ -322,9 +329,12 @@ export const SkinPreview3D: React.FC<SkinPreview3DProps> = ({
       const elapsed = clock.elapsedTime;
 
       const isFace = focusModeRef.current === 'face';
-      const goalCamY = isFace ? 1.58 : 1.08;
-      const goalCamZ = isFace ? 1.08 : 3.35;
-      const goalLookY = isFace ? 1.54 : 0.88;
+      // Adapt camera distance smoothly for narrow or compact phone preview panels
+      const narrowCompensation =
+        currentAspect < 0.72 ? 0.72 / Math.max(0.46, currentAspect) : 1;
+      const goalCamY = isFace ? 1.58 : 1.05;
+      const goalCamZ = (isFace ? 1.12 : 3.55) * narrowCompensation;
+      const goalLookY = isFace ? 1.54 : 0.85;
 
       curCamY = THREE.MathUtils.damp(curCamY, goalCamY, 8, delta);
       curCamZ = THREE.MathUtils.damp(curCamZ, goalCamZ, 8, delta);
@@ -359,6 +369,7 @@ export const SkinPreview3D: React.FC<SkinPreview3DProps> = ({
       cancelAnimationFrame(frameId);
       clearTimeout(frameId);
       resizeObserver?.disconnect();
+      window.removeEventListener('resize', resize);
       renderer.domElement.removeEventListener('pointerdown', onPointerDown);
       renderer.domElement.removeEventListener('pointermove', onPointerMove);
       renderer.domElement.removeEventListener('pointerup', onPointerUp);
@@ -376,7 +387,7 @@ export const SkinPreview3D: React.FC<SkinPreview3DProps> = ({
 
   if (webglFailed) {
     return (
-      <div className="w-full h-full flex flex-col items-center justify-center rounded-xl border border-slate-800 bg-[#0B1526] text-slate-400 text-xs p-4 text-center">
+      <div className="w-full h-full flex flex-col items-center justify-center rounded-xl border border-slate-800 bg-[#0B1526] text-slate-400 text-xs p-3 text-center">
         <span>
           {isAr
             ? 'معاينة الشخصية ثلاثية الأبعاد غير متاحة على هذا الجهاز'
@@ -387,10 +398,16 @@ export const SkinPreview3D: React.FC<SkinPreview3DProps> = ({
   }
 
   return (
-    <div className="relative w-full h-full rounded-xl overflow-hidden border border-slate-800 bg-[#0B1526]">
-      <div ref={mountRef} className="w-full h-full cursor-grab active:cursor-grabbing" />
-      <div className="pointer-events-none absolute bottom-2 inset-x-2 text-center text-[10px] text-slate-400 bg-[#070E1A]/80 rounded-md py-1 px-2">
-        {isAr ? 'اسحب لتدوير الشخصية 360°' : 'Drag to rotate character 360°'}
+    <div
+      data-no-stage-scroll
+      className="relative w-full h-full min-h-0 rounded-xl overflow-hidden border border-slate-800 bg-[#0B1526]"
+    >
+      <div
+        ref={mountRef}
+        className="w-full h-full cursor-grab active:cursor-grabbing"
+      />
+      <div className="hud-coop-drag-hint pointer-events-none absolute bottom-1.5 inset-x-1.5 text-center text-[9.5px] sm:text-[10px] text-slate-300/90 bg-[#070E1A]/75 rounded-md py-0.5 px-2 truncate">
+        {isAr ? 'اسحب لتدوير 360°' : 'Drag to rotate 360°'}
       </div>
     </div>
   );

@@ -115,8 +115,11 @@ export const OnlineCoopModal: React.FC<OnlineCoopModalProps> = ({
     setSection(inCoopMode || skinConfirmed ? 'LOBBY' : 'SKIN');
   }, [open, initialSkin, skinConfirmed, inCoopMode]);
 
-  const {scrollRef: skinScrollRef, scrollHandlers: skinScrollHandlers} =
-    useStageScroll<HTMLDivElement>(open && section === 'SKIN');
+  const {
+    scrollRef: skinScrollRef,
+    scrollHandlers: skinScrollHandlers,
+    scrollToTop: scrollSkinToTop,
+  } = useStageScroll<HTMLDivElement>(open && section === 'SKIN');
   const {scrollRef: lobbyScrollRef, scrollHandlers: lobbyScrollHandlers} =
     useStageScroll<HTMLDivElement>(open && section === 'LOBBY');
 
@@ -242,39 +245,42 @@ export const OnlineCoopModal: React.FC<OnlineCoopModalProps> = ({
   return (
     <div
       dir={isAr ? 'rtl' : 'ltr'}
-      className="fixed inset-0 z-50 flex items-center justify-center bg-black/75 p-2 sm:p-4 select-none"
+      className="hud-coop-overlay fixed inset-0 z-50 flex items-center justify-center bg-black/80 p-1.5 sm:p-4 select-none"
     >
-      <div className="w-full max-w-5xl h-[min(92vh,680px)] max-h-[calc(var(--stage-h,100vh)-16px)] rounded-2xl border border-slate-800 bg-[#0B1322] text-slate-100 shadow-2xl flex flex-col overflow-hidden">
-        {/* Header Bar */}
-        <header className="px-4 sm:px-6 py-3 border-b border-slate-800 bg-[#0E182B] flex flex-wrap items-center justify-between gap-2 shrink-0">
-          <div className="flex items-center gap-2.5">
-            <Users className="w-5 h-5 text-cyan-400 shrink-0" />
-            <h2 className="font-display font-bold text-sm sm:text-base text-white whitespace-nowrap">
+      <div className="hud-coop-window w-full max-w-5xl h-[min(calc(var(--stage-h,100vh)-12px),680px)] max-h-[calc(var(--stage-h,100vh)-12px)] rounded-2xl border border-slate-800 bg-[#0B1322] text-slate-100 shadow-2xl flex flex-col overflow-hidden">
+        {/* Single-Row Compact Header Bar */}
+        <header className="hud-coop-header px-3 sm:px-5 py-2 sm:py-3 border-b border-slate-800 bg-[#0E182B] flex flex-nowrap items-center justify-between gap-2 shrink-0">
+          <div className="flex items-center gap-2 min-w-0 shrink">
+            <Users className="w-4 h-4 sm:w-5 sm:h-5 text-cyan-400 shrink-0" />
+            <h2 className="hud-coop-title-long font-display font-bold text-sm sm:text-base text-white truncate">
               {isAr
                 ? 'اللعب الأونلاين والعيادة المشتركة'
                 : 'Online Co-op Shared Clinic'}
             </h2>
+            <h2 className="hud-coop-title-short hidden font-display font-bold text-xs text-white whitespace-nowrap">
+              {isAr ? 'أونلاين' : 'Online'}
+            </h2>
           </div>
 
           {/* Section Switcher */}
-          <div className="flex items-center gap-1 p-1 rounded-lg bg-[#080F1D] border border-slate-800">
+          <div className="hud-coop-switcher flex items-center gap-1 p-0.5 sm:p-1 rounded-lg bg-[#080F1D] border border-slate-800 shrink-0">
             <button
               type="button"
               onClick={() => setSection('SKIN')}
-              className={`px-3 py-1.5 rounded-md text-xs font-bold flex items-center gap-1.5 whitespace-nowrap cursor-pointer transition-colors ${
+              className={`hud-coop-step-btn px-2.5 sm:px-3 py-1 sm:py-1.5 rounded-md text-[11px] sm:text-xs font-bold flex items-center gap-1.5 whitespace-nowrap cursor-pointer transition-colors ${
                 section === 'SKIN'
                   ? 'bg-cyan-500 text-slate-950'
                   : 'text-slate-400 hover:text-white'
               }`}
             >
               <User className="w-3.5 h-3.5 shrink-0" />
-              <span>{isAr ? '1. تخصيص السكن' : '1. Character Skin'}</span>
+              <span>{isAr ? '1. السكن' : '1. Skin'}</span>
             </button>
             <button
               type="button"
               disabled={!effectiveConfirmed}
               onClick={() => setSection('LOBBY')}
-              className={`px-3 py-1.5 rounded-md text-xs font-bold flex items-center gap-1.5 whitespace-nowrap transition-colors ${
+              className={`hud-coop-step-btn px-2.5 sm:px-3 py-1 sm:py-1.5 rounded-md text-[11px] sm:text-xs font-bold flex items-center gap-1.5 whitespace-nowrap transition-colors ${
                 !effectiveConfirmed
                   ? 'text-slate-600 cursor-not-allowed'
                   : section === 'LOBBY'
@@ -290,7 +296,7 @@ export const OnlineCoopModal: React.FC<OnlineCoopModalProps> = ({
           <button
             type="button"
             onClick={onClose}
-            className="p-1.5 rounded-lg border border-slate-700 bg-slate-900 hover:bg-slate-800 text-slate-300 cursor-pointer transition-colors"
+            className="hud-coop-close p-1.5 sm:p-2 rounded-lg border border-slate-700 bg-slate-900 hover:bg-slate-800 text-slate-300 cursor-pointer transition-colors shrink-0"
             aria-label={isAr ? 'إغلاق' : 'Close'}
           >
             <X className="w-4 h-4" />
@@ -299,46 +305,46 @@ export const OnlineCoopModal: React.FC<OnlineCoopModalProps> = ({
 
         {/* Body */}
         {section === 'SKIN' ? (
-          <div className="flex-1 min-h-0 grid grid-cols-1 sm:grid-cols-[240px_1fr] lg:grid-cols-[310px_1fr] overflow-hidden">
-            {/* Left: Interactive 3D Character Preview */}
-            <div className="p-3 sm:p-4 border-b sm:border-b-0 sm:border-e border-slate-800 bg-[#08101E] flex flex-col gap-2.5 min-h-[210px] sm:min-h-0">
-              <div className="flex items-center justify-between gap-2">
-                <div className="flex items-center gap-1 p-0.5 rounded-lg bg-[#0D1729] border border-slate-800">
+          <div className="hud-coop-skin-grid flex-1 min-h-0 grid grid-cols-1 grid-rows-[minmax(195px,42%)_minmax(0,1fr)] sm:grid-rows-1 sm:grid-cols-[245px_minmax(0,1fr)] lg:grid-cols-[305px_minmax(0,1fr)] overflow-hidden">
+            {/* Preview Column: Interactive 3D Character */}
+            <div className="hud-coop-preview-col p-2.5 sm:p-4 border-b sm:border-b-0 sm:border-e border-slate-800 bg-[#08101E] flex flex-col gap-2 min-h-0 overflow-hidden">
+              <div className="hud-coop-preview-bar flex items-center justify-between gap-1.5 shrink-0">
+                <div className="flex items-center gap-0.5 p-0.5 rounded-lg bg-[#0D1729] border border-slate-800 min-w-0">
                   <button
                     type="button"
                     onClick={() => setFocusMode('full')}
-                    className={`px-2.5 py-1 rounded text-[11px] font-bold cursor-pointer transition-colors ${
+                    className={`hud-coop-focus-btn px-2 py-1 rounded text-[10.5px] sm:text-[11px] font-bold whitespace-nowrap cursor-pointer transition-colors ${
                       focusMode === 'full'
                         ? 'bg-slate-700 text-white'
                         : 'text-slate-400 hover:text-slate-200'
                     }`}
                   >
-                    {isAr ? 'الجسم كامل' : 'Full Body'}
+                    {isAr ? 'كامل' : 'Full'}
                   </button>
                   <button
                     type="button"
                     onClick={() => setFocusMode('face')}
-                    className={`px-2.5 py-1 rounded text-[11px] font-bold cursor-pointer transition-colors ${
+                    className={`hud-coop-focus-btn px-2 py-1 rounded text-[10.5px] sm:text-[11px] font-bold whitespace-nowrap cursor-pointer transition-colors ${
                       focusMode === 'face'
                         ? 'bg-slate-700 text-white'
                         : 'text-slate-400 hover:text-slate-200'
                     }`}
                   >
-                    {isAr ? 'تقريب الوجه' : 'Face Zoom'}
+                    {isAr ? 'الوجه' : 'Face'}
                   </button>
                 </div>
 
                 <button
                   type="button"
                   onClick={handleRandomizeSkin}
-                  className="px-2.5 py-1 rounded-lg border border-slate-700 bg-slate-900 hover:bg-slate-800 text-slate-200 text-[11px] font-semibold flex items-center gap-1 cursor-pointer transition-colors"
+                  className="hud-coop-random-btn px-2 py-1 rounded-lg border border-slate-700 bg-slate-900 hover:bg-slate-800 text-slate-200 text-[10.5px] sm:text-[11px] font-semibold flex items-center gap-1 whitespace-nowrap shrink-0 cursor-pointer transition-colors"
                 >
-                  <Shuffle className="w-3 h-3 text-cyan-400" />
+                  <Shuffle className="w-3 h-3 text-cyan-400 shrink-0" />
                   <span>{isAr ? 'عشوائي' : 'Random'}</span>
                 </button>
               </div>
 
-              <div className="flex-1 min-h-[150px]">
+              <div className="hud-coop-preview-stage flex-1 min-h-0 w-full">
                 <SkinPreview3D
                   skin={draftSkin}
                   focusMode={focusMode}
@@ -349,39 +355,37 @@ export const OnlineCoopModal: React.FC<OnlineCoopModalProps> = ({
               <button
                 type="button"
                 onClick={handleConfirmSkin}
-                className="w-full py-2.5 px-4 rounded-xl bg-cyan-500 hover:bg-cyan-400 text-slate-950 font-bold text-xs sm:text-sm flex items-center justify-center gap-2 cursor-pointer transition-colors shrink-0"
+                className="hud-coop-save-btn w-full py-2 sm:py-2.5 px-3 rounded-xl bg-cyan-500 hover:bg-cyan-400 text-slate-950 font-bold text-xs sm:text-sm flex items-center justify-center gap-1.5 whitespace-nowrap cursor-pointer transition-colors shrink-0"
               >
                 <CheckCircle2 className="w-4 h-4 shrink-0" />
-                <span>
-                  {isAr
-                    ? 'حفظ السكن والمتابعة للأونلاين'
-                    : 'Save Skin & Continue'}
+                <span className="truncate">
+                  {isAr ? 'حفظ السكن والمتابعة' : 'Save Skin & Continue'}
                 </span>
               </button>
             </div>
 
-            {/* Right: Customization Controls */}
-            <div className="flex flex-col min-h-0 overflow-hidden">
-              {/* Category Sub-Tabs */}
-              <div className="px-4 pt-3 pb-2 border-b border-slate-800/80 flex items-center gap-1.5 shrink-0 overflow-x-auto no-scrollbar">
+            {/* Controls Column: Skin Customization Options */}
+            <div className="hud-coop-controls-col flex flex-col min-h-0 h-full overflow-hidden">
+              {/* Category Sub-Tabs (Always 3 Even Tabs — Zero Cutoff) */}
+              <div className="hud-coop-subtabs px-3 sm:px-4 py-2 border-b border-slate-800/80 grid grid-cols-3 gap-1.5 shrink-0 bg-[#0D1628]">
                 {(
                   [
                     {
                       id: 'IDENTITY',
-                      ar: 'الجنس والجسم والوجه',
-                      en: 'Gender & Body',
+                      ar: 'الجسم والوجه',
+                      en: 'Body & Face',
                       icon: User,
                     },
                     {
                       id: 'FACE_HAIR',
-                      ar: 'العين والشعر والتفاصيل',
-                      en: 'Eyes, Hair & Details',
+                      ar: 'العين والشعر',
+                      en: 'Eyes & Hair',
                       icon: Eye,
                     },
                     {
                       id: 'OUTFIT',
-                      ar: 'الملابس والأحذية',
-                      en: 'Clothing & Shoes',
+                      ar: 'الملابس',
+                      en: 'Clothing',
                       icon: Shirt,
                     },
                   ] as const
@@ -394,17 +398,18 @@ export const OnlineCoopModal: React.FC<OnlineCoopModalProps> = ({
                       type="button"
                       onClick={() => {
                         setSkinTab(tab.id);
+                        scrollSkinToTop();
                         if (tab.id === 'FACE_HAIR') setFocusMode('face');
                         if (tab.id === 'OUTFIT') setFocusMode('full');
                       }}
-                      className={`px-3 py-1.5 rounded-lg text-xs font-bold flex items-center gap-1.5 whitespace-nowrap cursor-pointer transition-colors ${
+                      className={`hud-coop-subtab px-2 py-1.5 rounded-lg text-[11px] sm:text-xs font-bold flex items-center justify-center gap-1.5 whitespace-nowrap cursor-pointer transition-colors min-w-0 ${
                         active
-                          ? 'bg-slate-800 text-cyan-300 border border-cyan-500/40'
-                          : 'text-slate-400 hover:text-slate-200 border border-transparent'
+                          ? 'bg-slate-800 text-cyan-300 border border-cyan-500/45'
+                          : 'text-slate-400 hover:text-slate-200 border border-slate-800/70 bg-[#0B1322]'
                       }`}
                     >
                       <Icon className="w-3.5 h-3.5 shrink-0" />
-                      <span>{isAr ? tab.ar : tab.en}</span>
+                      <span className="truncate">{isAr ? tab.ar : tab.en}</span>
                     </button>
                   );
                 })}
@@ -414,21 +419,21 @@ export const OnlineCoopModal: React.FC<OnlineCoopModalProps> = ({
               <div
                 ref={skinScrollRef}
                 {...skinScrollHandlers}
-                className="stage-scroll-area flex-1 overflow-y-auto p-4 space-y-5"
+                className="hud-coop-controls-scroll stage-scroll-area flex-1 min-h-0 overflow-y-auto p-3 sm:p-4 space-y-4"
               >
                 {!effectiveConfirmed && (
-                  <p className="text-xs text-cyan-200/90 leading-relaxed pb-2 border-b border-slate-800">
+                  <p className="hud-coop-intro text-[11px] sm:text-xs text-cyan-200/90 leading-relaxed pb-2 border-b border-slate-800">
                     {isAr
-                      ? 'حدّد شكل شخصيتك (السكن) أولاً — سيراك صديقك بهذا الشكل المباشر داخل العيادة المشتركة.'
-                      : 'Customize your radiographer appearance first — your friend will see this 3D character live inside the shared clinic.'}
+                      ? 'حدّد شكل شخصيتك أولاً — سيراك صديقك بهذا الشكل مباشرة داخل العيادة المشتركة.'
+                      : 'Customize your radiographer look first — your friend sees this 3D character live in the shared clinic.'}
                   </p>
                 )}
 
                 {skinTab === 'IDENTITY' && (
                   <>
                     {/* Gender */}
-                    <div className="space-y-2">
-                      <label className="text-xs font-bold text-slate-300 block">
+                    <div className="space-y-1.5">
+                      <label className="text-[11px] sm:text-xs font-bold text-slate-300 block">
                         {isAr ? 'الجنس' : 'Gender'}
                       </label>
                       <div className="grid grid-cols-2 gap-2">
@@ -442,7 +447,7 @@ export const OnlineCoopModal: React.FC<OnlineCoopModalProps> = ({
                             key={g.id}
                             type="button"
                             onClick={() => updateSkin({gender: g.id})}
-                            className={`py-2.5 px-3 rounded-xl border text-xs font-bold cursor-pointer transition-colors ${
+                            className={`hud-coop-opt-btn py-2 px-3 rounded-xl border text-xs font-bold cursor-pointer transition-colors ${
                               draftSkin.gender === g.id
                                 ? 'border-cyan-400 bg-cyan-500/15 text-white'
                                 : 'border-slate-800 bg-[#0E182B] text-slate-400 hover:text-slate-200'
@@ -455,11 +460,11 @@ export const OnlineCoopModal: React.FC<OnlineCoopModalProps> = ({
                     </div>
 
                     {/* Body Shape */}
-                    <div className="space-y-2">
-                      <label className="text-xs font-bold text-slate-300 block">
+                    <div className="space-y-1.5">
+                      <label className="text-[11px] sm:text-xs font-bold text-slate-300 block">
                         {isAr ? 'شكل الجسم' : 'Body Shape'}
                       </label>
-                      <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
+                      <div className="hud-coop-choice-grid grid grid-cols-2 sm:grid-cols-4 gap-2">
                         {BODY_SHAPE_OPTIONS.map((b) => (
                           <button
                             key={b.id}
@@ -468,7 +473,7 @@ export const OnlineCoopModal: React.FC<OnlineCoopModalProps> = ({
                               setFocusMode('full');
                               updateSkin({bodyShape: b.id});
                             }}
-                            className={`py-2 px-2.5 rounded-lg border text-xs font-semibold cursor-pointer transition-colors ${
+                            className={`hud-coop-opt-btn py-2 px-2 rounded-lg border text-xs font-semibold truncate cursor-pointer transition-colors ${
                               draftSkin.bodyShape === b.id
                                 ? 'border-cyan-400 bg-cyan-500/15 text-white'
                                 : 'border-slate-800 bg-[#0E182B] text-slate-400 hover:text-slate-200'
@@ -481,11 +486,11 @@ export const OnlineCoopModal: React.FC<OnlineCoopModalProps> = ({
                     </div>
 
                     {/* Face Shape */}
-                    <div className="space-y-2">
-                      <label className="text-xs font-bold text-slate-300 block">
+                    <div className="space-y-1.5">
+                      <label className="text-[11px] sm:text-xs font-bold text-slate-300 block">
                         {isAr ? 'شكل الوجه' : 'Face Shape'}
                       </label>
-                      <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
+                      <div className="hud-coop-choice-grid grid grid-cols-2 sm:grid-cols-4 gap-2">
                         {FACE_SHAPE_OPTIONS.map((f) => (
                           <button
                             key={f.id}
@@ -494,7 +499,7 @@ export const OnlineCoopModal: React.FC<OnlineCoopModalProps> = ({
                               setFocusMode('face');
                               updateSkin({faceShape: f.id});
                             }}
-                            className={`py-2 px-2.5 rounded-lg border text-xs font-semibold cursor-pointer transition-colors ${
+                            className={`hud-coop-opt-btn py-2 px-2 rounded-lg border text-xs font-semibold truncate cursor-pointer transition-colors ${
                               draftSkin.faceShape === f.id
                                 ? 'border-cyan-400 bg-cyan-500/15 text-white'
                                 : 'border-slate-800 bg-[#0E182B] text-slate-400 hover:text-slate-200'
@@ -507,24 +512,24 @@ export const OnlineCoopModal: React.FC<OnlineCoopModalProps> = ({
                     </div>
 
                     {/* Skin Tone */}
-                    <div className="space-y-2">
-                      <label className="text-xs font-bold text-slate-300 block">
+                    <div className="space-y-1.5">
+                      <label className="text-[11px] sm:text-xs font-bold text-slate-300 block">
                         {isAr ? 'لون البشرة' : 'Skin Tone'}
                       </label>
-                      <div className="grid grid-cols-3 sm:grid-cols-6 gap-2">
+                      <div className="hud-coop-swatch-grid grid grid-cols-3 sm:grid-cols-6 gap-2">
                         {SKIN_TONE_OPTIONS.map((st) => (
                           <button
                             key={st.id}
                             type="button"
                             onClick={() => updateSkin({skinTone: st.id})}
-                            className={`p-2 rounded-lg border flex flex-col items-center gap-1.5 cursor-pointer transition-colors ${
+                            className={`hud-coop-swatch-btn p-1.5 sm:p-2 rounded-lg border flex flex-col items-center justify-center gap-1 min-w-0 cursor-pointer transition-colors ${
                               draftSkin.skinTone === st.id
                                 ? 'border-cyan-400 bg-cyan-500/15 text-white'
                                 : 'border-slate-800 bg-[#0E182B] text-slate-400 hover:border-slate-700'
                             }`}
                           >
                             <span
-                              className="w-7 h-7 rounded-full border border-white/20"
+                              className="w-6 h-6 rounded-full border border-white/25 shrink-0"
                               style={{backgroundColor: st.swatch}}
                             />
                             <span className="text-[10px] font-medium truncate max-w-full">
@@ -540,11 +545,11 @@ export const OnlineCoopModal: React.FC<OnlineCoopModalProps> = ({
                 {skinTab === 'FACE_HAIR' && (
                   <>
                     {/* Eye Color */}
-                    <div className="space-y-2">
-                      <label className="text-xs font-bold text-slate-300 block">
+                    <div className="space-y-1.5">
+                      <label className="text-[11px] sm:text-xs font-bold text-slate-300 block">
                         {isAr ? 'لون العين' : 'Eye Color'}
                       </label>
-                      <div className="grid grid-cols-4 sm:grid-cols-7 gap-2">
+                      <div className="hud-coop-swatch-grid grid grid-cols-4 sm:grid-cols-7 gap-2">
                         {EYE_COLOR_OPTIONS.map((eye) => (
                           <button
                             key={eye.id}
@@ -553,14 +558,14 @@ export const OnlineCoopModal: React.FC<OnlineCoopModalProps> = ({
                               setFocusMode('face');
                               updateSkin({eyeColor: eye.id});
                             }}
-                            className={`p-2 rounded-lg border flex flex-col items-center gap-1 cursor-pointer transition-colors ${
+                            className={`hud-coop-swatch-btn p-1.5 rounded-lg border flex flex-col items-center justify-center gap-1 min-w-0 cursor-pointer transition-colors ${
                               draftSkin.eyeColor === eye.id
                                 ? 'border-cyan-400 bg-cyan-500/15 text-white'
                                 : 'border-slate-800 bg-[#0E182B] text-slate-400 hover:border-slate-700'
                             }`}
                           >
                             <span
-                              className="w-6 h-6 rounded-full border-2 border-slate-200/40"
+                              className="w-6 h-6 rounded-full border-2 border-slate-200/40 shrink-0"
                               style={{backgroundColor: eye.swatch}}
                             />
                             <span className="text-[10px] truncate max-w-full">
@@ -572,17 +577,17 @@ export const OnlineCoopModal: React.FC<OnlineCoopModalProps> = ({
                     </div>
 
                     {/* Hair Style */}
-                    <div className="space-y-2">
-                      <label className="text-xs font-bold text-slate-300 block">
+                    <div className="space-y-1.5">
+                      <label className="text-[11px] sm:text-xs font-bold text-slate-300 block">
                         {isAr ? 'شكل الشعر / الحجاب' : 'Hair Style'}
                       </label>
-                      <div className="grid grid-cols-2 sm:grid-cols-3 gap-2">
+                      <div className="hud-coop-choice-grid-3 grid grid-cols-2 sm:grid-cols-3 gap-2">
                         {visibleHairStyles.map((hs) => (
                           <button
                             key={hs.id}
                             type="button"
                             onClick={() => updateSkin({hairStyle: hs.id})}
-                            className={`py-2 px-3 rounded-lg border text-xs font-semibold cursor-pointer transition-colors ${
+                            className={`hud-coop-opt-btn py-2 px-2.5 rounded-lg border text-xs font-semibold truncate cursor-pointer transition-colors ${
                               draftSkin.hairStyle === hs.id
                                 ? 'border-cyan-400 bg-cyan-500/15 text-white'
                                 : 'border-slate-800 bg-[#0E182B] text-slate-400 hover:text-slate-200'
@@ -596,24 +601,24 @@ export const OnlineCoopModal: React.FC<OnlineCoopModalProps> = ({
 
                     {/* Hair Color OR Hijab Color */}
                     {currentHairOption.usesHijab ? (
-                      <div className="space-y-2">
-                        <label className="text-xs font-bold text-slate-300 block">
+                      <div className="space-y-1.5">
+                        <label className="text-[11px] sm:text-xs font-bold text-slate-300 block">
                           {isAr ? 'لون الحجاب' : 'Hijab Color'}
                         </label>
-                        <div className="grid grid-cols-4 sm:grid-cols-8 gap-2">
+                        <div className="hud-coop-swatch-grid grid grid-cols-4 sm:grid-cols-6 gap-2">
                           {HIJAB_COLOR_OPTIONS.map((hc) => (
                             <button
                               key={hc.id}
                               type="button"
                               onClick={() => updateSkin({hijabColor: hc.id})}
-                              className={`p-1.5 rounded-lg border flex flex-col items-center gap-1 cursor-pointer transition-colors ${
+                              className={`hud-coop-swatch-btn p-1.5 rounded-lg border flex flex-col items-center justify-center gap-1 min-w-0 cursor-pointer transition-colors ${
                                 draftSkin.hijabColor === hc.id
                                   ? 'border-cyan-400 bg-cyan-500/15 text-white'
                                   : 'border-slate-800 bg-[#0E182B] text-slate-400'
                               }`}
                             >
                               <span
-                                className="w-6 h-6 rounded-full border border-white/25"
+                                className="w-6 h-6 rounded-full border border-white/25 shrink-0"
                                 style={{backgroundColor: hc.swatch}}
                               />
                               <span className="text-[10px] truncate max-w-full">
@@ -624,24 +629,24 @@ export const OnlineCoopModal: React.FC<OnlineCoopModalProps> = ({
                         </div>
                       </div>
                     ) : (
-                      <div className="space-y-2">
-                        <label className="text-xs font-bold text-slate-300 block">
+                      <div className="space-y-1.5">
+                        <label className="text-[11px] sm:text-xs font-bold text-slate-300 block">
                           {isAr ? 'لون الشعر' : 'Hair Color'}
                         </label>
-                        <div className="grid grid-cols-4 sm:grid-cols-8 gap-2">
+                        <div className="hud-coop-swatch-grid grid grid-cols-4 sm:grid-cols-6 gap-2">
                           {HAIR_COLOR_OPTIONS.map((hc) => (
                             <button
                               key={hc.id}
                               type="button"
                               onClick={() => updateSkin({hairColor: hc.id})}
-                              className={`p-1.5 rounded-lg border flex flex-col items-center gap-1 cursor-pointer transition-colors ${
+                              className={`hud-coop-swatch-btn p-1.5 rounded-lg border flex flex-col items-center justify-center gap-1 min-w-0 cursor-pointer transition-colors ${
                                 draftSkin.hairColor === hc.id
                                   ? 'border-cyan-400 bg-cyan-500/15 text-white'
                                   : 'border-slate-800 bg-[#0E182B] text-slate-400'
                               }`}
                             >
                               <span
-                                className="w-6 h-6 rounded-full border border-white/25"
+                                className="w-6 h-6 rounded-full border border-white/25 shrink-0"
                                 style={{backgroundColor: hc.swatch}}
                               />
                               <span className="text-[10px] truncate max-w-full">
@@ -655,17 +660,17 @@ export const OnlineCoopModal: React.FC<OnlineCoopModalProps> = ({
 
                     {/* Facial Hair (Male) */}
                     {draftSkin.gender === 'M' && (
-                      <div className="space-y-2">
-                        <label className="text-xs font-bold text-slate-300 block">
+                      <div className="space-y-1.5">
+                        <label className="text-[11px] sm:text-xs font-bold text-slate-300 block">
                           {isAr ? 'اللحية والشارب' : 'Facial Hair'}
                         </label>
-                        <div className="grid grid-cols-3 sm:grid-cols-5 gap-2">
+                        <div className="hud-coop-choice-grid-3 grid grid-cols-3 sm:grid-cols-5 gap-2">
                           {FACIAL_HAIR_OPTIONS.map((fh) => (
                             <button
                               key={fh.id}
                               type="button"
                               onClick={() => updateSkin({facialHair: fh.id})}
-                              className={`py-2 px-2 rounded-lg border text-xs font-semibold cursor-pointer transition-colors ${
+                              className={`hud-coop-opt-btn py-2 px-2 rounded-lg border text-xs font-semibold truncate cursor-pointer transition-colors ${
                                 draftSkin.facialHair === fh.id
                                   ? 'border-cyan-400 bg-cyan-500/15 text-white'
                                   : 'border-slate-800 bg-[#0E182B] text-slate-400 hover:text-slate-200'
@@ -679,9 +684,9 @@ export const OnlineCoopModal: React.FC<OnlineCoopModalProps> = ({
                     )}
 
                     {/* Eyewear & Earrings */}
-                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-                      <div className="space-y-2">
-                        <label className="text-xs font-bold text-slate-300 block">
+                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                      <div className="space-y-1.5">
+                        <label className="text-[11px] sm:text-xs font-bold text-slate-300 block">
                           {isAr ? 'النظارات الطبية' : 'Eyeglasses'}
                         </label>
                         <div className="grid grid-cols-3 gap-1.5">
@@ -690,7 +695,7 @@ export const OnlineCoopModal: React.FC<OnlineCoopModalProps> = ({
                               key={gl.id}
                               type="button"
                               onClick={() => updateSkin({glasses: gl.id})}
-                              className={`py-2 px-2 rounded-lg border text-[11px] font-semibold cursor-pointer transition-colors ${
+                              className={`hud-coop-opt-btn py-2 px-1.5 rounded-lg border text-[11px] font-semibold truncate cursor-pointer transition-colors ${
                                 draftSkin.glasses === gl.id
                                   ? 'border-cyan-400 bg-cyan-500/15 text-white'
                                   : 'border-slate-800 bg-[#0E182B] text-slate-400 hover:text-slate-200'
@@ -702,8 +707,8 @@ export const OnlineCoopModal: React.FC<OnlineCoopModalProps> = ({
                         </div>
                       </div>
 
-                      <div className="space-y-2">
-                        <label className="text-xs font-bold text-slate-300 block">
+                      <div className="space-y-1.5">
+                        <label className="text-[11px] sm:text-xs font-bold text-slate-300 block">
                           {isAr ? 'تفاصيل إضافية' : 'Face Accessories'}
                         </label>
                         <button
@@ -711,14 +716,16 @@ export const OnlineCoopModal: React.FC<OnlineCoopModalProps> = ({
                           onClick={() =>
                             updateSkin({earrings: !draftSkin.earrings})
                           }
-                          className={`w-full py-2 px-3 rounded-lg border text-xs font-semibold flex items-center justify-between cursor-pointer transition-colors ${
+                          className={`hud-coop-opt-btn w-full py-2 px-3 rounded-lg border text-xs font-semibold flex items-center justify-between cursor-pointer transition-colors ${
                             draftSkin.earrings
                               ? 'border-cyan-400 bg-cyan-500/15 text-white'
                               : 'border-slate-800 bg-[#0E182B] text-slate-400 hover:text-slate-200'
                           }`}
                         >
-                          <span>{isAr ? 'أقراط لؤلؤية' : 'Pearl Earrings'}</span>
-                          <span>
+                          <span className="truncate">
+                            {isAr ? 'أقراط لؤلؤية' : 'Pearl Earrings'}
+                          </span>
+                          <span className="shrink-0">
                             {draftSkin.earrings
                               ? isAr
                                 ? 'مفعّل'
@@ -736,11 +743,11 @@ export const OnlineCoopModal: React.FC<OnlineCoopModalProps> = ({
                 {skinTab === 'OUTFIT' && (
                   <>
                     {/* Outfit Style */}
-                    <div className="space-y-2">
-                      <label className="text-xs font-bold text-slate-300 block">
+                    <div className="space-y-1.5">
+                      <label className="text-[11px] sm:text-xs font-bold text-slate-300 block">
                         {isAr ? 'نوع الملابس' : 'Clothing Style'}
                       </label>
-                      <div className="grid grid-cols-2 sm:grid-cols-3 gap-2">
+                      <div className="hud-coop-choice-grid-3 grid grid-cols-2 sm:grid-cols-3 gap-2">
                         {OUTFIT_STYLE_OPTIONS.map((o) => (
                           <button
                             key={o.id}
@@ -751,7 +758,7 @@ export const OnlineCoopModal: React.FC<OnlineCoopModalProps> = ({
                                 longSleeves: o.defaultLongSleeves,
                               })
                             }
-                            className={`py-2 px-2.5 rounded-lg border text-xs font-semibold cursor-pointer transition-colors ${
+                            className={`hud-coop-opt-btn py-2 px-2 rounded-lg border text-xs font-semibold truncate cursor-pointer transition-colors ${
                               draftSkin.outfitStyle === o.id
                                 ? 'border-cyan-400 bg-cyan-500/15 text-white'
                                 : 'border-slate-800 bg-[#0E182B] text-slate-400 hover:text-slate-200'
@@ -764,15 +771,15 @@ export const OnlineCoopModal: React.FC<OnlineCoopModalProps> = ({
                     </div>
 
                     {/* Sleeve Length */}
-                    <div className="space-y-2">
-                      <label className="text-xs font-bold text-slate-300 block">
+                    <div className="space-y-1.5">
+                      <label className="text-[11px] sm:text-xs font-bold text-slate-300 block">
                         {isAr ? 'طول الأكمام' : 'Sleeve Length'}
                       </label>
                       <div className="grid grid-cols-2 gap-2">
                         <button
                           type="button"
                           onClick={() => updateSkin({longSleeves: false})}
-                          className={`py-2 px-3 rounded-lg border text-xs font-semibold cursor-pointer transition-colors ${
+                          className={`hud-coop-opt-btn py-2 px-3 rounded-lg border text-xs font-semibold cursor-pointer transition-colors ${
                             !draftSkin.longSleeves
                               ? 'border-cyan-400 bg-cyan-500/15 text-white'
                               : 'border-slate-800 bg-[#0E182B] text-slate-400'
@@ -783,7 +790,7 @@ export const OnlineCoopModal: React.FC<OnlineCoopModalProps> = ({
                         <button
                           type="button"
                           onClick={() => updateSkin({longSleeves: true})}
-                          className={`py-2 px-3 rounded-lg border text-xs font-semibold cursor-pointer transition-colors ${
+                          className={`hud-coop-opt-btn py-2 px-3 rounded-lg border text-xs font-semibold cursor-pointer transition-colors ${
                             draftSkin.longSleeves
                               ? 'border-cyan-400 bg-cyan-500/15 text-white'
                               : 'border-slate-800 bg-[#0E182B] text-slate-400'
@@ -795,24 +802,24 @@ export const OnlineCoopModal: React.FC<OnlineCoopModalProps> = ({
                     </div>
 
                     {/* Top Color */}
-                    <div className="space-y-2">
-                      <label className="text-xs font-bold text-slate-300 block">
+                    <div className="space-y-1.5">
+                      <label className="text-[11px] sm:text-xs font-bold text-slate-300 block">
                         {isAr ? 'لون الملابس العلوية / السكراب' : 'Top / Scrubs Color'}
                       </label>
-                      <div className="grid grid-cols-5 gap-2">
+                      <div className="hud-coop-swatch-grid grid grid-cols-4 sm:grid-cols-5 gap-2">
                         {TOP_COLOR_OPTIONS.map((tc) => (
                           <button
                             key={tc.id}
                             type="button"
                             onClick={() => updateSkin({topColor: tc.id})}
-                            className={`p-1.5 rounded-lg border flex flex-col items-center gap-1 cursor-pointer transition-colors ${
+                            className={`hud-coop-swatch-btn p-1.5 rounded-lg border flex flex-col items-center justify-center gap-1 min-w-0 cursor-pointer transition-colors ${
                               draftSkin.topColor === tc.id
                                 ? 'border-cyan-400 bg-cyan-500/15 text-white'
                                 : 'border-slate-800 bg-[#0E182B] text-slate-400'
                             }`}
                           >
                             <span
-                              className="w-6 h-6 rounded-full border border-white/25"
+                              className="w-6 h-6 rounded-full border border-white/25 shrink-0"
                               style={{backgroundColor: tc.swatch}}
                             />
                             <span className="text-[10px] truncate max-w-full">
@@ -824,24 +831,24 @@ export const OnlineCoopModal: React.FC<OnlineCoopModalProps> = ({
                     </div>
 
                     {/* Pants Color */}
-                    <div className="space-y-2">
-                      <label className="text-xs font-bold text-slate-300 block">
+                    <div className="space-y-1.5">
+                      <label className="text-[11px] sm:text-xs font-bold text-slate-300 block">
                         {isAr ? 'لون البنطال' : 'Pants Color'}
                       </label>
-                      <div className="grid grid-cols-3 sm:grid-cols-6 gap-2">
+                      <div className="hud-coop-swatch-grid grid grid-cols-3 sm:grid-cols-6 gap-2">
                         {PANTS_COLOR_OPTIONS.map((pc) => (
                           <button
                             key={pc.id}
                             type="button"
                             onClick={() => updateSkin({pantsColor: pc.id})}
-                            className={`p-1.5 rounded-lg border flex flex-col items-center gap-1 cursor-pointer transition-colors ${
+                            className={`hud-coop-swatch-btn p-1.5 rounded-lg border flex flex-col items-center justify-center gap-1 min-w-0 cursor-pointer transition-colors ${
                               draftSkin.pantsColor === pc.id
                                 ? 'border-cyan-400 bg-cyan-500/15 text-white'
                                 : 'border-slate-800 bg-[#0E182B] text-slate-400'
                             }`}
                           >
                             <span
-                              className="w-6 h-6 rounded-full border border-white/25"
+                              className="w-6 h-6 rounded-full border border-white/25 shrink-0"
                               style={{backgroundColor: pc.swatch}}
                             />
                             <span className="text-[10px] truncate max-w-full">
@@ -853,24 +860,24 @@ export const OnlineCoopModal: React.FC<OnlineCoopModalProps> = ({
                     </div>
 
                     {/* Shoe Color */}
-                    <div className="space-y-2">
-                      <label className="text-xs font-bold text-slate-300 block">
+                    <div className="space-y-1.5">
+                      <label className="text-[11px] sm:text-xs font-bold text-slate-300 block">
                         {isAr ? 'لون الحذاء' : 'Shoes Color'}
                       </label>
-                      <div className="grid grid-cols-5 gap-2">
+                      <div className="hud-coop-swatch-grid grid grid-cols-4 sm:grid-cols-5 gap-2">
                         {SHOE_COLOR_OPTIONS.map((sc) => (
                           <button
                             key={sc.id}
                             type="button"
                             onClick={() => updateSkin({shoeColor: sc.id})}
-                            className={`p-1.5 rounded-lg border flex flex-col items-center gap-1 cursor-pointer transition-colors ${
+                            className={`hud-coop-swatch-btn p-1.5 rounded-lg border flex flex-col items-center justify-center gap-1 min-w-0 cursor-pointer transition-colors ${
                               draftSkin.shoeColor === sc.id
                                 ? 'border-cyan-400 bg-cyan-500/15 text-white'
                                 : 'border-slate-800 bg-[#0E182B] text-slate-400'
                             }`}
                           >
                             <span
-                              className="w-6 h-6 rounded-full border border-white/25"
+                              className="w-6 h-6 rounded-full border border-white/25 shrink-0"
                               style={{backgroundColor: sc.swatch}}
                             />
                             <span className="text-[10px] truncate max-w-full">
@@ -890,25 +897,25 @@ export const OnlineCoopModal: React.FC<OnlineCoopModalProps> = ({
           <div
             ref={lobbyScrollRef}
             {...lobbyScrollHandlers}
-            className="stage-scroll-area flex-1 overflow-y-auto p-4 sm:p-6 space-y-5"
+            className="hud-coop-lobby-scroll stage-scroll-area flex-1 min-h-0 overflow-y-auto p-3 sm:p-6 space-y-3 sm:space-y-5"
           >
             {/* Active Co-Op Banner when currently inside a shared clinic */}
             {inCoopMode && activeRoomCode && (
-              <div className="rounded-xl border border-emerald-500/40 bg-emerald-950/25 p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-                <div className="space-y-1">
-                  <div className="text-sm font-bold text-emerald-200 flex items-center gap-2">
-                    <UserCheck className="w-4 h-4 text-emerald-400" />
-                    <span>
+              <div className="hud-coop-active-banner rounded-xl border border-emerald-500/40 bg-emerald-950/25 p-3 sm:p-4 flex flex-wrap items-center justify-between gap-2.5">
+                <div className="space-y-0.5 min-w-0">
+                  <div className="text-xs sm:text-sm font-bold text-emerald-200 flex items-center gap-1.5">
+                    <UserCheck className="w-4 h-4 text-emerald-400 shrink-0" />
+                    <span className="truncate">
                       {isAr
                         ? 'أنت حالياً داخل العيادة المشتركة'
                         : 'You are currently in a Shared Clinic'}
                     </span>
                   </div>
-                  <div className="text-xs text-slate-300 flex flex-wrap items-center gap-2">
+                  <div className="text-[11px] sm:text-xs text-slate-300 flex flex-wrap items-center gap-2">
                     <span>{isAr ? 'رمز الغرفة:' : 'Room Code:'}</span>
                     <span
                       dir="ltr"
-                      className="font-mono-num font-bold text-cyan-300 tracking-widest text-sm"
+                      className="font-mono-num font-bold text-cyan-300 tracking-widest text-xs sm:text-sm"
                     >
                       {activeRoomCode}
                     </span>
@@ -916,11 +923,11 @@ export const OnlineCoopModal: React.FC<OnlineCoopModalProps> = ({
                     <span>
                       {activePartnerName
                         ? isAr
-                          ? `الشريك المتصل: ${activePartnerName}`
-                          : `Partner online: ${activePartnerName}`
+                          ? `الشريك: ${activePartnerName}`
+                          : `Partner: ${activePartnerName}`
                         : isAr
-                          ? 'بانتظار دخول صديقك بالرمز...'
-                          : 'Waiting for your friend to join with the code...'}
+                          ? 'بانتظار دخول صديقك...'
+                          : 'Waiting for your friend...'}
                     </span>
                   </div>
                 </div>
@@ -929,7 +936,7 @@ export const OnlineCoopModal: React.FC<OnlineCoopModalProps> = ({
                   <button
                     type="button"
                     onClick={() => void handleCopyCode(activeRoomCode)}
-                    className="px-3 py-2 rounded-lg border border-slate-700 bg-slate-900 hover:bg-slate-800 text-xs font-bold text-slate-200 flex items-center gap-1.5 cursor-pointer transition-colors"
+                    className="px-2.5 py-1.5 sm:px-3 sm:py-2 rounded-lg border border-slate-700 bg-slate-900 hover:bg-slate-800 text-[11px] sm:text-xs font-bold text-slate-200 flex items-center gap-1.5 whitespace-nowrap cursor-pointer transition-colors"
                   >
                     {copiedCode ? (
                       <Check className="w-3.5 h-3.5 text-emerald-400" />
@@ -951,13 +958,13 @@ export const OnlineCoopModal: React.FC<OnlineCoopModalProps> = ({
                     type="button"
                     disabled={busy}
                     onClick={() => void onExitCoopClinic()}
-                    className="px-3.5 py-2 rounded-lg bg-rose-600 hover:bg-rose-500 text-white text-xs font-bold flex items-center gap-1.5 cursor-pointer transition-colors disabled:opacity-50"
+                    className="px-3 py-1.5 sm:px-3.5 sm:py-2 rounded-lg bg-rose-600 hover:bg-rose-500 text-white text-[11px] sm:text-xs font-bold flex items-center gap-1.5 whitespace-nowrap cursor-pointer transition-colors disabled:opacity-50"
                   >
                     <LogOut className="w-3.5 h-3.5" />
                     <span>
                       {isAr
-                        ? 'الخروج للعب الفردي'
-                        : 'Exit to Solo Clinic'}
+                        ? 'الخروج للفردي'
+                        : 'Exit to Solo'}
                     </span>
                   </button>
                 </div>
@@ -965,24 +972,24 @@ export const OnlineCoopModal: React.FC<OnlineCoopModalProps> = ({
             )}
 
             {/* Shared Economy Rules Summary */}
-            <div className="flex flex-wrap items-center justify-between gap-3 pb-3 border-b border-slate-800 text-xs text-slate-300">
-              <div className="space-y-1 max-w-2xl">
-                <div className="font-bold text-white text-sm">
+            <div className="hud-coop-rules-bar flex items-center justify-between gap-3 pb-2.5 sm:pb-3 border-b border-slate-800 text-xs text-slate-300">
+              <div className="space-y-0.5 min-w-0">
+                <div className="font-bold text-white text-xs sm:text-sm">
                   {isAr
-                    ? 'نظام العيادة المشتركة (تبدأ من الصفر مع صديقك)'
+                    ? 'نظام العيادة المشتركة (البداية من الصفر مع صديقك)'
                     : 'Shared Clinic Rules (Fresh Start Together)'}
                 </div>
-                <p className="text-slate-400 leading-relaxed">
+                <p className="text-[11px] sm:text-xs text-slate-400 leading-relaxed">
                   {isAr
-                    ? 'عند الدخول للعيادة المشتركة يبدأ كل شيء من الصفر ($0، اليوم 1، بدون تطويرات) وتكون الأموال والأفلام والمعدات مشتركة للطرفين. وعند الخروج للعب الفردي تعود أموالك وتقدمك الطبيعي بالكامل.'
-                    : 'Inside a shared clinic, both players start fresh ($0, Day 1, shared films & upgrades). When you leave back to solo play, your personal solo money and progress return untouched.'}
+                    ? 'الأموال والأفلام والمعدات مشتركة من الصفر، وعند الخروج تعود أموالك الفردية كما هي.'
+                    : 'Cash, films, and upgrades start fresh together. Leaving restores your solo clinic untouched.'}
                 </p>
               </div>
 
               <button
                 type="button"
                 onClick={() => setSection('SKIN')}
-                className="px-3 py-1.5 rounded-lg border border-slate-700 bg-[#0E182B] hover:bg-slate-800 text-cyan-300 text-xs font-bold flex items-center gap-1.5 cursor-pointer transition-colors shrink-0"
+                className="px-2.5 sm:px-3 py-1.5 rounded-lg border border-slate-700 bg-[#0E182B] hover:bg-slate-800 text-cyan-300 text-[11px] sm:text-xs font-bold flex items-center gap-1.5 whitespace-nowrap cursor-pointer transition-colors shrink-0"
               >
                 <User className="w-3.5 h-3.5" />
                 <span>{isAr ? 'تعديل السكن' : 'Edit Skin'}</span>
@@ -990,16 +997,16 @@ export const OnlineCoopModal: React.FC<OnlineCoopModalProps> = ({
             </div>
 
             {errorMsg && (
-              <div className="rounded-xl border border-rose-500/40 bg-rose-950/30 px-4 py-3 text-xs text-rose-200 font-medium">
+              <div className="rounded-xl border border-rose-500/40 bg-rose-950/30 px-3.5 py-2.5 text-xs text-rose-200 font-medium">
                 {errorMsg}
               </div>
             )}
 
             {permissionDenied && (
-              <div className="rounded-xl border border-amber-500/40 bg-amber-950/25 p-4 space-y-2.5">
+              <div className="rounded-xl border border-amber-500/40 bg-amber-950/25 p-3 sm:p-4 space-y-2">
                 <div className="flex items-start gap-2 text-amber-200 text-xs">
                   <ShieldAlert className="w-4 h-4 text-amber-400 shrink-0 mt-0.5" />
-                  <div className="space-y-1">
+                  <div className="space-y-1 min-w-0">
                     <div className="font-bold text-amber-100">
                       {isAr
                         ? 'مطلوب تفعيل قاعدة sharedRooms في Firebase Realtime Database'
@@ -1014,7 +1021,7 @@ export const OnlineCoopModal: React.FC<OnlineCoopModalProps> = ({
                 </div>
                 <pre
                   dir="ltr"
-                  className="p-2.5 rounded-lg bg-[#070C16] border border-slate-800 text-[11px] font-mono text-cyan-200 overflow-x-auto select-all"
+                  className="p-2 rounded-lg bg-[#070C16] border border-slate-800 text-[10.5px] font-mono text-cyan-200 overflow-x-auto select-all"
                 >
                   {SHARED_ROOMS_RTDB_RULE_SNIPPET}
                 </pre>
@@ -1042,12 +1049,12 @@ export const OnlineCoopModal: React.FC<OnlineCoopModalProps> = ({
             )}
 
             {/* Two-Column Action Cards: Host (Buy/Open) vs Join Friend */}
-            <div className="grid grid-cols-1 md:grid-cols-2 gap-4 items-stretch">
+            <div className="hud-coop-lobby-grid grid grid-cols-1 md:grid-cols-2 gap-3 sm:gap-4 items-stretch">
               {/* Card 1: Buy or Open Private Shared Clinic */}
-              <div className="rounded-xl border border-slate-800 bg-[#0E182B] p-4 sm:p-5 flex flex-col justify-between gap-4">
-                <div className="space-y-3">
+              <div className="hud-coop-card rounded-xl border border-slate-800 bg-[#0E182B] p-3.5 sm:p-5 flex flex-col justify-between gap-3 sm:gap-4 min-w-0">
+                <div className="space-y-2.5 sm:space-y-3">
                   <div className="flex items-center justify-between gap-2">
-                    <h3 className="font-display font-bold text-base text-white">
+                    <h3 className="font-display font-bold text-sm sm:text-base text-white truncate">
                       {ownedRoomCode
                         ? isAr
                           ? 'عيادتك الخاصة المشتركة'
@@ -1056,7 +1063,7 @@ export const OnlineCoopModal: React.FC<OnlineCoopModalProps> = ({
                           ? 'شراء عيادة خاصة أونلاين'
                           : 'Buy Private Shared Clinic'}
                     </h3>
-                    <span className="font-mono-num font-bold text-sm text-emerald-400">
+                    <span className="font-mono-num font-bold text-xs sm:text-sm text-emerald-400 whitespace-nowrap shrink-0">
                       {ownedRoomCode
                         ? isAr
                           ? 'مملوكة'
@@ -1067,20 +1074,20 @@ export const OnlineCoopModal: React.FC<OnlineCoopModalProps> = ({
 
                   {ownedRoomCode ? (
                     <>
-                      <p className="text-xs text-slate-400 leading-relaxed">
+                      <p className="text-[11px] sm:text-xs text-slate-400 leading-relaxed">
                         {isAr
-                          ? 'افتح عيادتك الخاصة وشارك الرمز التالي مع صديقك ليدخل معك إلى نفس الغرفة ويعمل معك مباشرة:'
-                          : 'Open your private clinic and share this room code with your friend so they can enter and work with you live:'}
+                          ? 'افتح عيادتك وشارك الرمز مع صديقك ليدخل معك إلى نفس الغرفة:'
+                          : 'Open your clinic and share this room code with your friend:'}
                       </p>
 
-                      <div className="rounded-xl border border-cyan-500/30 bg-[#08101E] p-3.5 flex items-center justify-between gap-3">
-                        <div>
-                          <div className="text-[11px] text-slate-400">
+                      <div className="rounded-xl border border-cyan-500/30 bg-[#08101E] p-2.5 sm:p-3.5 flex items-center justify-between gap-2">
+                        <div className="min-w-0">
+                          <div className="text-[10px] sm:text-[11px] text-slate-400">
                             {isAr ? 'رمز العيادة الخاص بك' : 'Your Clinic Code'}
                           </div>
                           <div
                             dir="ltr"
-                            className="font-mono-num text-xl font-extrabold tracking-[0.22em] text-cyan-300 mt-0.5"
+                            className="font-mono-num text-base sm:text-xl font-extrabold tracking-[0.2em] text-cyan-300 mt-0.5 truncate"
                           >
                             {displayRoomCode}
                           </div>
@@ -1089,7 +1096,7 @@ export const OnlineCoopModal: React.FC<OnlineCoopModalProps> = ({
                         <button
                           type="button"
                           onClick={() => void handleCopyCode(displayRoomCode)}
-                          className="px-3 py-2 rounded-lg border border-slate-700 bg-slate-900 hover:bg-slate-800 text-xs font-bold text-slate-200 flex items-center gap-1.5 cursor-pointer transition-colors"
+                          className="px-2.5 sm:px-3 py-1.5 sm:py-2 rounded-lg border border-slate-700 bg-slate-900 hover:bg-slate-800 text-[11px] sm:text-xs font-bold text-slate-200 flex items-center gap-1.5 whitespace-nowrap shrink-0 cursor-pointer transition-colors"
                         >
                           {copiedCode ? (
                             <Check className="w-3.5 h-3.5 text-emerald-400" />
@@ -1110,13 +1117,13 @@ export const OnlineCoopModal: React.FC<OnlineCoopModalProps> = ({
                     </>
                   ) : (
                     <>
-                      <p className="text-xs text-slate-400 leading-relaxed">
+                      <p className="text-[11px] sm:text-xs text-slate-400 leading-relaxed">
                         {isAr
-                          ? 'اشترِ عيادة أونلاين خاصة بك مقابل 10,000 دولار لتحصل على رمز غرفة خاص دائم يمكنك مشاركته مع صديقك واللعب معاً في أي وقت.'
-                          : 'Purchase your own private online clinic for $10,000 to receive a permanent room code you can share with a friend anytime.'}
+                          ? 'اشترِ عيادة أونلاين خاصة مقابل 10,000 دولار لتحصل على رمز غرفة دائم للعب مع صديقك.'
+                          : 'Buy your own private clinic for $10,000 to get a permanent code for co-op play.'}
                       </p>
 
-                      <div className="flex items-center justify-between text-xs py-2.5 px-3 rounded-lg bg-[#08101E] border border-slate-800">
+                      <div className="flex items-center justify-between text-[11px] sm:text-xs py-2 px-3 rounded-lg bg-[#08101E] border border-slate-800">
                         <span className="text-slate-400">
                           {isAr ? 'رصيدك الفردي الحالي' : 'Your Solo Cash'}
                         </span>
@@ -1140,10 +1147,10 @@ export const OnlineCoopModal: React.FC<OnlineCoopModalProps> = ({
                     type="button"
                     disabled={busy || inCoopMode}
                     onClick={() => void onOpenOwnedClinic(draftSkin)}
-                    className="w-full py-2.5 px-4 rounded-xl bg-cyan-500 hover:bg-cyan-400 text-slate-950 font-bold text-xs sm:text-sm flex items-center justify-center gap-2 cursor-pointer transition-colors disabled:opacity-50 disabled:cursor-not-allowed"
+                    className="hud-coop-cta-btn w-full py-2.5 px-3 rounded-xl bg-cyan-500 hover:bg-cyan-400 text-slate-950 font-bold text-xs sm:text-sm flex items-center justify-center gap-1.5 whitespace-nowrap cursor-pointer transition-colors disabled:opacity-50 disabled:cursor-not-allowed"
                   >
                     <DoorOpen className="w-4 h-4 shrink-0" />
-                    <span>
+                    <span className="truncate">
                       {busy
                         ? isAr
                           ? 'جاري فتح العيادة...'
@@ -1162,10 +1169,10 @@ export const OnlineCoopModal: React.FC<OnlineCoopModalProps> = ({
                     type="button"
                     disabled={busy || !canAffordClinic || inCoopMode}
                     onClick={() => void onBuyPrivateClinic(draftSkin)}
-                    className="w-full py-2.5 px-4 rounded-xl bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-bold text-xs sm:text-sm flex items-center justify-center gap-2 cursor-pointer transition-colors disabled:opacity-50 disabled:cursor-not-allowed"
+                    className="hud-coop-cta-btn w-full py-2.5 px-3 rounded-xl bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-bold text-xs sm:text-sm flex items-center justify-center gap-1.5 whitespace-nowrap cursor-pointer transition-colors disabled:opacity-50 disabled:cursor-not-allowed"
                   >
                     <Coins className="w-4 h-4 shrink-0" />
-                    <span>
+                    <span className="truncate">
                       {busy
                         ? isAr
                           ? 'جاري الشراء وإنشاء الرمز...'
@@ -1183,27 +1190,27 @@ export const OnlineCoopModal: React.FC<OnlineCoopModalProps> = ({
               </div>
 
               {/* Card 2: Join Friend's Shared Clinic */}
-              <div className="rounded-xl border border-slate-800 bg-[#0E182B] p-4 sm:p-5 flex flex-col justify-between gap-4">
-                <div className="space-y-3">
+              <div className="hud-coop-card rounded-xl border border-slate-800 bg-[#0E182B] p-3.5 sm:p-5 flex flex-col justify-between gap-3 sm:gap-4 min-w-0">
+                <div className="space-y-2.5 sm:space-y-3">
                   <div className="flex items-center justify-between gap-2">
-                    <h3 className="font-display font-bold text-base text-white">
+                    <h3 className="font-display font-bold text-sm sm:text-base text-white truncate">
                       {isAr
                         ? 'الدخول إلى عيادة صديقك'
                         : "Join a Friend's Clinic"}
                     </h3>
-                    <KeyRound className="w-4 h-4 text-cyan-400" />
+                    <KeyRound className="w-4 h-4 text-cyan-400 shrink-0" />
                   </div>
 
-                  <p className="text-xs text-slate-400 leading-relaxed">
+                  <p className="text-[11px] sm:text-xs text-slate-400 leading-relaxed">
                     {isAr
-                      ? 'اطلب من صديقك فتح عيادته المشتركة أولاً، ثم اكتب رمز الغرفة هنا واضغط دخول للعمل معاً في نفس العيادة.'
-                      : 'Ask your friend to open their shared clinic first, then enter their room code below to join and work together.'}
+                      ? 'اطلب من صديقك فتح عيادته أولاً، ثم اكتب رمز الغرفة هنا واضغط دخول:'
+                      : 'Ask your friend to open their clinic first, then enter their room code below:'}
                   </p>
 
-                  <div className="space-y-1.5">
+                  <div className="space-y-1">
                     <label
                       htmlFor="coop-room-code-input"
-                      className="text-xs font-semibold text-slate-300 block"
+                      className="text-[11px] sm:text-xs font-semibold text-slate-300 block"
                     >
                       {isAr ? 'كود العيادة المشتركة' : 'Shared Clinic Code'}
                     </label>
@@ -1211,6 +1218,10 @@ export const OnlineCoopModal: React.FC<OnlineCoopModalProps> = ({
                       id="coop-room-code-input"
                       type="text"
                       dir="ltr"
+                      inputMode="text"
+                      autoCapitalize="characters"
+                      autoCorrect="off"
+                      spellCheck={false}
                       maxLength={8}
                       value={joinCode}
                       onChange={(e) =>
@@ -1218,7 +1229,7 @@ export const OnlineCoopModal: React.FC<OnlineCoopModalProps> = ({
                       }
                       placeholder="XR4K9M"
                       disabled={inCoopMode || busy}
-                      className="w-full rounded-xl border border-slate-700 bg-[#08101E] px-4 py-3 text-center font-mono-num text-lg font-extrabold tracking-[0.25em] text-white placeholder:text-slate-600 focus:outline-none focus:border-cyan-400 disabled:opacity-50"
+                      className="hud-coop-code-input w-full rounded-xl border border-slate-700 bg-[#08101E] px-3 py-2 sm:py-3 text-center font-mono-num text-base sm:text-lg font-extrabold tracking-[0.22em] text-white placeholder:text-slate-600 focus:outline-none focus:border-cyan-400 disabled:opacity-50"
                     />
                   </div>
                 </div>
@@ -1227,10 +1238,10 @@ export const OnlineCoopModal: React.FC<OnlineCoopModalProps> = ({
                   type="button"
                   disabled={busy || inCoopMode || joinCode.length < 4}
                   onClick={() => void onJoinFriendClinic(joinCode, draftSkin)}
-                  className="w-full py-2.5 px-4 rounded-xl bg-cyan-500 hover:bg-cyan-400 text-slate-950 font-bold text-xs sm:text-sm flex items-center justify-center gap-2 cursor-pointer transition-colors disabled:opacity-50 disabled:cursor-not-allowed"
+                  className="hud-coop-cta-btn w-full py-2.5 px-3 rounded-xl bg-cyan-500 hover:bg-cyan-400 text-slate-950 font-bold text-xs sm:text-sm flex items-center justify-center gap-1.5 whitespace-nowrap cursor-pointer transition-colors disabled:opacity-50 disabled:cursor-not-allowed"
                 >
                   <Users className="w-4 h-4 shrink-0" />
-                  <span>
+                  <span className="truncate">
                     {busy
                       ? isAr
                         ? 'جاري الاتصال بالعيادة...'
